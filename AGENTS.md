@@ -93,6 +93,7 @@ go test ./internal/spec -run "Golden|Edge" -update
 
 ## Коммиты
 
+- Ветки: работа — в своей ветке от `dev`, в `dev` её мержит человек через PR. `dev` в `main` мержит человек большими итерациями после проверки. В `dev` и `main` не коммитить.
 - Тема — по-английски, в повелительном наклонении, как в `git log` (`Add …`, `Port …`, `Fix …`). Мелкие коммиты.
 - Хук: `git config core.hooksPath .githooks`. [`.githooks/commit-msg`](.githooks/commit-msg) запускает `go run ./dev/commitmsg`: `Co-authored-by: Cursor <cursoragent@cursor.com>` → `Assisted-by: Cursor <cursoragent@cursor.com>`.
 - Хуки не пропускать (`--no-verify`).
