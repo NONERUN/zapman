@@ -531,7 +531,7 @@ go generate ./cmd/zapman
 | `internal/app/` | Настоящий `Backend` поверх `internal/config`, `internal/engine`, `internal/service` и `internal/tools` (`wired.go`); задача трея `zapman-tray` (`schtasks.exe`) |
 | `assets/assets.go` | `app.ico` для окон и трея (`go:embed`) |
 
-Макеты окон в [`docs/ui/`](ui/index.md) сделаны PowerShell-версией (`dev/export-gui-docs.ps1` в теге `v0.1.1`); у Go-версии генератора макетов нет.
+Макеты окон в [`docs/ui/`](ui/index.md) — SVG, нарисованные вручную по страницам `cmd/zapman/frontend/` и русским строкам `internal/gui/i18n/`; генератора нет. Поменялось окно (кнопки, подписи, раскладка) — поправить его макет, список в `docs/ui/index.md` и `docs/ui/index.html` в том же изменении. Главное окно из макета показывает [`README.md`](../README.md).
 
 ### Как страницы говорят с Go
 
