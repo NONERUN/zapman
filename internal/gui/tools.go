@@ -211,6 +211,12 @@ func (a *App) ClickGames() {
 		if !ok {
 			return
 		}
+		a.mu.Lock()
+		same := slices.Equal(r.ids, a.settings.Games) && maps.EqualFunc(r.opts, a.settings.GameOptions, maps.Equal)
+		a.mu.Unlock()
+		if same {
+			return
+		}
 		if err := a.saveSettings(func(s *backend.Settings) { s.Games, s.GameOptions = r.ids, r.opts }); err != nil {
 			a.fail(err)
 			return

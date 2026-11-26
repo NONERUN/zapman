@@ -211,6 +211,8 @@ type Status struct {
 	Running string
 	// Installed is the strategy of the service, or empty.
 	Installed string
+	// InstalledEngine is the engine of the service, or empty.
+	InstalledEngine spec.Engine
 }
 
 // HasService tells if the zapret service is installed.

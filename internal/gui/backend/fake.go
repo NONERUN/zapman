@@ -432,6 +432,7 @@ func (f *Fake) removeServices() {
 	st := &f.d.Status
 	st.Service = ServiceNone
 	st.Installed = ""
+	st.InstalledEngine = ""
 	st.Divert = ServiceNone
 	st.BypassName = ExeName(f.d.Settings.Engine)
 }
@@ -470,6 +471,7 @@ func (f *Fake) Install(_ context.Context, name string, e spec.Engine) error {
 	f.startProcess(name, e)
 	f.d.Status.Service = ServiceRunning
 	f.d.Status.Installed = name
+	f.d.Status.InstalledEngine = e
 	return nil
 }
 
@@ -505,6 +507,7 @@ func (f *Fake) RestoreService(_ context.Context, snap ServiceSnapshot) error {
 	f.removeServices()
 	f.d.Settings.Engine = snap.Engine
 	f.d.Status.Installed = snap.Strategy
+	f.d.Status.InstalledEngine = snap.Engine
 	f.d.Status.Service = ServiceStopped
 	f.d.Status.BypassName = ExeName(snap.Engine)
 	if snap.Running {
