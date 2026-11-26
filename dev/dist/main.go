@@ -9,7 +9,13 @@
 //     for an other tag the committed .syso (0.0.0.0) stays;
 //  3. go build with the flags of the workflow and app.Version = the tag;
 //  4. the files of the bundle into <out>/zapman-<tag>/, without docs/dev.md;
-//  5. with -zip, also <out>/zapman-<tag>.zip.
+//  5. the manifest manifest-<tag>.json of the files (internal/update), as
+//     "Write the manifest" of the workflow;
+//  6. with -zip, also <out>/zapman-<tag>.zip;
+//  7. with -install <folder>, the update of the zapman folder to the bundle:
+//     zapman.exe -install-to <folder> with administrator rights (UAC). This
+//     is the update of a release, so a folder that you use every day can
+//     follow your commits.
 //
 // The workflow also runs go test and makes the .rar and the .tar.gz. This
 // tool does not. When you change the bundle in the workflow, change
@@ -17,7 +23,7 @@
 //
 // Run it in the root of the repository:
 //
-//	go run ./dev/dist [-ref HEAD] [-tag v0.0.0-dist.<hash>] [-out .local/dist] [-zip]
+//	go run ./dev/dist [-ref HEAD] [-tag v0.0.0-dist.<hash>] [-out .local/dist] [-zip] [-install <folder>]
 package main
 
 import (
@@ -35,6 +41,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/NONERUN/zapman/internal/update"
 )
 
 // The files and folders of the bundle, as in "Prepare release bundle" of the
@@ -54,6 +62,8 @@ type options struct {
 	Tag string // the version; empty: v0.0.0-dist.<short hash of Ref>
 	Out string // folder of the bundle
 	Zip bool   // also make the zip
+	// Install is the zapman folder to update to the bundle; empty: no update.
+	Install string
 }
 
 func main() {
@@ -62,6 +72,7 @@ func main() {
 	flag.StringVar(&o.Tag, "tag", "", "the version (default: v0.0.0-dist.<short hash of the ref>)")
 	flag.StringVar(&o.Out, "out", filepath.Join(".local", "dist"), "folder of the bundle")
 	flag.BoolVar(&o.Zip, "zip", false, "also make zapman-<tag>.zip")
+	flag.StringVar(&o.Install, "install", "", "update this zapman folder to the bundle (UAC prompt)")
 	flag.Parse()
 	if err := run(o); err != nil {
 		fmt.Fprintln(os.Stderr, "dist:", err)
@@ -137,6 +148,14 @@ func run(o options) error {
 		}
 	}
 
+	m, err := update.Make(dst, o.Tag)
+	if err != nil {
+		return err
+	}
+	if err := m.Write(dst); err != nil {
+		return err
+	}
+
 	sum, err := sha256File(exe)
 	if err != nil {
 		return err
@@ -153,6 +172,31 @@ func run(o options) error {
 		fmt.Printf("%s  %s\n", sum, z)
 	}
 	fmt.Println(dst)
+	if o.Install != "" {
+		return install(exe, o.Install)
+	}
+	return nil
+}
+
+// install runs "exe -install-to dir" with administrator rights and waits.
+// zapman.exe needs the rights (its manifest), and a start from a process
+// without them needs the UAC prompt: Start-Process -Verb RunAs shows it.
+func install(exe, dir string) error {
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	q := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+	script := "$p = Start-Process -FilePath " + q(exe) +
+		" -ArgumentList " + q("-install-to") + "," + q(`"`+dir+`"`) +
+		" -Verb RunAs -Wait -PassThru; exit $p.ExitCode"
+	if err := command("", "powershell", "-NoProfile", "-NonInteractive", "-Command", script); err != nil {
+		return fmt.Errorf("update %s: %w (the message box of zapman has the error)", dir, err)
+	}
+	fmt.Println("updated", dir)
 	return nil
 }
 

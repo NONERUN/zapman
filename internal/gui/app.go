@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -175,6 +176,9 @@ func Start(a *App) error {
 	case err != nil:
 		return err
 	}
+	// Before the catalog: the files of the old version go away first. An
+	// error goes only to the journal.
+	clean, cleanErr := a.be.CleanOldVersion(a.ctx)
 	strats, err := a.be.Strategies(a.ctx)
 	if err != nil {
 		return err
@@ -192,6 +196,15 @@ func Start(a *App) error {
 	a.mu.Unlock()
 	if cfg != "" {
 		a.logLine(cfg)
+	}
+	if clean.Deleted > 0 {
+		a.logLine(a.t("CleanDeleted", clean.Deleted))
+	}
+	if len(clean.Kept) > 0 {
+		a.logLine(a.t("CleanKept", strings.Join(clean.Kept, ", ")))
+	}
+	if cleanErr != nil {
+		a.logLine(a.t("CleanFail", a.errText(cleanErr)))
 	}
 	a.refresh()
 	a.tick.Add(1)

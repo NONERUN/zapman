@@ -9,7 +9,9 @@
 // strategies, lists, user). The flag -root sets an other folder. With
 // "go run", the exe is in a temporary go-build folder, so the root is the
 // working folder. The flag -fake gives the in-memory fake
-// (backend.NewFake), which needs no admin rights and changes nothing.
+// (backend.NewFake), which needs no admin rights and changes nothing. The
+// flag -install-to <folder> updates the zapman folder to the version of
+// this exe and starts no GUI (see install.go).
 package main
 
 import (
@@ -56,7 +58,13 @@ func run() error {
 	root := flag.String("root", "", "the folder with bin, strategies, lists and user (default: the folder of zapman.exe)")
 	useFake := flag.Bool("fake", false, "use the in-memory fake backend: no admin rights, no changes to the system")
 	afterPID := flag.Int(afterPIDFlag[1:], 0, "wait until the process with this PID ends (a takeover start, see instance.go)")
+	installTo := flag.String("install-to", "", "copy the version of this folder into the zapman folder and start it there (an update, see install.go)")
 	flag.Parse()
+
+	// An update has no window and no single instance: the old zapman runs.
+	if *installTo != "" {
+		return runInstall(*installTo)
+	}
 
 	in := newInstance()
 	if *afterPID > 0 {
