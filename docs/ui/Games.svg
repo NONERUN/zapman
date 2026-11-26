@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Drawn by hand after cmd/zapman/frontend/games.html: Photon is off (its option is disabled), Sky is on. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360" viewBox="0 0 480 360" font-family="Segoe UI, Arial, sans-serif">
+  <rect x="0" y="0" width="480" height="360" fill="#f0f0f0" stroke="#6d6d6d"/>
+  <rect x="0" y="0" width="480" height="28" fill="#fff" stroke="#c8c8c8"/>
+  <text x="10" y="18" font-size="12" fill="#222">Игры</text>
+  <rect x="20" y="44" width="440" height="240" fill="#fff" stroke="#a0a0a0"/>
+  <rect x="26" y="50" width="13" height="13" fill="#fff" stroke="#666"/>
+  <text x="46" y="61" font-size="12" fill="#222">Photon (UDP 5055-5058, 27000-27002)</text>
+  <text x="46" y="75" font-size="10" fill="#6d6d6d">Обход для игр на сервере Photon: UDP-порты 5055-5058</text>
+  <text x="46" y="88" font-size="10" fill="#6d6d6d">и 27000-27002. По умолчанию для всех IP</text>
+  <g>
+    <title>Открыть ваш список игры в Блокноте. Добавляйте IP и подсети, по одному в строке. Стандартный список — в папке lists.</title>
+  <rect x="396" y="49" width="56" height="22" fill="#e1e1e1" stroke="#adadad"/>
+  <text x="424" y="64" font-size="11" text-anchor="middle" fill="#222">Список</text>
+  </g>
+  <rect x="46" y="98" width="13" height="13" fill="#f4f4f4" stroke="#bcbcbc"/>
+  <text x="66" y="109" font-size="12" fill="#838383">Только подсети Photon Cloud EU из списка</text>
+  <text x="66" y="123" font-size="10" fill="#a0a0a0">lists/ipset-photon.txt и user/ipset-photon.txt</text>
+  <rect x="26" y="136" width="13" height="13" fill="#fff" stroke="#666"/>
+  <polyline points="29,142 32,146 37,138" fill="none" stroke="#222" stroke-width="2"/>
+  <text x="46" y="147" font-size="12" fill="#222">Sky: Children of the Light</text>
+  <text x="46" y="161" font-size="10" fill="#6d6d6d">UDP игры (IP из lists/ipset-sky.txt и user/ipset-sky.txt)</text>
+  <text x="46" y="174" font-size="10" fill="#6d6d6d">и WebSocket чата и заданий</text>
+  <g>
+    <title>Открыть ваш список игры в Блокноте. Добавляйте IP и подсети, по одному в строке. Стандартный список — в папке lists.</title>
+  <rect x="396" y="135" width="56" height="22" fill="#e1e1e1" stroke="#adadad"/>
+  <text x="424" y="150" font-size="11" text-anchor="middle" fill="#222">Список</text>
+  </g>
+  <g>
+  <rect x="284" y="314" width="86" height="28" fill="#e1e1e1" stroke="#adadad"/>
+  <text x="327" y="332" font-size="11" text-anchor="middle" fill="#222">OK</text>
+  </g>
+  <g>
+  <rect x="374" y="314" width="86" height="28" fill="#e1e1e1" stroke="#adadad"/>
+  <text x="417" y="332" font-size="11" text-anchor="middle" fill="#222">Отмена</text>
+  </g>
+</svg>
