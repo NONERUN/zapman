@@ -638,6 +638,26 @@ func (m *Manager) Stop() error {
 	return m.stopAndWait(Name)
 }
 
+// FreeBin stops the zapret service, the engine processes and the WinDivert
+// drivers, so that the files of bin can change. It does not delete the
+// services: Start starts the zapret service again, and the service loads the
+// driver.
+func (m *Manager) FreeBin() error {
+	if !m.Host.Elevated() {
+		return ErrNotElevated
+	}
+	if err := m.stopAll(); err != nil {
+		return err
+	}
+	var errs []error
+	for _, name := range DriverServices {
+		if err := m.stopAndWait(name); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
 // stopAll stops the zapret service and then the engine processes.
 func (m *Manager) stopAll() error {
 	if err := m.stopAndWait(Name); err != nil && !errors.Is(err, ErrNotInstalled) {
