@@ -9,7 +9,14 @@
   "version": 3,
   "order": 10,
   "lists": { "ipset-sky": { "ipset": ["lists:ipset-sky.txt", "user:ipset-sky.txt"] } },
-  "updater": "sky-log",
+  "updater": {
+    "kind": "log-ips",
+    "process": "Sky.exe",
+    "file": "Sky.log",
+    "pattern": "(?:Connecting to server|Connected to game server): \\[(?P<ip>\\d+\\.\\d+\\.\\d+\\.\\d+):(?P<port>\\d+)\\]",
+    "ports": ["5000-8000"],
+    "list": "ipset-sky"
+  },
   "rules": [
     {
       "target": { "udp": ["5000-8000"], "lists": ["ipset-sky"], "anyProtocol": true },

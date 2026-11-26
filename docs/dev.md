@@ -232,7 +232,7 @@ Lua для winws2 — только стоковые `bin/lua/zapret-lib.lua` и 
 
 Игровые модули лежат в `strategies/games/` и включаются в окне «Игры…» поверх любой стратегии. От Game Filter они не зависят: их порты всегда попадают в `wf`.
 
-- **`sky`** — Sky: Children of the Light. UDP 5000–8000 по спискам `lists:ipset-sky.txt` и `user:ipset-sky.txt` с QUIC-fake, TTL 8 и cutoff 4. TCP 443 только для `live.ws.radiance.thatgamecompany.com`: multisplit на позиции 1 с `luaPayload: all` и без cutoff, потому что WebSocket-трафик идёт и после handshake. Трей (`updater: sky-log`) дополняет `user:ipset-sky.txt` только конкретными IPv4-адресами `/32` из `Sky.log`. DNS входа в игру — отдельная настройка: стратегия файл `hosts` не меняет.
+- **`sky`** — Sky: Children of the Light. UDP 5000–8000 по спискам `lists:ipset-sky.txt` и `user:ipset-sky.txt` с QUIC-fake, TTL 8 и cutoff 4. TCP 443 только для `live.ws.radiance.thatgamecompany.com`: multisplit на позиции 1 с `luaPayload: all` и без cutoff, потому что WebSocket-трафик идёт и после handshake. Обновление списка (`updater`, вид `log-ips`) дописывает в `user:ipset-sky.txt` адреса серверов из `Sky.log` рядом с запущенным `Sky.exe`, только порты 5000–8000 ([ниже](#обновление-списков-updater)). DNS входа в игру — отдельная настройка: стратегия файл `hosts` не меняет.
 - **`photon`** — игры на Photon, UDP 5055–5058 и 27000–27002: fake `active:GAME_UDP`, `unknownUdp`, `anyProtocol`, `luaPayload: all`, 6 повторов, TTL 8, cutoff 4. TTL здесь обязателен: fake без TTL доходил до сервера Photon, и игра теряла соединение (`ClientTimeout`) примерно через 10 с после входа в матч. Опция `ipset` (по умолчанию выключена) включает набор `ipset-photon` (`when: "ipset"`): `lists:ipset-photon.txt` (подсети Photon Cloud EU) и `user:ipset-photon.txt`. Выключена — правило для всех IP: так работал прежний общий профиль, и так покрыты регионы вне EU.
 
 Раньше была отдельная стратегия `general (ALT11 Photon)`; теперь это `general (ALT11)` + `sky`, `photon`. Отличаются они только порядком профилей и портов `wf`.
@@ -264,6 +264,31 @@ Lua для winws2 — только стоковые `bin/lua/zapret-lib.lua` и 
 
 Свойства игровых профилей, проверенные в самих играх (TTL, cutoff, порядок профилей, один fake на профиль и т. д.), закреплены в `TestGames` (`internal/spec`) на `general (ALT11)`. Golden-файлы можно перезаписать через `-update`, а `TestGames` — нет, поэтому эти свойства не потеряются при случайном обновлении golden.
 
+### Обновление списков (`updater`)
+
+У игры может быть `updater` — встроенное обновление её своего списка. Сейчас есть один вид, `log-ips`: GUI, пока игра включена, раз в 2 с (вместе со статусом) находит лог игры, и если лог изменился (время и размер), ищет в нём адреса и дописывает новые в конец своего списка. Модуль Sky:
+
+```json
+"updater": {
+  "kind": "log-ips",
+  "process": "Sky.exe",
+  "file": "Sky.log",
+  "pattern": "(?:Connecting to server|Connected to game server): \\[(?P<ip>\\d+\\.\\d+\\.\\d+\\.\\d+):(?P<port>\\d+)\\]",
+  "ports": ["5000-8000"],
+  "list": "ipset-sky"
+}
+```
+
+| Поле | Смысл |
+|---|---|
+| `kind` | вид: `log-ips` |
+| `process` | имя exe игры без папки. Лог ищется в папке exe запущенного процесса; игра не запущена — ничего не делается |
+| `file` | с `process` — путь от папки exe; без `process` — путь, который начинается с `%LOCALAPPDATA%`, `%APPDATA%` или `%USERPROFILE%`. `..`, абсолютные пути, диски и другие `%…%` — ошибка каталога |
+| `pattern` | регулярное выражение RE2 (Go `regexp`) с группой `(?P<ip>…)` и, если есть `ports`, группой `(?P<port>…)` |
+| `ports` | только адреса с этими портами (`N` / `N-M`); без поля — все порты |
+| `list` | набор из `lists` этой же игры с ровно одним `user:` в `ipset`. Адреса идут в этот `user:`-список; адрес, который уже покрыт им или `lists:`-списками того же набора, пропускается |
+
+Берутся только публичные адреса: IPv4 → `/32`, IPv6 → `/128`; частные, loopback, link-local, multicast и `0.0.0.0/8` отбрасываются. Файл списка дописывается атомарно, строки и комментарии пользователя остаются, перевод строк (CRLF / LF) — как в файле. Добавленные адреса и ошибки (одна и та же — один раз) пишутся в журнал главного окна. Сети обновление не использует. Код — [`internal/tools/logips`](../internal/tools/logips/), запуск — `Backend.RunUpdater` в `internal/app`.
 ## Версии стратегий и игр
 
 Версия отвечает на вопрос «чей это argv и с какой правки». В Go: `Strategy.Version()` / `Game.Version()` — строка для людей (`Flowseal 1.10.4 r2`, `Zapman 3`), `Origin()` — `flowseal` или `zapman` (у игр всегда `zapman`). Версия видна в GUI и записывается в ключ службы, чтобы zapman понимал, что служба устарела.

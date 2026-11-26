@@ -940,3 +940,40 @@ func TestForeignEngineAsk(t *testing.T) {
 		t.Errorf("errors = %q", sh.get(&sh.errors))
 	}
 }
+
+func TestRunUpdaters(t *testing.T) {
+	a, f, _ := start(t, nil)
+	a.runUpdaters()
+	if d := f.Data(); d.UpdaterRuns != 0 {
+		t.Fatalf("the updater ran with no game on: %d", d.UpdaterRuns)
+	}
+	a, f, _ = start(t, func(f *backend.Fake) {
+		f.Update(func(d *backend.FakeData) {
+			d.Settings.Games = []string{"photon", "sky"}
+			d.UpdaterAdded = []string{"203.0.113.2/32"}
+		})
+	})
+	a.runUpdaters()
+	if d := f.Data(); d.UpdaterRuns != 1 {
+		t.Fatalf("updater runs: %d", d.UpdaterRuns)
+	}
+	if !strings.Contains(a.StatusText(), en("GameListAdded", "Sky", "203.0.113.2/32")) {
+		t.Error("the journal has no GameListAdded")
+	}
+	// The same error goes to the journal one time.
+	fail := en("GameUpdaterFail", "Sky", errSample.Error())
+	for range 2 {
+		f.FailNext("RunUpdater", errSample)
+		a.runUpdaters()
+	}
+	if n := strings.Count(a.StatusText(), fail); n != 1 {
+		t.Errorf("GameUpdaterFail lines: %d", n)
+	}
+	// After a run with no error, the error goes to the journal again.
+	a.runUpdaters()
+	f.FailNext("RunUpdater", errSample)
+	a.runUpdaters()
+	if n := strings.Count(a.StatusText(), fail); n != 2 {
+		t.Errorf("GameUpdaterFail lines after a good run: %d", n)
+	}
+}

@@ -43,7 +43,11 @@ type FakeData struct {
 	IPSetDownloads int
 	HostsOpened    int
 	// ListsOpened are the user lists that OpenGameLists opened.
-	ListsOpened   []string
+	ListsOpened []string
+	// UpdaterAdded are the lines that the next RunUpdater gives. RunUpdater
+	// clears them. UpdaterRuns counts the calls of RunUpdater.
+	UpdaterAdded  []string
+	UpdaterRuns   int
 	Reboots       int
 	NetworkResets int
 }
@@ -82,7 +86,7 @@ func NewFake() *Fake {
 			{Name: "general (FAKE TLS AUTO)", Engines: []spec.Engine{spec.Winws, spec.Winws2}},
 		},
 		Games: []GameInfo{
-			{ID: "sky", Title: "Sky", About: map[string]string{"ru": "UDP игры", "en": "Game UDP"}, UserLists: []string{"ipset-sky.txt"}},
+			{ID: "sky", Title: "Sky", About: map[string]string{"ru": "UDP игры", "en": "Game UDP"}, UserLists: []string{"ipset-sky.txt"}, Updater: "log-ips"},
 			{ID: "photon", Title: "Photon", About: map[string]string{"ru": "UDP Photon"}, UserLists: []string{"ipset-photon.txt"},
 				Options: []GameOptionInfo{{ID: "ipset", Title: map[string]string{"ru": "Только подсети из списка", "en": "Only the subnets of the list"}}}},
 		},
@@ -173,6 +177,7 @@ func (d *FakeData) clone() FakeData {
 	c.Diag = slices.Clone(d.Diag)
 	c.Foreign = slices.Clone(d.Foreign)
 	c.ListsOpened = slices.Clone(d.ListsOpened)
+	c.UpdaterAdded = slices.Clone(d.UpdaterAdded)
 	c.EngineMissing = map[spec.Engine]bool{}
 	for k, v := range d.EngineMissing {
 		c.EngineMissing[k] = v
@@ -658,6 +663,23 @@ func (f *Fake) OpenGameLists(_ context.Context, id string) error {
 	}
 	f.d.ListsOpened = append(f.d.ListsOpened, f.d.Games[i].UserLists...)
 	return nil
+}
+
+// RunUpdater implements Backend. It gives UpdaterAdded. The game id of the
+// state must have an updater.
+func (f *Fake) RunUpdater(_ context.Context, id string) ([]string, error) {
+	err := f.begin("RunUpdater", false)
+	defer f.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(f.d.Games, func(g GameInfo) bool { return g.ID == id && g.Updater != "" }) {
+		return nil, fmt.Errorf("game %q has no updater", id)
+	}
+	f.d.UpdaterRuns++
+	added := f.d.UpdaterAdded
+	f.d.UpdaterAdded = nil
+	return added, nil
 }
 
 // LatestVersion implements Backend.

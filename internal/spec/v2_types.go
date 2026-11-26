@@ -217,7 +217,7 @@ type GameFile struct {
 	Order   int                   `json:"order" doc:"games with a lower order go first" schema:"required"`
 	Options map[string]GameOption `json:"options,omitempty" doc:"options of this game: name to option"`
 	Lists   map[string]GameBundle `json:"lists,omitempty" doc:"bundles of this game"`
-	Updater string                `json:"updater,omitempty" doc:"list updater" schema:"enum=updater"`
+	Updater *Updater              `json:"updater,omitempty" doc:"the list updater of this game"`
 	Rules   []Rule                `json:"rules" doc:"rules; they go before the strategy rules" schema:"required"`
 }
 

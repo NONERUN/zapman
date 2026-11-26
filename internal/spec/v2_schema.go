@@ -76,9 +76,12 @@ func Schemas() map[string][]byte {
 
 // schemaPatterns are the patterns for the pattern struct tag.
 var schemaPatterns = map[string]string{
-	"name": namePattern,
-	"port": `^(\$gameFilter|[0-9]+(-[0-9]+)?)$`,
-	"tag":  tagPattern,
+	"name":      namePattern,
+	"port":      `^(\$gameFilter|[0-9]+(-[0-9]+)?)$`,
+	"portrange": `^[0-9]+(-[0-9]+)?$`,
+	// exe is a name of an .exe file, with no folder.
+	"exe": `^[^/\\:%*?"<>|.][^/\\:%*?"<>|]*\.[eE][xX][eE]$`,
+	"tag": tagPattern,
 	// active is an active fake name (see isActiveName).
 	"active": "^[A-Z0-9]+(_[A-Z0-9]+)*$",
 	"catref": "^cat:[^ ]+$",

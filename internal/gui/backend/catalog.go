@@ -42,6 +42,9 @@ func GameInfos(cat *spec.Catalog) []GameInfo {
 	games := make([]GameInfo, 0, len(cat.Games))
 	for _, g := range cat.Games {
 		info := GameInfo{ID: g.ID, Title: g.Title, About: maps.Clone(g.About), UserLists: g.UserLists()}
+		if g.Updater != nil {
+			info.Updater = g.Updater.Kind
+		}
 		for _, id := range slices.Sorted(maps.Keys(g.Options)) {
 			o := g.Options[id]
 			info.Options = append(info.Options, GameOptionInfo{

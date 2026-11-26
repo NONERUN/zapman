@@ -907,3 +907,50 @@ func TestStateText(t *testing.T) {
 		t.Error("not installed")
 	}
 }
+
+func TestRunUpdaterSky(t *testing.T) {
+	e := newEnv(t)
+	game := t.TempDir()
+	exe := ""
+	e.b.findExe = func(name string) (string, error) {
+		if name != "Sky.exe" {
+			t.Errorf("findExe(%q)", name)
+		}
+		return exe, nil
+	}
+	if added, err := e.b.RunUpdater(ctx, "sky"); added != nil || err != nil {
+		t.Fatal("no game:", added, err)
+	}
+	list := filepath.Join(e.l.User, "ipset-sky.txt")
+	if _, err := os.Stat(list); !os.IsNotExist(err) {
+		t.Fatal("the list is made with no game:", err)
+	}
+	// 129.146.114.93 is in the stock list.
+	exe = filepath.Join(game, "Sky.exe")
+	log := filepath.Join(game, "Sky.log")
+	data := "Connecting to server: [203.0.113.2:5100]\nConnected to game server: [129.146.114.93:6000]\n"
+	if err := os.WriteFile(log, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	added, err := e.b.RunUpdater(ctx, "sky")
+	if err != nil || !slices.Equal(added, []string{"203.0.113.2/32"}) {
+		t.Fatal(added, err)
+	}
+	b, err := os.ReadFile(list)
+	if err != nil || !strings.Contains(string(b), "203.0.113.113/32") || !strings.HasSuffix(string(b), "203.0.113.2/32\r\n") {
+		t.Fatalf("list %q, %v", b, err)
+	}
+	// The same log: the list does not change, also when the user edits it.
+	if err := os.WriteFile(list, []byte("# empty\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if added, err := e.b.RunUpdater(ctx, "sky"); added != nil || err != nil {
+		t.Fatal("same log:", added, err)
+	}
+	if _, err := e.b.RunUpdater(ctx, "nope"); err == nil {
+		t.Error("unknown game: no error")
+	}
+	if _, err := e.b.RunUpdater(ctx, "photon"); err == nil {
+		t.Error("game with no updater: no error")
+	}
+}
