@@ -500,7 +500,7 @@ func TestStatusNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	if st.BypassName != "winws.exe" || !st.DivertSys || st.BypassRunning || st.Service != "" || st.Divert != "" ||
-		st.Running != "" || st.Installed != "" || len(st.BypassExes) != 0 {
+		st.Running != "" || st.Installed != "" || st.InstalledEngine != "" || len(st.BypassExes) != 0 {
 		t.Fatalf("got %+v", st)
 	}
 }
@@ -588,8 +588,8 @@ func TestInstall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Service != backend.ServiceRunning || st.Installed != testStrategy || st.Running != testStrategy ||
-		st.Divert != backend.ServiceRunning || !st.BypassRunning {
+	if st.Service != backend.ServiceRunning || st.Installed != testStrategy || st.InstalledEngine != spec.Winws ||
+		st.Running != testStrategy || st.Divert != backend.ServiceRunning || !st.BypassRunning {
 		t.Fatalf("status: %+v", st)
 	}
 	if list, err := e.b.ForeignEngines(ctx); err != nil || len(list) != 0 {

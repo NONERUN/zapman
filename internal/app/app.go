@@ -416,6 +416,7 @@ func (b *Backend) Status(context.Context) (backend.Status, error) {
 	}
 	st.Service = stateText(svc.Installed, svc.State)
 	st.Installed = svc.Record.Strategy
+	st.InstalledEngine = svc.Engine
 	if fi, err := os.Stat(filepath.Join(b.l.Bin, divertSys)); err == nil && fi.Mode().IsRegular() {
 		st.DivertSys = true
 	}

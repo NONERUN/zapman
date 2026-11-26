@@ -203,6 +203,7 @@ func withService(f *backend.Fake) {
 	f.Update(func(d *backend.FakeData) {
 		d.Settings.Strategy = "general"
 		d.Status.Installed = "general"
+		d.Status.InstalledEngine = spec.Winws
 		d.Status.Service = backend.ServiceRunning
 		d.Status.BypassRunning = true
 		d.Status.Running = "general"
@@ -523,23 +524,76 @@ func TestFakesRestartService(t *testing.T) {
 	}
 }
 
-func TestGameFilterOpensStrategy(t *testing.T) {
+func TestGameFilterReinstalls(t *testing.T) {
 	a, f, sh := start(t, withService)
 	sh.answer(true)
-	sh.on(WinStrategy, func() { a.CloseDialog(WinStrategy) })
 	a.SetGameFilter(2)
 	a.wait()
-	if g := f.Data().Settings.GameFilter; g != backend.GameFilterModes[2] {
-		t.Errorf("game filter = %q", g)
+	d := f.Data()
+	if d.Settings.GameFilter != backend.GameFilterModes[2] {
+		t.Errorf("game filter = %q", d.Settings.GameFilter)
 	}
-	if got := sh.get(&sh.asks); !slices.Equal(got, []string{en("FilterNeedInstall")}) {
+	if got := sh.get(&sh.asks); !slices.Equal(got, []string{en("FilterNeedInstall", "general")}) {
 		t.Errorf("asks = %q", got)
 	}
-	if got := sh.get(&sh.opened); !slices.Equal(got, []string{WinStrategy}) {
+	if got := sh.get(&sh.opened); len(got) != 0 {
 		t.Errorf("opened = %v", got)
+	}
+	if !slices.Contains(f.Calls(), "Install") || d.Status.Installed != "general" || d.Status.InstalledEngine != spec.Winws {
+		t.Errorf("calls %v, installed %q with %q", f.Calls(), d.Status.Installed, d.Status.InstalledEngine)
 	}
 	if a.Main().GameFilter != 2 {
 		t.Error("the combo box index did not change")
+	}
+
+	// The same mode again does nothing.
+	f.ResetCalls()
+	a.SetGameFilter(2)
+	a.wait()
+	if c := f.Calls(); len(c) != 0 || len(sh.get(&sh.asks)) != 1 {
+		t.Errorf("calls with no change = %v, asks = %q", c, sh.get(&sh.asks))
+	}
+}
+
+// TestGameFilterForeignService: a service of an other program has no
+// strategy of the catalog. zapman does not ask; the journal tells to install
+// the service again.
+func TestGameFilterForeignService(t *testing.T) {
+	a, f, sh := start(t, func(f *backend.Fake) {
+		withService(f)
+		f.Update(func(d *backend.FakeData) { d.Status.Installed, d.Status.InstalledEngine = "", "" })
+	})
+	a.SetGameFilter(2)
+	a.wait()
+	if got := sh.get(&sh.asks); len(got) != 0 {
+		t.Errorf("asks = %q", got)
+	}
+	if slices.Contains(f.Calls(), "Install") {
+		t.Errorf("calls = %v", f.Calls())
+	}
+}
+
+func TestGamesNoChange(t *testing.T) {
+	a, f, sh := start(t, withService)
+	sh.on(WinGames, func() { a.GamesApply(nil, nil) })
+	a.ClickGames()
+	a.wait()
+	if c := f.Calls(); len(c) != 0 {
+		t.Errorf("calls = %v", c)
+	}
+	if got := sh.get(&sh.asks); len(got) != 0 {
+		t.Errorf("asks = %q", got)
+	}
+
+	sh.on(WinGames, func() { a.GamesApply([]string{"sky"}, nil) })
+	sh.answer(false)
+	a.ClickGames()
+	a.wait()
+	if got := sh.get(&sh.asks); !slices.Equal(got, []string{en("GamesNeedInstall", "general")}) {
+		t.Errorf("asks = %q", got)
+	}
+	if slices.Contains(f.Calls(), "Install") {
+		t.Errorf("calls = %v", f.Calls())
 	}
 }
 

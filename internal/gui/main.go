@@ -10,6 +10,7 @@ import (
 
 	"github.com/NONERUN/zapman/internal/gui/backend"
 	"github.com/NONERUN/zapman/internal/gui/i18n"
+	"github.com/NONERUN/zapman/internal/spec"
 )
 
 // MainView is the state of the main window.
@@ -155,6 +156,12 @@ func (a *App) SetGameFilter(idx int) {
 		return
 	}
 	a.goFlow(func() {
+		a.mu.Lock()
+		same := a.settings.GameFilter == backend.GameFilterModes[idx]
+		a.mu.Unlock()
+		if same {
+			return
+		}
 		err := a.saveSettings(func(s *backend.Settings) { s.GameFilter = backend.GameFilterModes[idx] })
 		if err != nil {
 			a.fail(err)
@@ -165,7 +172,9 @@ func (a *App) SetGameFilter(idx int) {
 }
 
 // afterGameChange tells how to apply a change of the game rules. With a
-// service, it can open the Strategy dialog to install the service again.
+// service of a strategy of the catalog, it can install the same strategy
+// with the same engine again. For an other service, the journal tells to
+// install the service again.
 func (a *App) afterGameChange(hintInstall, hintRerun, askKey string) {
 	svc := a.hasService()
 	if svc {
@@ -178,9 +187,32 @@ func (a *App) afterGameChange(hintInstall, hintRerun, askKey string) {
 		a.shell.Info(a.t("FilterNeedRerun"))
 		return
 	}
-	if a.shell.Ask(a.t(askKey), true) {
-		a.strategyFlow()
+	a.mu.Lock()
+	name, e := a.status.Installed, a.status.InstalledEngine
+	known := slices.ContainsFunc(a.strategies, func(s backend.StrategyInfo) bool { return s.Name == name })
+	a.mu.Unlock()
+	if name == "" || e == "" || !known {
+		return
 	}
+	if a.shell.Ask(a.t(askKey, name), true) {
+		a.reinstall(name, e)
+	}
+}
+
+// reinstall installs the service again with the strategy and the engine.
+func (a *App) reinstall(name string, e spec.Engine) {
+	if !a.foreignOK() {
+		return
+	}
+	a.action("BtnInstall", func(ctx context.Context) error {
+		if err := a.be.Install(ctx, name, e); err != nil {
+			return err
+		}
+		a.reloadSettings()
+		a.clearLastError()
+		a.logLine(a.t("InstallDone", name))
+		return nil
+	})
 }
 
 // SetIPSet changes user/ipset-all.txt to the IPSet Filter mode of the
