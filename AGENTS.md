@@ -15,6 +15,7 @@
 | `cmd/zapman/` | GUI на Wails: окна, трей, страницы `frontend/` — [`docs/dev.md`](docs/dev.md#gui-wails) |
 | `internal/gui/` | Логика окон GUI без Wails; `backend/` — интерфейс бэкенда и фейк, `i18n/` — строки |
 | `internal/app/` | Настоящий бэкенд GUI поверх `config`, `engine`, `service`; задача трея `zapman-tray`; `Tools` — сеть, hosts, загрузки, диагностика и тесты из `internal/tools` (`NewTools`, подключён в `cmd/zapman`) |
+| `internal/update/` | Обновление в той же папке: `manifest-<тег>.json`, очистка старых файлов при старте (`Clean`), установка из другой папки (`Install`, `zapman.exe -install-to`) |
 | `internal/tools/` | `command` (запуск программ без окна), `netreset`, `web` (теги GitHub, IPSet, hosts), `diag`, `stratest` (тесты стратегий) |
 | `strategies/` | Сток-каталог: `catalog.json`, `lists.json`, `targets.json`, `actions.json`; `flowseal/` — стратегии Flowseal; `games/` — игровые модули; `fakes/` — fake и паттерны `.bin`; `schema/` — JSON Schema (генерируется) |
 | `lists/` | Сток-списки (`list-*.txt`, `ipset-*.txt`, `*.default.txt`) |
@@ -84,7 +85,8 @@ go test ./internal/spec -run "Golden|Edge" -update
 | `go run ./dev/update-zapret` | Официальные zip zapret / zapret2 → `bin/` + `bin/versions.json`; сверка с `sha256sum.txt` релиза. `-dry-run`, `-zapret-tag`, `-zapret2-tag`, `-force`. Останавливает службу `zapret` и winws |
 | `go run ./dev/import-flowseal` | `general*.bat` из git-ref upstream → `strategies/flowseal/*.json` (`-write`) |
 | `go run ./dev/upstream-versions` | Сверка `upstream`-тегов стратегий Flowseal с upstream (`-write`) |
-| `go run ./dev/dist` | Папка релизного архива из закоммиченного HEAD → `.local/dist/` (`-zip`, `-tag`, `-ref`); список файлов — как в `release.yml` |
+| `go run ./dev/dist` | Папка релизного архива из закоммиченного HEAD → `.local/dist/` (`-zip`, `-tag`, `-ref`); список файлов — как в `release.yml`; `-install <папка>` обновляет рабочую папку до сборки (UAC) |
+| `go run ./dev/manifest` | `manifest-<тег>.json` папки релиза (`-dir`, `-version`); вызывается из `release.yml` |
 | `dev/schemagen`, `dev/catalogfiles` | Вызываются из `go generate ./internal/spec` |
 | `dev/iconvariants` | Серая, жёлтая и красная иконки (`assets/app-idle.ico`, `app-warn.ico`, `app-error.ico`) из `assets/app.ico`; вызывается из `go generate ./assets` после правки `app.ico` |
 | `dev/commitmsg` | Хук commit-msg (ниже) |

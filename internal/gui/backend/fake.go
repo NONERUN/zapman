@@ -246,6 +246,13 @@ func (f *Fake) SetTrayAtLogon(_ context.Context, on bool) error {
 	return nil
 }
 
+// CleanOldVersion implements Backend. The fake has no old version.
+func (f *Fake) CleanOldVersion(context.Context) (CleanReport, error) {
+	err := f.begin("CleanOldVersion", false)
+	defer f.mu.Unlock()
+	return CleanReport{}, err
+}
+
 // IPSet implements Backend.
 func (f *Fake) IPSet(context.Context) (IPSetMode, error) {
 	err := f.begin("IPSet", false)

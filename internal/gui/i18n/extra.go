@@ -25,6 +25,12 @@ var (
 		"ServiceInstallFail":  "The zapret service was not installed.\n\n{0}",
 		"ServiceRestoreFail":  "The zapret service was not restored after the tests.\n\n{0}",
 		"EngineBinBad":        "The engine files in bin are not the files of the pinned release (bin\\versions.json). Update the engine files.\n\n{0}",
+		"UpdateTitle":         "Zapret Manager update",
+		"UpdateFail":          "The update failed. Unless the text below tells otherwise, the folder has the old version.\n\n{0}",
+		"UpdateKept":          "The update is done. These files were changed by you, so they stay as they are:\n\n{0}",
+		"CleanDeleted":        "Files of the old version removed: {0}.",
+		"CleanKept":           "Files of the old version that you changed stay: {0}",
+		"CleanFail":           "Cannot remove all files of the old version: {0}",
 	}
 	extraRU = map[string]string{
 		"BtnYes":              "Да",
@@ -48,6 +54,12 @@ var (
 		"ServiceInstallFail":  "Служба zapret не установлена.\n\n{0}",
 		"ServiceRestoreFail":  "Служба zapret не восстановлена после тестов.\n\n{0}",
 		"EngineBinBad":        "Файлы движка в bin не совпадают с файлами закреплённого релиза (bin\\versions.json). Обновите файлы движка.\n\n{0}",
+		"UpdateTitle":         "Обновление Zapret Manager",
+		"UpdateFail":          "Обновление не удалось. Если ниже не сказано иное, в папке осталась старая версия.\n\n{0}",
+		"UpdateKept":          "Обновление готово. Эти файлы вы меняли, поэтому они остались как есть:\n\n{0}",
+		"CleanDeleted":        "Удалено файлов старой версии: {0}.",
+		"CleanKept":           "Файлы старой версии, которые вы меняли, остались: {0}",
+		"CleanFail":           "Не удалось удалить все файлы старой версии: {0}",
 	}
 )
 

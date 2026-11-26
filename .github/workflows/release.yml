@@ -129,6 +129,18 @@ jobs:
           cp -r bin lists strategies docs "$NAME/"
           rm "$NAME/docs/dev.md"
 
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: "**/go.sum"
+
+      # The list of the files with their SHA256: an update in the same folder
+      # removes the old files that the new version does not have
+      # (internal/update). dev/dist writes the same manifest.
+      - name: Write the manifest
+        run: go run ./dev/manifest -dir "zapman-${TAG}" -version "$TAG"
+
       - name: Create archives
         run: |
           set -euo pipefail

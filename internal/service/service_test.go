@@ -494,6 +494,28 @@ func TestRemove(t *testing.T) {
 	}
 }
 
+func TestFreeBin(t *testing.T) {
+	h := newFake()
+	h.add(Name, Running, oldRecord())
+	h.add("WinDivert", Running, Record{})
+	h.engines = 1
+	m := newManager(h)
+	if err := m.FreeBin(); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"stop zapret", "kill", "stop WinDivert"}
+	if !reflect.DeepEqual(h.log, want) {
+		t.Errorf("log: %v", h.log)
+	}
+	if len(h.services) != 2 {
+		t.Errorf("FreeBin deleted a service: %v", h.services)
+	}
+	// Nothing installed is not an error.
+	if err := newManager(newFake()).FreeBin(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // The WinDivert driver deletes its service when it unloads. Seen on a real
 // computer: Remove gave "WinDivert: ... not installed".
 func TestRemoveDriverGoneOnStop(t *testing.T) {

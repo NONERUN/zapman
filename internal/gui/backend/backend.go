@@ -28,6 +28,10 @@ type Backend interface {
 	// SetTrayAtLogon makes or removes the scheduled task that starts the
 	// tray at logon (zapman.exe --tray). SaveSettings does not do it.
 	SetTrayAtLogon(ctx context.Context, on bool) error
+	// CleanOldVersion removes the files of the old version after an
+	// update (update.Clean). The GUI calls it at the start, before it reads
+	// the catalog. A build without a manifest does nothing.
+	CleanOldVersion(ctx context.Context) (CleanReport, error)
 
 	// IPSet gives the IPSet Filter mode. It is not a setting: it is the
 	// state of the content of user/ipset-all.txt.
@@ -346,6 +350,14 @@ type TestRequest struct {
 	Type       TestType
 	Strategies []string
 	Engine     spec.Engine
+}
+
+// CleanReport tells what CleanOldVersion did.
+type CleanReport struct {
+	// Deleted is the number of the old files that it removed.
+	Deleted int
+	// Kept are the old files that the user changed: they stay.
+	Kept []string
 }
 
 // TestSink gets the output of RunTests.
