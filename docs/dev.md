@@ -483,7 +483,7 @@ go run ./dev/import-flowseal [-git .] [-ref upstream/main] [-dir strategies] [-w
 
 - `command` — `Run(ctx, exe, args...)`: запуск без окна, вывод (stdout + stderr) переводится из OEM-кодировки в UTF-8, код выхода — в `Result.Code`; ненулевой код не считается ошибкой. `System32(name)` — путь в `%SystemRoot%\System32`.
 - `netreset` — `Reset`: `netsh winsock reset`, `netsh int ip reset all`, `netsh winhttp reset proxy`, `ipconfig /flushdns` с логом как у PowerShell-версии; если шаг не удался, остальные всё равно выполняются, а итог — `ErrFailed`. `Reboot` — `shutdown /r /f /t 0`.
-- `web` — `Client`: `LatestVersion` (теги GitHub, лимит 8 с), `DownloadIPSet` (в `user/ipset-all.txt`, атомарно, с прогрессом), `CheckHosts` (первая и последняя строка шаблона Flowseal в системном hosts), `OpenHosts` (Notepad).
+- `web` — `Client`: `LatestVersion` (теги GitHub, лимит 8 с), `LatestRelease` (последний опубликованный релиз: тег и SHA256 его `zapman-<тег>.zip` из поля `digest`, если GitHub его даёт; лимит 8 с), `DownloadRelease` (этот zip в память по адресу `releases/download/<тег>/zapman-<тег>.zip`, с прогрессом, лимит 10 мин и 256 МБ; при SHA256 — сверка), `DownloadIPSet` (в `user/ipset-all.txt`, атомарно, с прогрессом), `CheckHosts` (первая и последняя строка шаблона Flowseal в системном hosts), `OpenHosts` (Notepad).
 - `diag` — `Checker.Report`: те же 18 проверок, что в PowerShell-версии (ID, тексты, порядок); `Checker.Do` — действия `remove-services`, `remove-windivert`, `discord-cache`. Система — интерфейс `System` (`NewSystem()` — настоящая).
 - `stratest` — тесты стратегий без службы (аналог `Invoke-ZapmanStrategyTestsCore`). `New(layout, catalog, config)` — настоящий `Tester`; запуск — `Run(ctx, Request, Sink)`. До тестов проверяются права администратора, `curl.exe` (сначала PATH, затем System32) и то, что служба `zapret` не установлена. Для каждой стратегии: стоп всех `winws` / `winws2`, TCP timestamps, `Layout.Build` + `Runner.Run` (готовность — окно старта 2 с), тесты, стоп. Стандартные тесты — 17 целей: curl HTTP / TLS1.2 / TLS1.3 и ping (ICMP, IPv4). DPI-тесты — набор TCP 16-20 из [hyperion-cs/dpi-checkers](https://github.com/hyperion-cs/dpi-checkers) (`MONITOR_HOST` — одна своя цель без загрузки набора). Лучшая стратегия — та, у которой больше `OK`, при равенстве — больше удачных ping (как в PowerShell-версии; лучшей может оказаться и стратегия с 0 `OK`). Результат пишется в `test-results/test_results_<дата>.txt` (UTF-8 с BOM, CRLF). Режим IPSet и возврат службы и движка, что работали до тестов, — забота вызывающего (`internal/app`, `RunTests`).
 
@@ -614,6 +614,8 @@ go run ./dev/dist -install C:\zapman   # и обновить рабочую па
 5. Копирует свой манифест, удаляет старые и запускает новый `zapman.exe`: старый GUI отдаёт ему место (takeover по `exeID`, `cmd/zapman/instance.go`) и выходит.
 
 Ошибки и оставленные файлы показывает окно сообщения. Своя рабочая папка на последнем коммите: `go run ./dev/dist -install <папка>` — тот же путь, что у обновления релиза. Кнопки обновления в GUI пока нет.
+
+**Распаковка архива** (`update.Unpack`). Распаковывает zip релиза в папку и отдаёт `<папка>\zapman-<тег>`. Каждый файл архива должен быть обычным файлом внутри `zapman-<тег>/` (путь с `..`, абсолютный путь, `\`, ссылка — ошибка), всё вместе — не больше 1 ГБ. Потом `update.CheckRelease`: в папке один манифест, его версия — этот тег, в нём есть `zapman.exe`, SHA256 всех файлов совпадают. Те же проверки делает `update.Install`, но `CheckRelease` нужен раньше — до запуска `zapman.exe` из распаковки.
 
 ### Шаги релиза
 
