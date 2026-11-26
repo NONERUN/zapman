@@ -26,7 +26,14 @@ type FakeData struct {
 	Fakes         FakeCatalog
 	Hosts         HostsCheck
 	Latest        string
-	Diag          []DiagItem
+	// Release is the latest published release. UpdateDir is the release
+	// folder that DownloadUpdate gives. UpdateDownloads and UpdateInstalls
+	// count the calls that did not fail.
+	Release         Release
+	UpdateDir       string
+	UpdateDownloads int
+	UpdateInstalls  int
+	Diag            []DiagItem
 	// TCPTimestamps tells if the TCP timestamps are on. A start of the
 	// bypass turns them on. The item "tcp" of Diag shows it.
 	TCPTimestamps bool
@@ -96,8 +103,10 @@ func NewFake() *Fake {
 			DiscordState: FakeMatched,
 			GameState:    FakeMissing,
 		},
-		Hosts:  HostsCheck{NeedsUpdate: true, Template: "# zapman\n127.0.0.1 example.invalid\n"},
-		Latest: "v0.0.0-dev",
+		Hosts:     HostsCheck{NeedsUpdate: true, Template: "# zapman\n127.0.0.1 example.invalid\n"},
+		Latest:    "v0.0.0-dev",
+		Release:   Release{Tag: "v0.0.0-dev"},
+		UpdateDir: "C:\\Temp\\zapman-update\\zapman-v0.0.0-dev",
 		Diag: []DiagItem{
 			{ID: "path", Status: DiagOK, Text: `Zapret Manager is installed in: 'C:\zapman'`},
 			{ID: "bfe", Status: DiagOK, Text: "Base Filtering Engine is running"},
@@ -697,6 +706,55 @@ func (f *Fake) LatestVersion(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return v, nil
+}
+
+// LatestRelease implements Backend.
+func (f *Fake) LatestRelease(ctx context.Context) (Release, error) {
+	err := f.begin("LatestRelease", false)
+	r := f.d.Release
+	f.mu.Unlock()
+	if err != nil {
+		return Release{}, err
+	}
+	if err := f.wait(ctx); err != nil {
+		return Release{}, err
+	}
+	return r, nil
+}
+
+// DownloadUpdate implements Backend. It gives UpdateDir.
+func (f *Fake) DownloadUpdate(ctx context.Context, rel Release, progress Progress) (string, error) {
+	err := f.begin("DownloadUpdate", true)
+	dir := f.d.UpdateDir
+	f.mu.Unlock()
+	if err != nil {
+		return "", err
+	}
+	if rel.Tag == "" {
+		return "", errors.New("no release tag")
+	}
+	if err := f.download(ctx, progress); err != nil {
+		return "", err
+	}
+	f.Update(func(d *FakeData) { d.UpdateDownloads++ })
+	return dir, nil
+}
+
+// InstallUpdate implements Backend. It does not start a program.
+func (f *Fake) InstallUpdate(ctx context.Context, dir string) error {
+	err := f.begin("InstallUpdate", true)
+	f.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	if dir == "" {
+		return errors.New("no release folder")
+	}
+	if err := f.wait(ctx); err != nil {
+		return err
+	}
+	f.Update(func(d *FakeData) { d.UpdateInstalls++ })
+	return nil
 }
 
 // Diagnostics implements Backend.

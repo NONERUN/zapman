@@ -8,6 +8,7 @@ package backend
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/NONERUN/zapman/internal/spec"
@@ -101,6 +102,17 @@ type Backend interface {
 	RunUpdater(ctx context.Context, id string) (added []string, err error)
 	// LatestVersion gives the tag of the latest release.
 	LatestVersion(ctx context.Context) (string, error)
+	// LatestRelease gives the latest published release, for the update.
+	LatestRelease(ctx context.Context) (Release, error)
+	// DownloadUpdate downloads the archive of rel, checks it and unpacks it
+	// into a temporary folder. It gives the release folder.
+	DownloadUpdate(ctx context.Context, rel Release, progress Progress) (dir string, err error)
+	// InstallUpdate starts zapman.exe of the release folder dir with
+	// -install-to and the zapman folder, and waits until it ends. On
+	// success that program starts the new zapman, and the new zapman closes
+	// this one. When the program fails, it shows the error itself, and
+	// InstallUpdate gives ErrInstallerFailed.
+	InstallUpdate(ctx context.Context, dir string) error
 
 	// Diagnostics gives the items of the diagnostics report, in the order of
 	// Get-ZapmanDiagnosticReport. The item "tcp" tells if the TCP timestamps
@@ -113,6 +125,18 @@ type Backend interface {
 	// lines and the results to sink, on the goroutine of the call.
 	RunTests(ctx context.Context, req TestRequest, sink TestSink) error
 }
+
+// Release is a published release of zapman.
+type Release struct {
+	// Tag is the tag of the release, vMAJOR.MINOR.PATCH.
+	Tag string
+	// SHA256 is the hash of the zip archive that GitHub gives, or "".
+	SHA256 string
+}
+
+// ErrInstallerFailed is the error of InstallUpdate when the update
+// program ends with an error. The program showed the error to the user.
+var ErrInstallerFailed = errors.New("the update program failed")
 
 // Version holds the versions of the program.
 type Version struct {
