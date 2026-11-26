@@ -181,6 +181,9 @@ func run(o options) error {
 // install runs "exe -install-to dir" with administrator rights and waits.
 // zapman.exe needs the rights (its manifest), and a start from a process
 // without them needs the UAC prompt: Start-Process -Verb RunAs shows it.
+// Do not use Start-Process -Wait: it also waits for the child processes,
+// and the installer starts the new zapman.exe. WaitForExit waits only for
+// the installer.
 func install(exe, dir string) error {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
@@ -192,7 +195,7 @@ func install(exe, dir string) error {
 	q := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 	script := "$p = Start-Process -FilePath " + q(exe) +
 		" -ArgumentList " + q("-install-to") + "," + q(`"`+dir+`"`) +
-		" -Verb RunAs -Wait -PassThru; exit $p.ExitCode"
+		" -Verb RunAs -PassThru; $p.WaitForExit(); exit $p.ExitCode"
 	if err := command("", "powershell", "-NoProfile", "-NonInteractive", "-Command", script); err != nil {
 		return fmt.Errorf("update %s: %w (the message box of zapman has the error)", dir, err)
 	}
