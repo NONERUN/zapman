@@ -41,8 +41,6 @@ type wired struct {
 	diag func() *diag.Checker
 	// tester gives the tests for the folder, the catalog and the config.
 	tester func(l engine.Layout, cat *spec.Catalog, cfg config.Config) testRunner
-	// updateDir gives the folder of the unpacked update.
-	updateDir func() string
 	// installer runs the update program exe for the zapman folder root and
 	// waits until it ends.
 	installer func(exe, root string) error
@@ -61,7 +59,6 @@ func NewTools(b *Backend) Tools {
 		notepad:   web.OpenNotepad,
 		diag:      func() *diag.Checker { return diag.New(b.l.Root, b.l.Bin) },
 		tester:    newTester,
-		updateDir: defaultUpdateDir,
 		installer: runInstaller,
 	}
 }

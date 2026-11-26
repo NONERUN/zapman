@@ -14,13 +14,13 @@ import (
 	"github.com/NONERUN/zapman/internal/update"
 )
 
-// UpdateDirName is the folder in the temporary folder of the user where
-// DownloadUpdate unpacks the release. The update program runs from it, so
-// it stays after the update; the next update removes it first.
-const UpdateDirName = "zapman-update"
-
-// defaultUpdateDir gives the folder UpdateDirName in the temporary folder.
-func defaultUpdateDir() string { return filepath.Join(os.TempDir(), UpdateDirName) }
+// updateDir gives the folder where DownloadUpdate unpacks the release:
+// update.DownloadDir in the zapman folder. It must not be in the temporary
+// folder of the user: a program without administrator rights can write
+// there, and the exe of the update runs as administrator. The update
+// program runs from the folder, so it stays after the update; the next
+// update removes it first.
+func (w *wired) updateDir() string { return filepath.Join(w.b.l.Root, update.DownloadDir) }
 
 // LatestRelease implements Tools.
 func (w *wired) LatestRelease(ctx context.Context) (backend.Release, error) {

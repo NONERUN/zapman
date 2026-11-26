@@ -106,7 +106,7 @@ func NewFake() *Fake {
 		Hosts:     HostsCheck{NeedsUpdate: true, Template: "# zapman\n127.0.0.1 example.invalid\n"},
 		Latest:    "v0.0.0-dev",
 		Release:   Release{Tag: "v0.0.0-dev"},
-		UpdateDir: "C:\\Temp\\zapman-update\\zapman-v0.0.0-dev",
+		UpdateDir: "C:\\zapman\\.update\\zapman-v0.0.0-dev",
 		Diag: []DiagItem{
 			{ID: "path", Status: DiagOK, Text: `Zapret Manager is installed in: 'C:\zapman'`},
 			{ID: "bfe", Status: DiagOK, Text: "Base Filtering Engine is running"},

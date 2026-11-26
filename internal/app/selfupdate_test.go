@@ -87,8 +87,8 @@ func (m pathRT) RoundTrip(r *http.Request) (*http.Response, error) {
 // installCall is a call of the installer.
 type installCall struct{ exe, root string }
 
-// updateEnv gives the wired env with a fake GitHub, a temporary update
-// folder and an installer that records its calls.
+// updateEnv gives the wired env with a fake GitHub and an installer that
+// records its calls.
 func updateEnv(t *testing.T, digest string) (*env, *wired, *[]installCall) {
 	t.Helper()
 	e, w, _ := wiredEnv(t)
@@ -103,8 +103,6 @@ func updateEnv(t *testing.T, digest string) (*env, *wired, *[]installCall) {
 		LatestReleaseURL:   "https://github.invalid/latest",
 		ReleaseDownloadURL: "https://github.invalid/dl",
 	}
-	upd := filepath.Join(t.TempDir(), UpdateDirName)
-	w.updateDir = func() string { return upd }
 	var calls []installCall
 	w.installer = func(exe, root string) error {
 		calls = append(calls, installCall{exe, root})
@@ -132,7 +130,7 @@ func TestUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := filepath.Join(w.updateDir(), "zapman-"+updateTag); dir != want {
+	if want := filepath.Join(e.l.Root, update.DownloadDir, "zapman-"+updateTag); dir != want {
 		t.Errorf("dir = %q, want %q", dir, want)
 	}
 	if done == 0 {
