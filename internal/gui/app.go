@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -122,6 +123,8 @@ type App struct {
 	flow       bool
 	versionRun bool
 	refreshErr bool
+	// updaterErr maps a game to the text of the last error of its updater.
+	updaterErr map[string]string
 
 	dialogs  map[string]*dialog
 	stratDlg stratDialog
@@ -236,7 +239,42 @@ func (a *App) timer() {
 			a.mu.Unlock()
 			if !busy {
 				a.refresh()
+				a.runUpdaters()
 			}
+		}
+	}
+}
+
+// runUpdaters runs the list updaters of the games that are on. An added
+// line goes to the journal. An error goes to the journal only when its text
+// is not the text of the last error of that game.
+func (a *App) runUpdaters() {
+	a.mu.Lock()
+	var games []backend.GameInfo
+	for _, g := range a.games {
+		if g.Updater != "" && slices.Contains(a.settings.Games, g.ID) {
+			games = append(games, g)
+		}
+	}
+	a.mu.Unlock()
+	for _, g := range games {
+		added, err := a.be.RunUpdater(a.ctx, g.ID)
+		msg := ""
+		if err != nil {
+			msg = a.t("GameUpdaterFail", g.Title, a.errText(err))
+		}
+		a.mu.Lock()
+		warn := msg != "" && msg != a.updaterErr[g.ID]
+		if a.updaterErr == nil {
+			a.updaterErr = map[string]string{}
+		}
+		a.updaterErr[g.ID] = msg
+		a.mu.Unlock()
+		if warn {
+			a.logLine(msg)
+		}
+		if len(added) > 0 {
+			a.logLine(a.t("GameListAdded", g.Title, strings.Join(added, ", ")))
 		}
 	}
 }

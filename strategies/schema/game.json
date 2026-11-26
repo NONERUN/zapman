@@ -57,11 +57,8 @@
       "additionalProperties": false
     },
     "updater": {
-      "description": "list updater",
-      "type": "string",
-      "enum": [
-        "sky-log"
-      ]
+      "description": "the list updater of this game",
+      "$ref": "#/$defs/updater"
     },
     "rules": {
       "description": "rules; they go before the strategy rules",
@@ -457,6 +454,54 @@
           "type": "string"
         }
       },
+      "additionalProperties": false
+    },
+    "updater": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "the kind of the updater: log-ips",
+          "type": "string",
+          "enum": [
+            "log-ips"
+          ]
+        },
+        "process": {
+          "description": "log-ips: the exe name of the game; file is in the folder of the exe of the process that runs",
+          "type": "string",
+          "pattern": "^[^/\\\\:%*?\"<>|.][^/\\\\:%*?\"<>|]*\\.[eE][xX][eE]$"
+        },
+        "file": {
+          "description": "log-ips: the log file: a path in the folder of process, or with no process a path that starts with %LOCALAPPDATA%, %APPDATA% or %USERPROFILE%; no ..",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "pattern": {
+          "description": "log-ips: an RE2 regexp with the group (?P<ip>...) and, for ports, the group (?P<port>...)",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "ports": {
+          "description": "log-ips: only the addresses with these ports: N or N-M",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9]+(-[0-9]+)?$"
+          },
+          "minItems": 1
+        },
+        "list": {
+          "description": "log-ips: a bundle in lists of this game with one user: ipset; the addresses go to that list",
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        }
+      },
+      "required": [
+        "kind",
+        "file",
+        "pattern",
+        "list"
+      ],
       "additionalProperties": false
     }
   }

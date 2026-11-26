@@ -130,6 +130,10 @@ func TestV2Errors(t *testing.T) {
 	rule := func(target, action string) string {
 		return `{"spec":2,"upstream":"1.10.4","rev":1,"rules":[{"target":"quic-general","action":"fake-quic"},{"target":` + target + `,"action":` + action + `}]}`
 	}
+	// upd gives a game with the updater u and the bundle x.
+	upd := func(u string) map[string]string {
+		return map[string]string{"flowseal/s.json": okStrategy, "games/g.json": `{"id":"g","title":"G","version":1,"order":1,"lists":{"x":{"ipset":["lists:x.txt","user:x.txt"]},"y":{"ipset":["lists:y.txt"]}},"updater":` + u + `,"rules":[{"target":{"udp":["1"],"lists":["x","y"]},"action":"fake-game"}]}`}
+	}
 	cases := []struct {
 		name    string
 		files   map[string]string
@@ -165,7 +169,21 @@ func TestV2Errors(t *testing.T) {
 		{"game no title", map[string]string{"games/g.json": `{"id":"g","title":"","version":1,"order":1,"rules":[{"target":"gf-udp","action":"fake-game"}]}`, "flowseal/s.json": okStrategy}, `games/g.json: title is empty`},
 		{"game about lang", map[string]string{"games/g.json": `{"id":"g","title":"G","about":{"de":"Text"},"version":1,"order":1,"rules":[{"target":"gf-udp","action":"fake-game"}]}`, "flowseal/s.json": okStrategy}, `games/g.json: about: unknown language "de". Use en or ru`},
 		{"game about empty", map[string]string{"games/g.json": `{"id":"g","title":"G","about":{"en":"Text","ru":" "},"version":1,"order":1,"rules":[{"target":"gf-udp","action":"fake-game"}]}`, "flowseal/s.json": okStrategy}, `games/g.json: about: the ru text is empty`},
-		{"game updater", map[string]string{"games/g.json": `{"id":"g","title":"G","version":1,"order":1,"updater":"x","rules":[{"target":"gf-udp","action":"fake-game"}]}`, "flowseal/s.json": okStrategy}, `unknown updater "x"`},
+		{"game updater string", upd(`"sky-log"`), `cannot unmarshal string`},
+		{"game updater kind", upd(`{"kind":"x","file":"a.log","pattern":"(?P<ip>x)","list":"x"}`), `games/g.json: updater: unknown updater "x"`},
+		{"game updater field", upd(`{"kind":"log-ips","file":"a.log","pattern":"(?P<ip>x)","list":"x","url":"http://a"}`), `unknown field "url"`},
+		{"game updater process", upd(`{"kind":"log-ips","process":"C:\\G\\g.exe","file":"a.log","pattern":"(?P<ip>x)","list":"x"}`), `updater: process: "C:\\G\\g.exe" is not a name of an .exe file`},
+		{"game updater no dir", upd(`{"kind":"log-ips","file":"C:\\G\\a.log","pattern":"(?P<ip>x)","list":"x"}`), `updater: file: with no process, the path must start with %LOCALAPPDATA%`},
+		{"game updater dotdot", upd(`{"kind":"log-ips","file":"%APPDATA%\\..\\a.log","pattern":"(?P<ip>x)","list":"x"}`), `updater: file: bad part ".."`},
+		{"game updater dotdot process", upd(`{"kind":"log-ips","process":"g.exe","file":"../a.log","pattern":"(?P<ip>x)","list":"x"}`), `updater: file: bad part ".."`},
+		{"game updater absolute", upd(`{"kind":"log-ips","process":"g.exe","file":"\\a.log","pattern":"(?P<ip>x)","list":"x"}`), `updater: file: the path must not be absolute`},
+		{"game updater only dir", upd(`{"kind":"log-ips","file":"%APPDATA%","pattern":"(?P<ip>x)","list":"x"}`), `updater: file: the file name is missing`},
+		{"game updater regexp", upd(`{"kind":"log-ips","process":"g.exe","file":"a.log","pattern":"(?P<ip>x","list":"x"}`), `updater: pattern: error parsing regexp`},
+		{"game updater no ip", upd(`{"kind":"log-ips","process":"g.exe","file":"a.log","pattern":"(x)","list":"x"}`), `updater: pattern: the group (?P<ip>...) is missing`},
+		{"game updater no port", upd(`{"kind":"log-ips","process":"g.exe","file":"a.log","pattern":"(?P<ip>x)","ports":["1"],"list":"x"}`), `updater: pattern: ports needs the group (?P<port>...)`},
+		{"game updater ports", upd(`{"kind":"log-ips","process":"g.exe","file":"a.log","pattern":"(?P<ip>x):(?P<port>1)","ports":["$gameFilter"],"list":"x"}`), `updater: ports: port must be N or N-M`},
+		{"game updater list", upd(`{"kind":"log-ips","process":"g.exe","file":"a.log","pattern":"(?P<ip>x)","list":"general"}`), `updater: list: "general" is not a bundle of this game`},
+		{"game updater no user list", upd(`{"kind":"log-ips","process":"g.exe","file":"a.log","pattern":"(?P<ip>x)","list":"y"}`), `updater: list: bundle "y" must have one user: ipset, not 0`},
 		{"game bundle clash", map[string]string{"games/g.json": `{"id":"g","title":"G","version":1,"order":1,"lists":{"general":{"ipset":["user:x.txt"]}},"rules":[{"target":"gf-udp","action":"fake-game"}]}`, "flowseal/s.json": okStrategy}, `games/g.json: lists: "general" is also in lists.json`},
 		{"game seed", map[string]string{"games/g.json": `{"id":"g","title":"G","version":1,"order":1,"lists":{"x":{"ipset":["user:x.txt"],"seed":"lists:x.txt"}},"rules":[{"target":"gf-udp","action":"fake-game"}]}`, "flowseal/s.json": okStrategy}, `unknown field "seed"`},
 		{"game option name", map[string]string{"games/g.json": `{"id":"g","title":"G","version":1,"order":1,"options":{"O":{"title":{"en":"O"}}},"lists":{"x":{"ipset":["user:x.txt"],"when":"O"}},"rules":[{"target":{"udp":["1"],"lists":["x"]},"action":"fake-game"}]}`, "flowseal/s.json": okStrategy}, `games/g.json: options: name "O" is not valid`},

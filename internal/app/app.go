@@ -29,6 +29,7 @@ import (
 	"github.com/NONERUN/zapman/internal/gui/backend"
 	"github.com/NONERUN/zapman/internal/service"
 	"github.com/NONERUN/zapman/internal/spec"
+	"github.com/NONERUN/zapman/internal/tools/logips"
 )
 
 // ReleasesURL is the page of the releases.
@@ -59,6 +60,10 @@ type Options struct {
 	TrayCommand string
 	// Tools does the actions of internal/tools. Nil is NotWired.
 	Tools Tools
+	// FindExe gives the path of the exe of a process that runs, or ""
+	// (see logips.FindExe). The list updaters use it. Nil is
+	// logips.FindExe.
+	FindExe func(name string) (string, error)
 }
 
 // Backend is the real backend.Backend.
@@ -71,6 +76,11 @@ type Backend struct {
 	tray    TrayTask
 	trayCmd string
 	tools   Tools
+
+	// upd makes the list updaters run one at a time and protects updaters.
+	upd      sync.Mutex
+	findExe  func(name string) (string, error)
+	updaters map[string]*gameUpdater
 
 	// op makes the operations that change the engine or the service run
 	// one at a time.
@@ -92,6 +102,7 @@ func New(o Options) *Backend {
 		l: o.Layout, version: o.AppVersion,
 		mgr: o.Manager, runner: o.Runner, engines: o.Engines,
 		tray: o.Tray, trayCmd: o.TrayCommand, tools: o.Tools,
+		findExe: o.FindExe,
 	}
 	if b.mgr == nil {
 		b.mgr = &service.Manager{Host: service.NewHost()}
@@ -107,6 +118,9 @@ func New(o Options) *Backend {
 	}
 	if b.tools == nil {
 		b.tools = NotWired{}
+	}
+	if b.findExe == nil {
+		b.findExe = logips.FindExe
 	}
 	return b
 }

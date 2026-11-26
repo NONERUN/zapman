@@ -49,9 +49,6 @@ func (o Origin) Title() string {
 	return string(o)
 }
 
-// gameUpdaters are the known values of GameFile.Updater.
-var gameUpdaters = map[string]bool{"sky-log": true}
-
 // Catalog is a loaded catalog folder: the catalog.json data, the named
 // bundles, targets and actions, and the game modules. Strategies refer to
 // these names.
@@ -355,9 +352,6 @@ func (c *Catalog) loadGame(path string) (*Game, error) {
 	if g.GameFile.Version < 1 {
 		return nil, fmt.Errorf("%s: version must be 1 or more", file)
 	}
-	if g.Updater != "" && !gameUpdaters[g.Updater] {
-		return nil, fmt.Errorf("%s: unknown updater %q", file, g.Updater)
-	}
 	if len(g.Rules) == 0 {
 		return nil, fmt.Errorf("%s: Game has no rules.", file)
 	}
@@ -386,6 +380,11 @@ func (c *Catalog) loadGame(path string) (*Game, error) {
 	for _, name := range sortedKeys(g.Options) {
 		if !used[name] {
 			return nil, fmt.Errorf("%s: options: %q is not used. Use it in when of a bundle.", file, name)
+		}
+	}
+	if g.Updater != nil {
+		if err := checkUpdater(g); err != nil {
+			return nil, fmt.Errorf("%s: updater: %w", file, err)
 		}
 	}
 	if err := c.resolveGame(g); err != nil {

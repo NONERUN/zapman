@@ -90,6 +90,11 @@ type Backend interface {
 	// OpenGameLists makes the missing user lists of the game and opens them
 	// in Notepad.
 	OpenGameLists(ctx context.Context, id string) error
+	// RunUpdater runs the list updater of the game module id (see
+	// GameInfo.Updater) one time. It gives the lines that it added to the
+	// user list of the game. When it has nothing to do, it returns quickly:
+	// the GUI calls it at each status refresh.
+	RunUpdater(ctx context.Context, id string) (added []string, err error)
 	// LatestVersion gives the tag of the latest release.
 	LatestVersion(ctx context.Context) (string, error)
 
@@ -239,6 +244,9 @@ type GameInfo struct {
 	// UserLists are the names of the user lists of the game (the files in
 	// the user folder). OpenGameLists opens them.
 	UserLists []string
+	// Updater is the kind of the list updater of the game (for example
+	// log-ips), or empty. See Backend.RunUpdater.
+	Updater string
 }
 
 // GameOptionInfo is an option of a game module.
