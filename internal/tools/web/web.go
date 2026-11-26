@@ -53,6 +53,9 @@ type Client struct {
 	HTTP *http.Client
 	// The URLs; an empty URL is the constant of the same name.
 	TagsURL, IPSetURL, HostsURL string
+	// LatestReleaseURL and ReleaseDownloadURL are the URLs of the update;
+	// an empty URL is the constant of the same name.
+	LatestReleaseURL, ReleaseDownloadURL string
 	// Nonce gives the value of the "t" query parameter of the hosts URL, so
 	// that a cache does not give an old file. Nil is the current time in
 	// nanoseconds.

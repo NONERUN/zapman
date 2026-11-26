@@ -9,8 +9,8 @@
 // in the new version (see Clean). Install copies a new version that is in an
 // other folder into the zapman folder (see Install).
 //
-// The two functions never touch user/ and the files that are not in a
-// manifest.
+// The two functions never touch user/, DownloadDir and the files that are
+// not in a manifest.
 package update
 
 import (
@@ -32,6 +32,13 @@ const (
 	manifestExt    = ".json"
 	// userDir is the folder of the user data. No manifest has a file in it.
 	userDir = "user"
+	// DownloadDir is the folder in the zapman folder where the GUI unpacks
+	// a new release before it starts its zapman.exe -install-to. It has the
+	// same rights as zapman.exe: a folder of the temporary folder of the user
+	// does not, and an other program could change the exe there before it
+	// runs as administrator. No manifest has a file in it, so Make, Clean
+	// and Install never touch it.
+	DownloadDir = ".update"
 )
 
 // Manifest is the list of the files of a release.
@@ -59,7 +66,7 @@ func isManifestName(name string) bool {
 }
 
 // Make gives the manifest of the files in dir. It does not include the
-// manifests in the root of dir and the folder user.
+// manifests in the root of dir and the folders user and DownloadDir.
 func Make(dir, version string) (*Manifest, error) {
 	if _, err := ManifestName(version); err != nil {
 		return nil, err
@@ -75,7 +82,7 @@ func Make(dir, version string) (*Manifest, error) {
 		}
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
-			if strings.EqualFold(rel, userDir) {
+			if strings.EqualFold(rel, userDir) || strings.EqualFold(rel, DownloadDir) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -129,7 +136,7 @@ func Load(p string) (*Manifest, error) {
 }
 
 // check finds the errors of a manifest: a bad version, a path that goes out
-// of the folder or into user, a hash that is not SHA256, two paths that are
+// of the folder or into user or DownloadDir, a hash that is not SHA256, two paths that are
 // different only in case.
 func (m *Manifest) check() error {
 	if _, err := ManifestName(m.Version); err != nil {
@@ -159,6 +166,8 @@ func checkPath(p string) error {
 		return fmt.Errorf("bad path %q", p)
 	case strings.EqualFold(strings.SplitN(p, "/", 2)[0], userDir):
 		return fmt.Errorf("%s: a path in %s", p, userDir)
+	case strings.EqualFold(strings.SplitN(p, "/", 2)[0], DownloadDir):
+		return fmt.Errorf("%s: a path in %s", p, DownloadDir)
 	case isManifestName(p):
 		return fmt.Errorf("%s: a manifest in a manifest", p)
 	}

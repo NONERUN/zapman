@@ -22,6 +22,9 @@ type Tools interface {
 	// OpenFile opens the file at path in Notepad. OpenGameLists uses it.
 	OpenFile(ctx context.Context, path string) error
 	LatestVersion(ctx context.Context) (string, error)
+	LatestRelease(ctx context.Context) (backend.Release, error)
+	DownloadUpdate(ctx context.Context, rel backend.Release, progress backend.Progress) (dir string, err error)
+	InstallUpdate(ctx context.Context, dir string) error
 	Diagnostics(ctx context.Context) ([]backend.DiagItem, error)
 	RunDiagAction(ctx context.Context, item backend.DiagItem) error
 	RunTests(ctx context.Context, req backend.TestRequest, sink backend.TestSink) error

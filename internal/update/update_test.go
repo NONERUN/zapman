@@ -88,6 +88,7 @@ func TestBadManifest(t *testing.T) {
 		"absolute":  {Version: "v1", Files: map[string]string{"/a": sum}},
 		"backslash": {Version: "v1", Files: map[string]string{`a\b`: sum}},
 		"user":      {Version: "v1", Files: map[string]string{"User/a": sum}},
+		"download":  {Version: "v1", Files: map[string]string{".Update/zapman-v2/zapman.exe": sum}},
 		"manifest":  {Version: "v1", Files: map[string]string{"manifest-v0.json": sum}},
 		"hash":      {Version: "v1", Files: map[string]string{"a": "abc"}},
 		"upper":     {Version: "v1", Files: map[string]string{"a": "AB" + sum[2:]}},
@@ -328,6 +329,53 @@ func TestInstallWrongRoot(t *testing.T) {
 	empty := t.TempDir()
 	if _, err := Install(src, empty, f.fn); err != nil {
 		t.Errorf("Install into an empty folder: %v", err)
+	}
+}
+
+// TestInstallNestedSource: the GUI unpacks the new version into
+// DownloadDir of the zapman folder. Install from there changes only the
+// files of the manifests; the source folder and the update folder stay. Make
+// and Clean do not see them.
+func TestInstallNestedSource(t *testing.T) {
+	root, _ := release(t, "v1", v1)
+	src := filepath.Join(root, DownloadDir, "zapman-v2")
+	files := map[string]string{"zapman.exe": "exe2", "bin/winws.exe": "winws2", "lists/a.txt": "a1"}
+	writeTree(t, src, files)
+	m, err := Make(src, "v2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Write(src); err != nil {
+		t.Fatal(err)
+	}
+	if mr, err := Make(root, "v9"); err != nil || len(mr.Files) != len(v1) {
+		t.Errorf("Make of the zapman folder = %v, %v; want the %d files of v1", mr, err, len(v1))
+	}
+
+	var f freeBin
+	r, err := Install(src, root, f.fn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"bin/old.dll", "lists/old.txt", "strategies.json"}; !slices.Equal(r.Deleted, want) {
+		t.Errorf("Deleted = %v, want %v", r.Deleted, want)
+	}
+	if got := read(t, filepath.Join(root, "zapman.exe")); got != "exe2" {
+		t.Errorf("zapman.exe = %q", got)
+	}
+	for p, body := range files {
+		if got := read(t, filepath.Join(src, filepath.FromSlash(p))); got != body {
+			t.Errorf("source %s = %q, want %q", p, got, body)
+		}
+	}
+	if !exists(filepath.Join(src, "manifest-v2.json")) {
+		t.Error("the manifest of the source is removed")
+	}
+	if r, err := Clean(root, "v2"); err != nil || len(r.Deleted) != 0 || len(r.Kept) != 0 {
+		t.Errorf("Clean = %+v, %v", r, err)
+	}
+	if !exists(filepath.Join(src, "zapman.exe")) {
+		t.Error("Clean removed the source")
 	}
 }
 

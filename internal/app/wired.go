@@ -41,6 +41,9 @@ type wired struct {
 	diag func() *diag.Checker
 	// tester gives the tests for the folder, the catalog and the config.
 	tester func(l engine.Layout, cat *spec.Catalog, cfg config.Config) testRunner
+	// installer runs the update program exe for the zapman folder root and
+	// waits until it ends.
+	installer func(exe, root string) error
 }
 
 var _ Tools = (*wired)(nil)
@@ -49,13 +52,14 @@ var _ Tools = (*wired)(nil)
 // b.SetTools.
 func NewTools(b *Backend) Tools {
 	return &wired{
-		b:       b,
-		run:     command.Run,
-		web:     &web.Client{},
-		hosts:   web.HostsPath,
-		notepad: web.OpenNotepad,
-		diag:    func() *diag.Checker { return diag.New(b.l.Root, b.l.Bin) },
-		tester:  newTester,
+		b:         b,
+		run:       command.Run,
+		web:       &web.Client{},
+		hosts:     web.HostsPath,
+		notepad:   web.OpenNotepad,
+		diag:      func() *diag.Checker { return diag.New(b.l.Root, b.l.Bin) },
+		tester:    newTester,
+		installer: runInstaller,
 	}
 }
 

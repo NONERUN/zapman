@@ -843,6 +843,7 @@ func TestNotWired(t *testing.T) {
 		"OpenHosts":     e.b.OpenHosts(ctx),
 		"RunDiagAction": e.b.RunDiagAction(ctx, backend.DiagItem{}),
 		"RunTests":      e.b.RunTests(ctx, backend.TestRequest{}, nil),
+		"InstallUpdate": e.b.InstallUpdate(ctx, "x"),
 	} {
 		if msgKey(err) != "NotWired" {
 			t.Errorf("%s: %v", name, err)
@@ -854,6 +855,12 @@ func TestNotWired(t *testing.T) {
 	}
 	if _, err := e.b.Diagnostics(ctx); msgKey(err) != "NotWired" {
 		t.Errorf("embedded NotWired: %v", err)
+	}
+	if _, err := e.b.LatestRelease(ctx); msgKey(err) != "NotWired" {
+		t.Errorf("LatestRelease: %v", err)
+	}
+	if _, err := e.b.DownloadUpdate(ctx, backend.Release{}, nil); msgKey(err) != "NotWired" {
+		t.Errorf("DownloadUpdate: %v", err)
 	}
 }
 

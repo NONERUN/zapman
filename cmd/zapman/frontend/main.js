@@ -1,7 +1,7 @@
 // The main window.
 import { $, call, init } from "./common.js";
 
-const plain = ["btnRemove", "btnFakes", "btnGames", "btnIpset", "btnHosts", "btnVersion", "btnDiag",
+const plain = ["btnRemove", "btnFakes", "btnGames", "btnIpset", "btnHosts", "btnVersion", "btnDiag", "btnUpdate",
   "cmbGame", "cmbIpset", "chkAuto", "chkTray", "rbRu", "rbEn"];
 
 async function refresh() {
@@ -46,6 +46,7 @@ click("btnGames", "ClickGames");
 click("btnIpset", "ClickIPSet");
 click("btnHosts", "ClickHosts");
 click("btnVersion", "ClickVersion");
+click("btnUpdate", "ClickUpdate");
 click("btnDiag", "ClickDiag");
 click("grpStatus", "ClickStatus");
 
