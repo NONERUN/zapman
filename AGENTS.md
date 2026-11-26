@@ -93,6 +93,7 @@ go test ./internal/spec -run "Golden|Edge" -update
 
 ## Коммиты
 
+- Ветки: каждая задача — в своей ветке от `dev`. Готовую ветку мержат в `dev` локально (человек или агент, `git merge --no-ff`), без PR. В `dev` проверяют сразу несколько задач; проверенный `dev` идёт в `main` через PR, который делает человек. В `dev` и `main` напрямую не коммитить.
 - Тема — по-английски, в повелительном наклонении, как в `git log` (`Add …`, `Port …`, `Fix …`). Мелкие коммиты.
 - Хук: `git config core.hooksPath .githooks`. [`.githooks/commit-msg`](.githooks/commit-msg) запускает `go run ./dev/commitmsg`: `Co-authored-by: Cursor <cursoragent@cursor.com>` → `Assisted-by: Cursor <cursoragent@cursor.com>`.
 - Хуки не пропускать (`--no-verify`).
