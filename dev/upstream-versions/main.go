@@ -1,7 +1,7 @@
 // Command upstream-versions compares the upstream tag of each Flowseal
 // strategy with the upstream repository.
 //
-// For each strategies/flowseal/<name>.json it finds the last commit of the
+// For each strategies/flowseal-z1/<name>.json it finds the last commit of the
 // ref that changes <name>.bat, and the first upstream tag (by creator date)
 // that has this commit. It writes a table: name, file tag, computed tag,
 // status. Status is ok, outdated, no .bat upstream or no tag yet.
@@ -101,14 +101,14 @@ func run(o options, w io.Writer) (int, error) {
 	return bad, nil
 }
 
-// scan reads the flowseal/ strategies and finds their upstream tags.
+// scan reads the flowseal-z1/ strategies and finds their upstream tags.
 func scan(o options) ([]row, error) {
-	files, err := filepath.Glob(filepath.Join(o.Dir, string(spec.OriginFlowseal), "*.json"))
+	files, err := filepath.Glob(filepath.Join(o.Dir, string(spec.OriginFlowsealZ1), "*.json"))
 	if err != nil {
 		return nil, err
 	}
 	if len(files) == 0 {
-		return nil, fmt.Errorf("no strategies in %s", filepath.Join(o.Dir, string(spec.OriginFlowseal)))
+		return nil, fmt.Errorf("no strategies in %s", filepath.Join(o.Dir, string(spec.OriginFlowsealZ1)))
 	}
 	sort.Strings(files)
 	repo := upstream.Repo{Dir: o.Git, Ref: o.Ref}

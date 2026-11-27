@@ -17,7 +17,7 @@ var root = filepath.Join("..", "..")
 const testTag = "1.10.4"
 
 // TestImport imports the .bat files of testTag from git. Each file must
-// map, pass the round trip and be the same as its flowseal/ file (with
+// map, pass the round trip and be the same as its flowseal-z1/ file (with
 // the derived additions). The test is skipped when git or the tag is not
 // available.
 func TestImport(t *testing.T) {

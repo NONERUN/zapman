@@ -76,10 +76,10 @@ func TestCatalogSelfContained(t *testing.T) {
 
 func TestActiveRefs(t *testing.T) {
 	dir := v2Tree(t, map[string]string{
-		CatalogFile:       `{"id":"stock","title":"Z","spec":2,"active":{"GAME_UDP":"cat:fakes/q.bin"}}`,
-		ActionsFile:       `{"fake-quic":{"desync":["fake"],"repeats":6,"fake":{"quic":["cat:fakes/q.bin"]}},"fake-game":{"desync":["fake"],"cutoff":4,"fake":{"unknownUdp":["active:GAME_UDP"]}}}`,
-		"fakes/q.bin":     "q",
-		"flowseal/s.json": okStrategy,
+		CatalogFile:          `{"id":"stock","title":"Z","spec":2,"active":{"GAME_UDP":"cat:fakes/q.bin"}}`,
+		ActionsFile:          `{"fake-quic":{"desync":["fake"],"repeats":6,"fake":{"quic":["cat:fakes/q.bin"]}},"fake-game":{"desync":["fake"],"cutoff":4,"fake":{"unknownUdp":["active:GAME_UDP"]}}}`,
+		"fakes/q.bin":        "q",
+		"flowseal-z1/s.json": okStrategy,
 	})
 	c, err := LoadCatalog(dir, "")
 	if err != nil {
@@ -140,7 +140,7 @@ func TestActiveRefs(t *testing.T) {
 		{"files hash", map[string]string{CatalogFile: `{"id":"stock","title":"Z","spec":2,"files":{"a.json":"00"}}`}, `is not a SHA256`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			c.files["flowseal/s.json"] = okStrategy
+			c.files["flowseal-z1/s.json"] = okStrategy
 			_, err := LoadCatalog(v2Tree(t, c.files), "")
 			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
 				t.Errorf("error %v, want %q", err, c.wantErr)

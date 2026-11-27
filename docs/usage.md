@@ -148,7 +148,7 @@
 | Путь | Роль |
 |---|---|
 | `zapman.exe` | GUI и трей |
-| `strategies/` | Каталог: `flowseal/*.json` — стратегии, `games/` — игровые модули, `fakes/` — файлы `.bin` для fake. Argv для winws и winws2 собирается из одного JSON |
+| `strategies/` | Каталог: `flowseal-z1/*.json` — стратегии, `games/` — игровые модули, `fakes/` — файлы `.bin` для fake. Argv для winws и winws2 собирается из одного JSON |
 | `bin/` | `winws.exe`, `winws2.exe`, Lua, WinDivert. Теги и SHA256 — `bin/versions.json` |
 | `lists/` | Сток-хостлисты, списки IP игр (`ipset-sky.txt`, `ipset-photon.txt`) и `*.default.txt` — начальные копии своих списков |
 | `user/` | Свои списки, рабочий `ipset-all.txt`, активные fake, `config.json` (gitignore) |

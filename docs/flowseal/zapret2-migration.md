@@ -146,7 +146,7 @@ PR [#18202 «Переход на zapret2»](https://github.com/Flowseal/zapret-d
 
 ### Рекомендации
 
-**JSON стратегий** (`strategies/flowseal/*.json`, каждая правка — `rev` + 1 и новые golden):
+**JSON стратегий** (`strategies/flowseal-z1/*.json`, каждая правка — `rev` + 1 и новые golden):
 
 - Вернуть HTTP на порт 80 для general, ALT2, ALT5, ALT6, ALT7, ALT9: на winws2 `--payload=tls_client_hello,http_req` (или `--filter-l7=tls,http`), на winws — без `--filter-l7`, как в `.bat`.
 - ALT11, ALT12, EXP: `seqovl` 661 для шаблона sferum.
@@ -192,4 +192,4 @@ PR [#18202 «Переход на zapret2»](https://github.com/Flowseal/zapret-d
 - [`f6e7223`](https://github.com/Flowseal/zapret-discord-youtube/commit/f6e722372173005b658ee9f9df0a1f05083428c8) «strategies update»: новые ALT14 и FAKE TLS AUTO ALT4; изменены ALT, ALT4, ALT5, ALT11, ALT13, FAKE TLS AUTO*; строка в `list-general.txt`; новый `lua/quic-upgrade.lua` (не стоковый — нужен отдельный разбор).
 - [`bf16828`](https://github.com/Flowseal/zapret-discord-youtube/commit/bf168284d61aca3ed4e4b4146399b3673c43c6cb): pre-release, тег `2.0.0-rc`.
 
-Тег `upstream` у `flowseal/*.json` (сейчас 1.10.x) после первого релиза 2.x надо будет считать уже по `.bat` zapret2; `dev/upstream-versions` при этом работает как раньше.
+Тег `upstream` у `flowseal-z1/*.json` (сейчас 1.10.x) после первого релиза 2.x надо будет считать уже по `.bat` zapret2; `dev/upstream-versions` при этом работает как раньше.

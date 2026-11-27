@@ -149,7 +149,7 @@ var errBump = errors.New("argv changed: bump rev/version")
 
 // goldenHeader gives the first line of a golden file: the version of the
 // strategy and of each game, for example
-// "# version: flowseal 1.10.4 r3; sky 3; photon 3 ipset=off".
+// "# version: flowseal z1 1.10.4 r3; sky 3; photon 3 ipset=off".
 func goldenHeader(st *Strategy, games []*Game) string {
 	h := versionPrefix + strings.ToLower(st.Version())
 	for _, g := range games {
@@ -195,8 +195,8 @@ func checkGolden(got, want string) error {
 
 func TestCheckGolden(t *testing.T) {
 	const (
-		v1 = versionPrefix + "flowseal 1.10.4 r1\n"
-		v2 = versionPrefix + "flowseal 1.10.4 r2\n"
+		v1 = versionPrefix + "flowseal z1 1.10.4 r1\n"
+		v2 = versionPrefix + "flowseal z1 1.10.4 r2\n"
 		a  = "--wf-udp=443\n--filter-udp=443\n"
 		b  = "--wf-udp=443\n--filter-udp=444\n"
 	)

@@ -57,13 +57,13 @@ strategies/
   catalog.json        { "id", "title", "spec": 2, "active": {...}, "files": {...} }
   fakes/*.bin          fake и паттерны (cat:fakes/<файл>)
   lists.json  targets.json  actions.json   кирпичи: общие для всех стратегий каталога
-  flowseal/<имя>.json  порты .bat из Flowseal/zapret-discord-youtube
+  flowseal-z1/<имя>.json  порты .bat из Flowseal/zapret-discord-youtube
   zapman/<имя>.json    свои стратегии (папки пока нет: она появится с первой своей стратегией)
   games/<id>.json      игровые модули
   schema/              JSON Schema (генерируется)
 ```
 
-Происхождение стратегии (`Origin()`: `flowseal` или `zapman`) определяется папкой, а не полем JSON. Имя стратегии — имя файла без `.json`. Поэтому одно имя в двух папках — ошибка загрузки (непонятно, какую стратегию выбрал пользователь), и любой другой `*.json` в корне каталога, кроме `catalog.json` и кирпичей, тоже ошибка: стратегия должна лежать в папке своего происхождения.
+Происхождение стратегии (`Origin()`: `flowseal-z1` или `zapman`) определяется папкой, а не полем JSON. Имя стратегии — имя файла без `.json`. Поэтому одно имя в двух папках — ошибка загрузки (непонятно, какую стратегию выбрал пользователь), и любой другой `*.json` в корне каталога, кроме `catalog.json` и кирпичей, тоже ошибка: стратегия должна лежать в папке своего происхождения.
 
 JSON Schema в `strategies/schema/` генерируется из структур Go (см. [«Что запускать после правки каталога»](#что-запускать-после-правки-каталога)); у каждого файла каталога есть `$schema` с относительным путём к схеме, поэтому редактор подсказывает поля.
 
@@ -75,7 +75,7 @@ JSON Schema в `strategies/schema/` генерируется из структу
 | `lists.json` | именованные наборы списков: `hostlist`, `hostlistExclude`, `ipset`, `ipsetExclude` (пути `lists:`, `user:`, `cat:`) |
 | `targets.json` | именованные цели: `tcp`, `udp`, `l3`, `l7`, `lists` (имена наборов с `hostlist` / `ipset`), `exclude` (наборы с `*Exclude`), `domains`, `excludeDomains`, `anyProtocol`, `payload` |
 | `actions.json` | именованные действия: `desync` и поля атаки из таблиц ниже; `cutoff` — число N (то же, что `nN`) или `"none"` |
-| `flowseal/<имя>.json`, `zapman/<имя>.json` | стратегия: `"spec": 2`, версия (`upstream` + `rev` или `version`, см. [«Версии»](#версии-стратегий-и-игр)), `about`, `rules[]` — пары `{ "target", "action" }` |
+| `flowseal-z1/<имя>.json`, `zapman/<имя>.json` | стратегия: `"spec": 2`, версия (`upstream` + `rev` или `version`, см. [«Версии»](#версии-стратегий-и-игр)), `about`, `rules[]` — пары `{ "target", "action" }` |
 | `games/<id>.json` | игровой модуль: `id` (= имя файла), `title`, `about`, `version`, `order`, `updater`, `options`, свои `lists` (у набора может быть `when`), `rules[]` |
 
 `about` игры — объект `{ "ru": "…", "en": "…" }`: текст под названием игры в окне «Игры». В argv он не попадает, поэтому его правка не меняет `version`.
@@ -291,11 +291,11 @@ Lua для winws2 — только стоковые `bin/lua/zapret-lib.lua` и 
 Берутся только публичные адреса: IPv4 → `/32`, IPv6 → `/128`; частные, loopback, link-local, multicast и `0.0.0.0/8` отбрасываются. Файл списка дописывается атомарно, строки и комментарии пользователя остаются, перевод строк (CRLF / LF) — как в файле. Добавленные адреса и ошибки (одна и та же — один раз) пишутся в журнал главного окна. Сети обновление не использует. Код — [`internal/tools/logips`](../internal/tools/logips/), запуск — `Backend.RunUpdater` в `internal/app`.
 ## Версии стратегий и игр
 
-Версия отвечает на вопрос «чей это argv и с какой правки». В Go: `Strategy.Version()` / `Game.Version()` — строка для людей (`Flowseal 1.10.4 r2`, `Zapman 3`), `Origin()` — `flowseal` или `zapman` (у игр всегда `zapman`). Версия видна в GUI и записывается в ключ службы, чтобы zapman понимал, что служба устарела.
+Версия отвечает на вопрос «чей это argv и с какой правки». В Go: `Strategy.Version()` / `Game.Version()` — строка для людей (`Flowseal z1 1.10.4 r2`, `Zapman 3`), `Origin()` — `flowseal-z1` или `zapman` (у игр всегда `zapman`). Версия видна в GUI и записывается в ключ службы, чтобы zapman понимал, что служба устарела.
 
 | Где | Поля | Смысл |
 |---|---|---|
-| `flowseal/` | `upstream` и `rev` (оба обязательны; `version` здесь запрещён) | `upstream` — первый по дате тег Flowseal, в котором есть последний коммит upstream, менявший `<имя>.bat`. `rev` — 1 + число наших изменений argv после этого тега; с новым тегом `upstream` `rev` снова 1 |
+| `flowseal-z1/` | `upstream` и `rev` (оба обязательны; `version` здесь запрещён) | `upstream` — первый по дате тег Flowseal, в котором есть последний коммит upstream, менявший `<имя>.bat`. `rev` — 1 + число наших изменений argv после этого тега; с новым тегом `upstream` `rev` снова 1 |
 | `zapman/` | `version` (обязателен; `upstream` / `rev` запрещены) | целое ≥ 1, +1 при каждом изменении argv |
 | `games/` | `version` (обязателен) | целое ≥ 1, +1 при каждом изменении argv модуля |
 
@@ -307,7 +307,7 @@ Lua для winws2 — только стоковые `bin/lua/zapret-lib.lua` и 
 
 Golden-файлы — эталонный argv каждой стратегии: `testdata/golden/<движок>/<gf-off|gf-all>/<имя>.txt`. `gf-off` — Game Filter выключен (порты `12`), `gf-all` — `1024-65535` для TCP и UDP. Стратегии собираются без игр; `general (ALT11)` дополнительно собирается со всеми играми под именем `general (ALT11)+games` (опции по умолчанию) и `general (ALT11)+games+options` (все опции включены). Пути в golden — фиксированные (`C:\zapman\…`), active-fake — дефолты каталога. Переменная `ZAPMAN_SPEC_ROOT` позволяет прогнать тест на другом дереве с `strategies/`, `bin/` и `testdata/golden/`.
 
-Первая строка golden-файла — версия: `# version: flowseal 1.10.4 r2` или `# version: zapman 3`; у `general (ALT11)+games` после стратегии перечислены игры в порядке сборки со значениями опций (`; sky 3; photon 3 ipset=off`). Эта строка — страж: если argv изменился, а версия та же, `TestGolden` падает с `argv changed: bump rev/version`. Любое другое расхождение (или golden без строки версии) — тоже ошибка с подсказкой.
+Первая строка golden-файла — версия: `# version: flowseal z1 1.10.4 r2` или `# version: zapman 3`; у `general (ALT11)+games` после стратегии перечислены игры в порядке сборки со значениями опций (`; sky 3; photon 3 ipset=off`). Эта строка — страж: если argv изменился, а версия та же, `TestGolden` падает с `argv changed: bump rev/version`. Любое другое расхождение (или golden без строки версии) — тоже ошибка с подсказкой.
 
 Как менять argv стратегии:
 
@@ -331,7 +331,7 @@ Golden-файлы — эталонный argv каждой стратегии: `
 
 ## Синхронизация с Flowseal
 
-Стратегии в `flowseal/` — переносы `general*.bat` из [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube). Для работы с ними нужен remote `upstream` с этим репозиторием и `git fetch upstream`. Обе программы читают `.bat` из git (`git show`), без checkout.
+Стратегии в `flowseal-z1/` — переносы `general*.bat` из [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube). Для работы с ними нужен remote `upstream` с этим репозиторием и `git fetch upstream`. Обе программы читают `.bat` из git (`git show`), без checkout.
 
 Разборы изменений upstream — в [`docs/flowseal/`](flowseal/). С PR [#18202](https://github.com/Flowseal/zapret-discord-youtube/pull/18202) ветка `main` Flowseal перешла на zapret2 (`winws2`, `--lua-desync`), а `.bat` zapret1 остались в ветке `upstream/zapret1`. Что поменялось и что из этого перенести к нам — [`zapret2-migration.md`](flowseal/zapret2-migration.md).
 
@@ -341,7 +341,7 @@ Golden-файлы — эталонный argv каждой стратегии: `
 go run ./dev/upstream-versions [-git .] [-ref upstream/main] [-dir strategies] [-write]
 ```
 
-Для каждого `flowseal/<имя>.json` программа находит последний коммит `-ref`, менявший `<имя>.bat`, и первый по дате тег upstream, в котором он есть. Учитываются только теги из `-ref` (`--merged`); наши теги `v*` не считаются. Она печатает таблицу: имя, тег в файле, вычисленный тег и статус — `ok`, `outdated`, `no .bat upstream` или `no tag yet`. Если есть статус не `ok`, код выхода 2.
+Для каждого `flowseal-z1/<имя>.json` программа находит последний коммит `-ref`, менявший `<имя>.bat`, и первый по дате тег upstream, в котором он есть. Учитываются только теги из `-ref` (`--merged`); наши теги `v*` не считаются. Она печатает таблицу: имя, тег в файле, вычисленный тег и статус — `ok`, `outdated`, `no .bat upstream` или `no tag yet`. Если есть статус не `ok`, код выхода 2.
 
 `-write` ставит вычисленный `upstream` и `rev: 1` только там, где тег сменился. Сами изменения `.bat` после этого нужно перенести в JSON (следующая программа) и обновить golden.
 
@@ -363,13 +363,13 @@ go run ./dev/import-flowseal [-git .] [-ref upstream/main] [-dir strategies] [-w
 
 | Статус | Значение |
 |---|---|
-| `same` | argv текущего `flowseal/<имя>.json` совпадает с `.bat` |
+| `same` | argv текущего `flowseal-z1/<имя>.json` совпадает с `.bat` |
 | `changed` | argv другой; ниже печатаются строки различий «ours / Flowseal» |
 | `new` | `.bat` есть, файла стратегии нет |
 | `removed` | файл стратегии есть, `.bat` нет; файл не удаляется |
 | `error` | `.bat` не удалось перевести |
 
-Код выхода: 1 при ошибке; 2, если есть статус не `same` и файл не записан, или есть `removed`; иначе 0. `-write` пишет `flowseal/<имя>.json` для `changed` и `new`: `upstream` — тег `.bat`, `rev: 1`, `about` сохраняется. Файлы со статусом `same` не трогаются (остаются байт в байт). После записи — `go generate ./internal/spec` и golden.
+Код выхода: 1 при ошибке; 2, если есть статус не `same` и файл не записан, или есть `removed`; иначе 0. `-write` пишет `flowseal-z1/<имя>.json` для `changed` и `new`: `upstream` — тег `.bat`, `rev: 1`, `about` сохраняется. Файлы со статусом `same` не трогаются (остаются байт в байт). После записи — `go generate ./internal/spec` и golden.
 
 На теге `1.10.4` (и на ветке `flowseal/processed`) все 22 файла дают `same`; тег `1.10.4` проверяет `TestImport` (он пропускается, если нет git или этого тега).
 
@@ -461,7 +461,7 @@ go run ./dev/import-flowseal [-git .] [-ref upstream/main] [-dir strategies] [-w
 | Значение | Тип | Что |
 |---|---|---|
 | `zapman` | REG_SZ | имя стратегии (его же пишет PowerShell-версия) |
-| `zapmanVersion` | REG_SZ | `Strategy.Version()`, например `Flowseal 1.10.4 r3` |
+| `zapmanVersion` | REG_SZ | `Strategy.Version()`, например `Flowseal z1 1.10.4 r3` |
 | `zapmanGames` | REG_MULTI_SZ | включённые игры с версиями и значениями опций, например `sky 3`, `photon 3 ipset=off` |
 | `zapmanHash` | REG_SZ | SHA256 (hex) ImagePath |
 

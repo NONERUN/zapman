@@ -29,25 +29,30 @@ type Origin string
 
 // The origins of strategies.
 const (
-	// OriginFlowseal is a port of a .bat file of Flowseal/zapret-discord-youtube.
-	OriginFlowseal Origin = "flowseal"
+	// OriginFlowsealZ1 is a port of a zapret1 (winws) .bat file of
+	// Flowseal/zapret-discord-youtube.
+	OriginFlowsealZ1 Origin = "flowseal-z1"
 	// OriginZapman is a strategy of zapman.
 	OriginZapman Origin = "zapman"
 )
 
 // Origins are the strategy folders of a catalog, in search order.
-var Origins = []Origin{OriginFlowseal, OriginZapman}
+var Origins = []Origin{OriginFlowsealZ1, OriginZapman}
 
-// Title gives the origin name for people: Flowseal or Zapman.
+// Title gives the origin name for people: Flowseal z1 or Zapman.
 func (o Origin) Title() string {
 	switch o {
-	case OriginFlowseal:
-		return "Flowseal"
+	case OriginFlowsealZ1:
+		return "Flowseal z1"
 	case OriginZapman:
 		return "Zapman"
 	}
 	return string(o)
 }
+
+// Upstream tells if the strategies of the origin are ports of upstream
+// files. These strategies have upstream and rev, not version.
+func (o Origin) Upstream() bool { return o == OriginFlowsealZ1 }
 
 // Catalog is a loaded catalog folder: the catalog.json data, the named
 // bundles, targets and actions, and the game modules. Strategies refer to
@@ -240,7 +245,7 @@ func checkRootFiles(dir string) error {
 		case CatalogFile, ListsFile, TargetsFile, ActionsFile:
 			continue
 		}
-		return fmt.Errorf("%s: unknown file in the catalog root. Put a strategy in %s/ or %s/.", filepath.Base(f), OriginFlowseal, OriginZapman)
+		return fmt.Errorf("%s: unknown file in the catalog root. Put a strategy in %s/ or %s/.", filepath.Base(f), OriginFlowsealZ1, OriginZapman)
 	}
 	return nil
 }

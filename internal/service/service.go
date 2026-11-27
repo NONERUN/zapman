@@ -10,7 +10,7 @@
 // registry key (HKLM\SYSTEM\CurrentControlSet\Services\zapret):
 //
 //	zapman         REG_SZ        strategy name (the PowerShell version also writes it)
-//	zapmanVersion  REG_SZ        strategy version, for example "Flowseal 1.10.4 r3"
+//	zapmanVersion  REG_SZ        strategy version, for example "Flowseal z1 1.10.4 r3"
 //	zapmanGames    REG_MULTI_SZ  games with versions, for example "sky 2"
 //	zapmanHash     REG_SZ        SHA256 (hex) of the ImagePath
 //

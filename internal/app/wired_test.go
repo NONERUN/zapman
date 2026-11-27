@@ -218,7 +218,7 @@ func TestSupportedEngine(t *testing.T) {
 	if err := os.CopyFS(dir, os.DirFS(e.l.Strategies)); err != nil {
 		t.Fatal(err)
 	}
-	alt := filepath.Join(dir, "flowseal", "general (ALT).json")
+	alt := filepath.Join(dir, "flowseal-z1", "general (ALT).json")
 	data, err := os.ReadFile(alt)
 	if err != nil {
 		t.Fatal(err)
