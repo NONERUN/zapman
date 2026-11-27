@@ -1,5 +1,5 @@
 // Package web gets the files of the zapman repository from GitHub: the
-// latest version tag, the IPSet list and the hosts template. It is the port
+// latest release, the IPSet list and the hosts template. It is the port
 // of the web functions of Tools.ps1. The URLs are fields of Client, so the
 // tests can use an httptest server.
 package web
@@ -17,10 +17,8 @@ import (
 
 // The URLs of the PowerShell version.
 const (
-	TagsURL     = "https://api.github.com/repos/NONERUN/zapman/tags?per_page=30"
-	ReleasesURL = "https://github.com/NONERUN/zapman/releases/latest"
-	IPSetURL    = "https://raw.githubusercontent.com/NONERUN/zapman/refs/heads/main/.service/ipset-service.txt"
-	HostsURL    = "https://raw.githubusercontent.com/NONERUN/zapman/refs/heads/main/.service/hosts"
+	IPSetURL = "https://raw.githubusercontent.com/NONERUN/zapman/refs/heads/main/.service/ipset-service.txt"
+	HostsURL = "https://raw.githubusercontent.com/NONERUN/zapman/refs/heads/main/.service/hosts"
 )
 
 // UserAgent is the User-Agent of all downloads of the product.
@@ -52,7 +50,7 @@ type Progress func(done, total int64)
 type Client struct {
 	HTTP *http.Client
 	// The URLs; an empty URL is the constant of the same name.
-	TagsURL, IPSetURL, HostsURL string
+	IPSetURL, HostsURL string
 	// LatestReleaseURL and ReleaseDownloadURL are the URLs of the update;
 	// an empty URL is the constant of the same name.
 	LatestReleaseURL, ReleaseDownloadURL string

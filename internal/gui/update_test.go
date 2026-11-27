@@ -9,11 +9,13 @@ import (
 	"github.com/NONERUN/zapman/internal/gui/backend"
 )
 
-// newRelease sets a release build and a newer published release.
+// newRelease sets a release build and a newer published release. It
+// clears Auto-Update Check, so that the start does not ask.
 func newRelease(f *backend.Fake) {
 	f.Update(func(d *backend.FakeData) {
 		d.Version.App = "v0.2.0"
 		d.Release = backend.Release{Tag: "v0.10.0"}
+		d.Settings.AutoUpdateCheck = false
 	})
 }
 
@@ -65,6 +67,8 @@ func TestUpdateNoOffer(t *testing.T) {
 		{"v0.2.0", "v0.2.0", en("VersionLatest", "v0.2.0")},
 		{"v0.2.0", "v0.1.1", en("VersionLatest", "v0.2.0")},
 		{"dev-0123abc", "v0.1.1", en("UpdateDev", "dev-0123abc", "v0.1.1")},
+		{"dev-0123abc-dirty", "v0.1.1", en("UpdateDev", "dev-0123abc-dirty", "v0.1.1")},
+		{"v0.1.2-0.20261120101010-0123456789ab", "v0.1.1", en("UpdateDev", "v0.1.2-0.20261120101010-0123456789ab", "v0.1.1")},
 		{"v0.1.1+dirty", "v9.9.9", en("UpdateDev", "v0.1.1+dirty", "v9.9.9")},
 	} {
 		t.Run(tc.app+"_"+tc.tag, func(t *testing.T) {
@@ -90,18 +94,70 @@ func TestUpdateCheckFail(t *testing.T) {
 	f.FailNext("LatestRelease", errors.New("no network"))
 	a.ClickUpdate()
 	a.wait()
-	if got := sh.get(&sh.errors); !slices.Equal(got, []string{en("UpdateCheckFail", "no network")}) {
-		t.Errorf("errors = %q", got)
+	if got := sh.get(&sh.infos); !slices.Equal(got, []string{en("UpdateCheckFail", "no network")}) {
+		t.Errorf("infos = %q", got)
 	}
 
 	f.Update(func(d *backend.FakeData) { d.Release = backend.Release{Tag: "latest"} })
 	a.ClickUpdate()
 	a.wait()
-	if got := sh.get(&sh.errors); len(got) != 2 || got[1] != en("UpdateCheckFail", "latest") {
-		t.Errorf("errors = %q", got)
+	if got := sh.get(&sh.infos); len(got) != 2 || got[1] != en("UpdateCheckFail", "latest") {
+		t.Errorf("infos = %q", got)
 	}
 	if got := sh.get(&sh.asks); len(got) != 0 {
 		t.Errorf("asks = %q", got)
+	}
+	if got := sh.get(&sh.errors); len(got) != 0 {
+		t.Errorf("errors = %q", got)
+	}
+}
+
+// TestAutoUpdateNew: with Auto-Update Check, a newer release at the start
+// gets the same question as the button.
+func TestAutoUpdateNew(t *testing.T) {
+	a, f, sh := start(t, func(f *backend.Fake) {
+		newRelease(f)
+		f.Update(func(d *backend.FakeData) { d.Settings.AutoUpdateCheck = true })
+	})
+	if got := sh.get(&sh.asks); !slices.Equal(got, []string{en("UpdateAsk", "v0.2.0", "v0.10.0")}) {
+		t.Errorf("asks = %q", got)
+	}
+	log := a.StatusText()
+	if !strings.Contains(log, en("VersionNew", "v0.10.0")) || !strings.Contains(log, en("UpdateNo")) {
+		t.Errorf("journal = %q", log)
+	}
+	if got := f.Calls(); len(got) != 0 {
+		t.Errorf("calls = %q", got)
+	}
+}
+
+// TestAutoUpdateQuiet: at the start, the latest version, a dev build and a
+// failure get no message. A failure goes to the journal.
+func TestAutoUpdateQuiet(t *testing.T) {
+	for _, tc := range []struct {
+		name, app, tag string
+		fail           bool
+	}{
+		{"latest", "v0.2.0", "v0.2.0", false},
+		{"dev", "dev-0123abc", "v0.10.0", false},
+		{"fail", "v0.2.0", "v0.10.0", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, _, sh := start(t, func(f *backend.Fake) {
+				f.Update(func(d *backend.FakeData) { d.Version.App = tc.app; d.Release = backend.Release{Tag: tc.tag} })
+				if tc.fail {
+					f.FailNext("LatestRelease", errors.New("no network"))
+				}
+			})
+			for name, list := range map[string]*[]string{"asks": &sh.asks, "infos": &sh.infos, "errors": &sh.errors} {
+				if got := sh.get(list); len(got) != 0 {
+					t.Errorf("%s = %q", name, got)
+				}
+			}
+			if got := strings.Contains(a.StatusText(), en("AutoFail")); got != tc.fail {
+				t.Errorf("AutoFail in the journal: %v", got)
+			}
+		})
 	}
 }
 

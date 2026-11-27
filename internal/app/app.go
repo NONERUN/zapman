@@ -32,9 +32,6 @@ import (
 	"github.com/NONERUN/zapman/internal/tools/logips"
 )
 
-// ReleasesURL is the page of the releases.
-const ReleasesURL = "https://github.com/NONERUN/zapman/releases"
-
 // divertSys is the driver file of WinDivert in bin.
 const divertSys = "WinDivert64.sys"
 
@@ -151,7 +148,7 @@ func (b *Backend) Version() backend.Version {
 	if v == "" {
 		v = "dev"
 	}
-	return backend.Version{App: v, Spec: strconv.Itoa(spec.Version), ReleasesURL: ReleasesURL}
+	return backend.Version{App: v, Spec: strconv.Itoa(spec.Version)}
 }
 
 // loadConfig reads user\config.json. On an error it gives the defaults

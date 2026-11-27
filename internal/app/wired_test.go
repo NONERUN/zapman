@@ -3,8 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,7 +14,6 @@ import (
 	"github.com/NONERUN/zapman/internal/gui/backend"
 	"github.com/NONERUN/zapman/internal/spec"
 	"github.com/NONERUN/zapman/internal/tools/stratest"
-	"github.com/NONERUN/zapman/internal/tools/web"
 )
 
 // seen is the state of the computer while the fake tests run.
@@ -257,27 +254,5 @@ func TestSupportedEngine(t *testing.T) {
 		if has := slices.Contains(got, "general (ALT)"); has != (eng == spec.Winws) {
 			t.Errorf("%s: general (ALT) in the list is %v; %d of %d strategies", eng, has, len(got), len(all))
 		}
-	}
-}
-
-// bodyRT answers each request with the status 200 and the body.
-type bodyRT string
-
-func (b bodyRT) RoundTrip(r *http.Request) (*http.Response, error) {
-	return &http.Response{
-		StatusCode: http.StatusOK, Status: "200 OK", Request: r,
-		Header: http.Header{}, Body: io.NopCloser(strings.NewReader(string(b))),
-	}, nil
-}
-
-func TestLatestVersionNoTag(t *testing.T) {
-	e, w, _ := wiredEnv(t)
-	w.web = &web.Client{HTTP: &http.Client{Transport: bodyRT("{}")}}
-	if v, err := e.b.LatestVersion(ctx); v != "" || err != nil {
-		t.Errorf("no tag: %q, %v", v, err)
-	}
-	w.web = &web.Client{HTTP: &http.Client{Transport: bodyRT(`{"tag_name":"v1.2.3"}`)}}
-	if v, err := e.b.LatestVersion(ctx); v != "v1.2.3" || err != nil {
-		t.Errorf("tag: %q, %v", v, err)
 	}
 }

@@ -26,7 +26,6 @@ type fakeShell struct {
 	answers []bool
 	infos   []string
 	errors  []string
-	urls    []string
 	tray    TrayView
 	trayOn  bool
 	icons   []Icon
@@ -125,13 +124,6 @@ func (s *fakeShell) Error(text string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.errors = append(s.errors, text)
-}
-
-func (s *fakeShell) OpenURL(url string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.urls = append(s.urls, url)
-	return nil
 }
 
 func (s *fakeShell) SetTray(v TrayView, visible bool) {
@@ -693,48 +685,6 @@ func TestMainCloseWithTray(t *testing.T) {
 	sh.mu.Unlock()
 	if !on || tray.StartEnabled || tray.StopEnabled {
 		t.Errorf("tray %v %+v", on, tray)
-	}
-}
-
-func TestVersionNew(t *testing.T) {
-	a, f, sh := start(t, nil)
-	f.Update(func(d *backend.FakeData) { d.Version.App = "v0.2.0"; d.Latest = "v0.10.0" })
-	sh.answer(true)
-	a.ClickVersion()
-	a.wait()
-	if got := sh.get(&sh.urls); !slices.Equal(got, []string{f.Version().ReleasesURL}) {
-		t.Errorf("urls = %v", got)
-	}
-	f.Update(func(d *backend.FakeData) { d.Latest = d.Version.App })
-	a.ClickVersion()
-	a.wait()
-	if got := sh.get(&sh.infos); !slices.Equal(got, []string{en("VersionLatest", f.Version().App)}) {
-		t.Errorf("infos = %q", got)
-	}
-}
-
-// TestVersionNoOffer: a release that is newer than the latest tag, and a
-// dev build, get no offer of an update.
-func TestVersionNoOffer(t *testing.T) {
-	for _, tc := range []struct{ app, latest, info string }{
-		{"v0.2.0", "v0.1.1", en("VersionLatest", "v0.2.0")},
-		{"dev-0123abc", "v0.1.1", en("VersionDev", "dev-0123abc", "v0.1.1")},
-		{"dev-0123abc-dirty", "v0.1.1", en("VersionDev", "dev-0123abc-dirty", "v0.1.1")},
-		{"v0.1.2-0.20261120101010-0123456789ab", "v0.1.1", en("VersionDev", "v0.1.2-0.20261120101010-0123456789ab", "v0.1.1")},
-		{"v0.1.1+dirty", "v9.9.9", en("VersionDev", "v0.1.1+dirty", "v9.9.9")},
-	} {
-		t.Run(tc.app+"_"+tc.latest, func(t *testing.T) {
-			a, f, sh := start(t, nil)
-			f.Update(func(d *backend.FakeData) { d.Version.App = tc.app; d.Latest = tc.latest })
-			a.ClickVersion()
-			a.wait()
-			if got := sh.get(&sh.asks); len(got) != 0 {
-				t.Errorf("asks = %q", got)
-			}
-			if got := sh.get(&sh.infos); !slices.Equal(got, []string{tc.info}) {
-				t.Errorf("infos = %q, want %q", got, tc.info)
-			}
-		})
 	}
 }
 

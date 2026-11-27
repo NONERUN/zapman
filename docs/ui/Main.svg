@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Drawn by hand after cmd/zapman/frontend/index.html: the service runs, no banner. -->
-<svg xmlns="http://www.w3.org/2000/svg" width="416" height="638" viewBox="0 0 416 638" font-family="Segoe UI, Arial, sans-serif">
-  <rect x="0" y="0" width="416" height="638" fill="#f0f0f0" stroke="#6d6d6d"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="416" height="604" viewBox="0 0 416 604" font-family="Segoe UI, Arial, sans-serif">
+  <rect x="0" y="0" width="416" height="604" fill="#f0f0f0" stroke="#6d6d6d"/>
   <rect x="0" y="0" width="416" height="28" fill="#fff" stroke="#c8c8c8"/>
   <text x="10" y="18" font-size="12" fill="#222">Zapret Manager v0.2.0</text>
   <circle cx="308" cy="56" r="6" fill="#fff" stroke="#666"/>
@@ -52,7 +52,7 @@
   <text x="375" y="338" font-size="10" text-anchor="middle" fill="#444">v</text>
   <text x="310" y="338" font-size="11" fill="#222">loaded</text>
   <g>
-    <title>Если включено, GUI сверяет версию при старте. Проверка не блокирует окно.</title>
+    <title>Если включено, GUI при старте ищет новый релиз и предлагает его поставить. Проверка не блокирует окно.</title>
   <rect x="40" y="357" width="13" height="13" fill="#fff" stroke="#666"/>
   <polyline points="43,363 46,367 51,359" fill="none" stroke="#222" stroke-width="2"/>
   <text x="60" y="369" font-size="12" fill="#222">Auto-Update Check</text>
@@ -73,7 +73,7 @@
   <rect x="216" y="402" width="168" height="28" fill="#e1e1e1" stroke="#adadad"/>
   <text x="300" y="420" font-size="11" text-anchor="middle" fill="#222">Игры...</text>
   </g>
-  <rect x="24" y="446" width="368" height="126" fill="#f7f7f7" stroke="#b5b5b5"/>
+  <rect x="24" y="446" width="368" height="92" fill="#f7f7f7" stroke="#b5b5b5"/>
   <text x="34" y="460" font-size="11" font-weight="bold" fill="#222">Tools</text>
   <g>
     <title>Скачать ipset-all.txt из репозитория.</title>
@@ -86,18 +86,13 @@
   <text x="300" y="490" font-size="11" text-anchor="middle" fill="#222">Сверить hosts</text>
   </g>
   <g>
-    <title>Сравнить тег этой сборки с тегами GitHub. Архив сами не скачивает.</title>
+    <title>Сверить версию с последним релизом на GitHub. Если релиз новее — предложить скачать его, проверить и поставить в эту папку. Настройки и папка user остаются. Служба запустится снова, если работала.</title>
   <rect x="40" y="506" width="168" height="28" fill="#e1e1e1" stroke="#adadad"/>
-  <text x="124" y="524" font-size="11" text-anchor="middle" fill="#222">Проверить версию</text>
+  <text x="124" y="524" font-size="11" text-anchor="middle" fill="#222">Проверить обновления</text>
   </g>
   <g>
     <title>Конфликты, путь, DNS, WinDivert и кэш Discord.</title>
   <rect x="216" y="506" width="168" height="28" fill="#e1e1e1" stroke="#adadad"/>
   <text x="300" y="524" font-size="11" text-anchor="middle" fill="#222">Диагностика</text>
-  </g>
-  <g>
-    <title>Скачать последний релиз с GitHub, проверить его и поставить в эту папку. Настройки и папка user остаются. Служба запустится снова, если работала.</title>
-  <rect x="40" y="540" width="344" height="28" fill="#e1e1e1" stroke="#adadad"/>
-  <text x="212" y="558" font-size="11" text-anchor="middle" fill="#222">Обновить Zapret Manager</text>
   </g>
 </svg>

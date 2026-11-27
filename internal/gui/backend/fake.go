@@ -25,7 +25,6 @@ type FakeData struct {
 	EngineMissing map[spec.Engine]bool
 	Fakes         FakeCatalog
 	Hosts         HostsCheck
-	Latest        string
 	// Release is the latest published release. UpdateDir is the release
 	// folder that DownloadUpdate gives. UpdateDownloads and UpdateInstalls
 	// count the calls that did not fail.
@@ -78,7 +77,7 @@ var _ Backend = (*Fake)(nil)
 // engines have files.
 func NewFake() *Fake {
 	return &Fake{d: FakeData{
-		Version: Version{App: "v0.0.0-dev", Spec: "2", ReleasesURL: "https://github.com/NONERUN/zapman/releases"},
+		Version: Version{App: "v0.0.0-dev", Spec: "2"},
 		Settings: Settings{
 			Engine:          spec.Winws,
 			GameFilter:      GameFilterDisabled,
@@ -104,7 +103,6 @@ func NewFake() *Fake {
 			GameState:    FakeMissing,
 		},
 		Hosts:     HostsCheck{NeedsUpdate: true, Template: "# zapman\n127.0.0.1 example.invalid\n"},
-		Latest:    "v0.0.0-dev",
 		Release:   Release{Tag: "v0.0.0-dev"},
 		UpdateDir: "C:\\zapman\\.update\\zapman-v0.0.0-dev",
 		Diag: []DiagItem{
@@ -692,20 +690,6 @@ func (f *Fake) RunUpdater(_ context.Context, id string) ([]string, error) {
 	added := f.d.UpdaterAdded
 	f.d.UpdaterAdded = nil
 	return added, nil
-}
-
-// LatestVersion implements Backend.
-func (f *Fake) LatestVersion(ctx context.Context) (string, error) {
-	err := f.begin("LatestVersion", false)
-	v := f.d.Latest
-	f.mu.Unlock()
-	if err != nil {
-		return "", err
-	}
-	if err := f.wait(ctx); err != nil {
-		return "", err
-	}
-	return v, nil
 }
 
 // LatestRelease implements Backend.

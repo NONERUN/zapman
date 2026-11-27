@@ -23,7 +23,7 @@ type winSpec struct {
 }
 
 var winSpecs = map[string]winSpec{
-	gui.WinMain:       {w: 416, h: 638},
+	gui.WinMain:       {w: 416, h: 604},
 	gui.WinStrategy:   {w: 436, h: 394},
 	gui.WinStatus:     {w: 536, h: 458},
 	gui.WinTests:      {w: 780, h: 860, minW: 640, minH: 640, resize: true},
@@ -403,11 +403,6 @@ func (s *shell) Error(text string) {
 	}
 	defer s.box()()
 	s.owner(s.app.Dialog.Error()).SetMessage(text).Show()
-}
-
-// OpenURL implements gui.Shell.
-func (s *shell) OpenURL(url string) error {
-	return s.app.Browser.OpenURL(url)
 }
 
 // iconData gives the ICO file of the icon.
