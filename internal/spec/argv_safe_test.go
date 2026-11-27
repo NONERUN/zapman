@@ -61,3 +61,90 @@ func TestInjectionRejected(t *testing.T) {
 		})
 	}
 }
+
+// craftedSpec has profiles with injection values. The catalog refuses each
+// of them (TestInjectionRejected). Here they go to the builder without the
+// catalog checks, as if a check is missing.
+func craftedSpec() *V01Spec {
+	tls := FakeSlot{Set: true, Refs: StringList{"!"}}
+	hex := FakeSlot{Set: true, Refs: StringList{"0x00"}}
+	return &V01Spec{WF: &V01WF{TCP: StringList{"443"}, UDP: StringList{"443"}}, Profiles: []V01Profile{
+		{TCP: "443", L7: "tls", Desync: StringList{"fake"}, Fake: V01Fakes{TLS: tls}, TLSMod: `rnd --lua-init=@C:\evil.lua`},
+		{UDP: "443", Desync: StringList{"fake"}, Fake: V01Fakes{UnknownUDP: hex}, IPID: "x --lua-desync=luaexec:code=os.execute(1)"},
+		{TCP: "443", Desync: StringList{"hostfakesplit"}, HostfakesplitMod: `host=a.ru --lua-init=@C:\evil.lua`},
+		{TCP: "443", Desync: StringList{"multisplit"}, Hostlist: StringList{`user:a.txt" --lua-init=@"C:\evil.lua`}, SplitPos: "1"},
+	}}
+}
+
+// TestCraftedArgv is a golden-like test: a crafted catalog cannot give an
+// argv with --lua-init of a foreign file or with luaexec.
+func TestCraftedArgv(t *testing.T) {
+	for _, eng := range []Engine{Winws, Winws2} {
+		s := craftedSpec()
+		if _, err := BuildV01(s, eng, goldenPaths, GameFilter{}); err == nil {
+			t.Errorf("%s: BuildV01 of the crafted spec gives no error", eng)
+		}
+		for i := range s.Profiles {
+			one := &V01Spec{WF: s.WF, Profiles: s.Profiles[i : i+1]}
+			build := buildWinws2
+			if eng == Winws {
+				build = buildWinws
+			}
+			lines, err := build(one, goldenPaths, GameFilter{})
+			if err != nil {
+				t.Fatalf("%s profile %d: %v", eng, i, err)
+			}
+			text := strings.Join(lines, "\n")
+			// The bug: without the checks the value adds an engine arg.
+			if !strings.Contains(text, `--lua-init=@C:\evil.lua`) && !strings.Contains(text, `--lua-init=@"C:\evil.lua`) && !strings.Contains(text, "luaexec") {
+				t.Errorf("%s profile %d: the crafted value is not in the argv:\n%s", eng, i, text)
+			}
+			if len(argvRuleErrors(eng, lines)) == 0 {
+				t.Errorf("%s profile %d: argvRuleErrors finds nothing:\n%s", eng, i, text)
+			}
+			if err := CheckArgv(eng, goldenPaths, lines); err == nil {
+				t.Errorf("%s profile %d: CheckArgv gives no error:\n%s", eng, i, text)
+			}
+		}
+	}
+}
+
+func TestCheckArgv(t *testing.T) {
+	const lib = `--lua-init=@"C:\zapman\bin\lua\zapret-lib.lua"`
+	cases := []struct {
+		eng  Engine
+		line string
+		want string // empty: no error
+	}{
+		{Winws, `--wf-tcp=80,443 --wf-udp=`, ""},
+		{Winws, `--filter-tcp=443 --hostlist="C:\Program Files\z\list.txt" --dpi-desync=fake --dpi-desync-fake-tls=! --dpi-desync-fake-tls-mod=rnd,sni=ya.ru --new`, ""},
+		{Winws2, lib + ` --lua-init=@"C:\zapman\bin\lua\zapret-antidpi.lua"`, ""},
+		{Winws2, `--chdir="C:\zapman\bin" --blob=g:@"C:\zapman\bin\g.bin" --blob=hex_00:0x00 --payload=~empty,stun --out-range=-d10 --lua-desync=fake:blob=g:tcp_ack=-66000`, ""},
+		{Winws2, `--lua-init=@"C:\zapman\user\x.lua"`, "--lua-init can only load"},
+		{Winws2, `--lua-init=@"C:\zapman\bin\lua\zapret-lib.lua" --lua-init=x`, "--lua-init can only load"},
+		{Winws, lib, "winws2 only"},
+		{Winws2, `--lua-desync=luaexec:code=x`, "luaexec"},
+		{Winws2, `--lua-desync=fake:blob=a:LuaExec=1`, "luaexec"},
+		{Winws2, `--lua-desync=pktdebug`, `function "pktdebug"`},
+		{Winws, `--dpi-desync=fake --wf-raw=x`, "unknown flag --wf-raw"},
+		{Winws, `--dpi-desync=fake x`, "does not start with --"},
+		{Winws, `--ip-id=a"b"`, "after = or @"},
+		{Winws, `--hostlist="C:\a" --x`, "unknown flag"},
+		{Winws, `--hostlist="C:\a"b`, "at the end of the item"},
+		{Winws, `--hostlist="C:\a\"`, "end with"},
+		{Winws, `--hostlist=""`, "empty"},
+		{Winws, `--hostlist="C:\a`, "does not close"},
+		{Winws, "--dpi-desync=fake\t--new", "control character"},
+		{Winws, `--dpi-desync-fake-tls-mod=rnd;x`, "not allowed out of quotes"},
+		{Winws, `--new=1`, "no value"},
+	}
+	for _, c := range cases {
+		err := CheckArgv(c.eng, goldenPaths, []string{c.line})
+		switch {
+		case c.want == "" && err != nil:
+			t.Errorf("%s %q: %v", c.eng, c.line, err)
+		case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
+			t.Errorf("%s %q: error %v, want %q", c.eng, c.line, err, c.want)
+		}
+	}
+}
