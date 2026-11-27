@@ -122,7 +122,7 @@ PR [#18202 «Переход на zapret2»](https://github.com/Flowseal/zapret-d
 | `--ip-id=zero` | `:ip_id=zero` | так же |
 | `--dpi-desync-any-protocol=1` | `--payload=all` и `payload=all` у split / fake | `--payload=all`, но у split / fakedsplit нет `payload=all`; у UDP fake — список payload вместо `all` |
 | `--dpi-desync-fake-unknown-udp=` | `fake:blob=ACTIVE_GAME:payload=all` | `fake:payload=~empty,quic_initial,…:blob=ACTIVE_GAME_UDP` |
-| без `--filter-l7` на портах 80, 443 | `--payload=tls_client_hello,http_req` | `--filter-l7=tls` и только `tls_client_hello` (general, ALT2, ALT5, ALT6, ALT7, ALT9) |
+| без `--filter-l7` на портах 80, 443 | `--payload=tls_client_hello,http_req` | так же (было `--filter-l7=tls` и только `tls_client_hello` в general, ALT2, ALT5, ALT6, ALT7, ALT9) |
 | `--dpi-desync-hostfakesplit-mod=altorder=N` (`nofake1`/`nofake2`) | нет аналога, выкинуто | этих стратегий у нас нет |
 | повтор `--hostlist-exclude`/`--ipset-exclude` в каждом профиле | `--template` + `--import` | повтор в каждом профиле |
 | `%BIN%`, `%LISTS%` (абсолютные) | `--chdir` и относительные пути (служба) | `--chdir="<bin>"` и абсолютные пути |
@@ -131,11 +131,11 @@ PR [#18202 «Переход на zapret2»](https://github.com/Flowseal/zapret-d
 
 ## Что это значит для zapman
 
-Мы сравнили слитые `.bat` с нашим argv winws2 (golden `testdata/golden/winws2/`). Все 22 стратегии совпадают по смыслу, кроме пунктов ниже. Ни один пункт пока не перенесён: стратегии и код в этом изменении не трогаются.
+Мы сравнили слитые `.bat` с нашим argv winws2 (golden `testdata/golden/winws2/`). Все 22 стратегии совпадают по смыслу, кроме пунктов ниже. Перенесённые пункты помечены **Перенесено**.
 
 ### Расхождения argv
 
-1. **HTTP не режется на порту 80.** В general, ALT2, ALT5, ALT6, ALT7, ALT9 у нас `--filter-l7=tls` и `--payload=tls_client_hello`; у upstream — `tls_client_hello,http_req`. Причина — строка таблицы `derive.go` («порт 80 без `fake.http` → `tls`», [«Две добавки для winws2»](../dev.md#две-добавки-для-winws2)). Golden показывает тот же `--filter-l7=tls` и в argv winws, хотя `.bat` zapret1 фильтра не имел и его `multisplit` резал и HTTP. Так что HTTP теряется на обоих движках.
+1. **HTTP не режется на порту 80.** В general, ALT2, ALT5, ALT6, ALT7, ALT9 у нас `--filter-l7=tls` и `--payload=tls_client_hello`; у upstream — `tls_client_hello,http_req`. Причина — строка таблицы `derive.go` («порт 80 без `fake.http` → `tls`», [«Две добавки для winws2»](../dev.md#две-добавки-для-winws2)). Golden показывает тот же `--filter-l7=tls` и в argv winws, хотя `.bat` zapret1 фильтра не имел и его `multisplit` резал и HTTP. Так что HTTP теряется на обоих движках. **Перенесено**: цели `web-general` и `web-ipset` — без `--filter-l7`, на winws2 `--payload=tls_client_hello,http_req`.
 2. **Game Filter: нет `payload=all` у split.** У нас `--payload=all` на профиле, но у `multisplit`/`fakedsplit` нет `payload=all`, а Lua по умолчанию берёт `known`. Значит, неизвестный TCP игры не режется. UDP fake у нас — на списке payload (`~empty,quic_initial,…`), у upstream — на `all`.
 3. **Game Filter TCP: нет отдельных блоков TLS / HTTP / unknown** в ALT, ALT2, ALT3, ALT8, FAKE TLS AUTO*. У нас fake с фильтрами payload по слотам и один общий split.
 4. **`seqovl=664` при шаблоне sferum (661)** в ALT11, ALT12, EXP. Это унаследовано от ветки `zapret1`; в PR исправлено.
@@ -148,7 +148,7 @@ PR [#18202 «Переход на zapret2»](https://github.com/Flowseal/zapret-d
 
 **JSON стратегий** (`strategies/flowseal-z1/*.json`, каждая правка — `rev` + 1 и новые golden):
 
-- Вернуть HTTP на порт 80 для general, ALT2, ALT5, ALT6, ALT7, ALT9: на winws2 `--payload=tls_client_hello,http_req` (или `--filter-l7=tls,http`), на winws — без `--filter-l7`, как в `.bat`.
+- Вернуть HTTP на порт 80 для general, ALT2, ALT5, ALT6, ALT7, ALT9: на winws2 `--payload=tls_client_hello,http_req` (или `--filter-l7=tls,http`), на winws — без `--filter-l7`, как в `.bat`. **Перенесено**.
 - ALT11, ALT12, EXP: `seqovl` 661 для шаблона sferum.
 - Game Filter у ALT, ALT2, ALT3, ALT8, FAKE TLS AUTO*: перейти на три блока payload, как в upstream, или хотя бы добавить `payload=all` атому split.
 

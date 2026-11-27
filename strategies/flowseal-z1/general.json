@@ -2,7 +2,7 @@
   "$schema": "../schema/strategy.json",
   "spec": 2,
   "upstream": "1.10.0",
-  "rev": 3,
+  "rev": 4,
   "rules": [
     { "target": "quic-general", "action": "fake-quic-google-6" },
     { "target": "discord-voice", "action": "fake-discord-6" },
@@ -18,7 +18,7 @@
       }
     },
     {
-      "target": "tls-only-general",
+      "target": "web-general",
       "action": {
         "desync": ["multisplit"],
         "splitPos": "1",
@@ -28,7 +28,7 @@
     },
     { "target": "quic-ipset", "action": "fake-quic-google-6" },
     {
-      "target": "tls-only-ipset",
+      "target": "web-ipset",
       "action": {
         "desync": ["multisplit"],
         "splitPos": "1",

@@ -2,7 +2,7 @@
   "$schema": "../schema/strategy.json",
   "spec": 2,
   "upstream": "1.10.0",
-  "rev": 3,
+  "rev": 4,
   "rules": [
     { "target": "quic-general", "action": "fake-quic-google-6" },
     { "target": "discord-voice", "action": "fake-discord-6" },
@@ -10,8 +10,8 @@
       "target": {
         "tcp": ["80", "443", "2053", "2083", "2087", "2096", "8443"],
         "l3": "ipv4",
-        "l7": ["tls"],
-        "exclude": ["exclude-ips"]
+        "exclude": ["exclude-ips"],
+        "payload": "tls_client_hello,http_req"
       },
       "action": { "desync": ["syndata", "multidisorder"] }
     },

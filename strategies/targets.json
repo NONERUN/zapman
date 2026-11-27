@@ -4,18 +4,18 @@
   "discord-voice": { "udp": ["19294-19344", "50000-50100"], "l7": ["discord", "stun"] },
   "discord-media": { "tcp": ["2053", "2083", "2087", "2096", "8443"], "l7": ["tls"], "domains": ["discord.media"] },
   "google": { "tcp": ["443"], "l7": ["tls"], "lists": ["google"] },
-  "tls-only-general": {
+  "web-general": {
     "tcp": ["80", "443"],
-    "l7": ["tls"],
     "lists": ["general"],
-    "exclude": ["exclude-hosts", "exclude-ips"]
+    "exclude": ["exclude-hosts", "exclude-ips"],
+    "payload": "tls_client_hello,http_req"
   },
   "quic-ipset": { "udp": ["443"], "l7": ["quic"], "lists": ["ipset-all"], "exclude": ["exclude-hosts", "exclude-ips"] },
-  "tls-only-ipset": {
+  "web-ipset": {
     "tcp": ["80", "443", "8443"],
-    "l7": ["tls"],
     "lists": ["ipset-all"],
-    "exclude": ["exclude-hosts", "exclude-ips"]
+    "exclude": ["exclude-hosts", "exclude-ips"],
+    "payload": "tls_client_hello,http_req"
   },
   "gf-tcp": { "tcp": ["$gameFilter"], "lists": ["ipset-all"], "exclude": ["exclude-ips"], "anyProtocol": true },
   "gf-udp": { "udp": ["$gameFilter"], "lists": ["ipset-all"], "exclude": ["exclude-ips"], "anyProtocol": true },

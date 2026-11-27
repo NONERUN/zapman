@@ -2,7 +2,7 @@
   "$schema": "../schema/strategy.json",
   "spec": 2,
   "upstream": "1.10.0",
-  "rev": 3,
+  "rev": 4,
   "rules": [
     { "target": "quic-general", "action": "fake-quic-google-6" },
     { "target": "discord-voice", "action": "fake-discord-6" },
@@ -17,9 +17,9 @@
         "ipId": "zero"
       }
     },
-    { "target": "tls-only-general", "action": "multisplit-681-google" },
+    { "target": "web-general", "action": "multisplit-681-google" },
     { "target": "quic-ipset", "action": "fake-quic-google-6" },
-    { "target": "tls-only-ipset", "action": "multisplit-681-google" },
+    { "target": "web-ipset", "action": "multisplit-681-google" },
     {
       "target": "gf-tcp",
       "action": {

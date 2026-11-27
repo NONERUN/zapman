@@ -375,15 +375,18 @@ go run ./dev/import-flowseal [-git .] [-ref upstream/zapret1] [-dir strategies] 
 
 #### Две добавки для winws2
 
-В `.bat` нет двух вещей, которые нужны winws2, и импорт выводит их сам ([`derive.go`](../dev/import-flowseal/derive.go)) и пишет в правила. При сравнении они добавляются и к argv `.bat`, поэтому `same` остаётся `same`; любое другое различие видно как обычно. На argv winws эти добавки не влияют.
+В `.bat` нет двух вещей, которые нужны winws2, и импорт выводит их сам ([`derive.go`](../dev/import-flowseal/derive.go)) и пишет в правила. Обе добавки попадают и в argv winws (кроме `payload` цели — он только для winws2), поэтому при сравнении они добавляются и к argv `.bat`: `same` остаётся `same`, любое другое различие видно как обычно. Работу winws они не меняют: без `--dpi-desync-any-protocol` winws и так обрабатывает в этих профилях только payload из таблицы ниже.
 
-`--filter-l7` выводится, только если в профиле `.bat` нет ни `--filter-l7`, ни `--dpi-desync-any-protocol`. Должна подойти ровно одна строка таблицы, иначе — ошибка с именем `.bat` и номером профиля:
+`--filter-l7` или `payload` выводится, только если в профиле `.bat` нет ни `--filter-l7`, ни `--dpi-desync-any-protocol`. Должна подойти ровно одна строка таблицы, иначе — ошибка с именем `.bat` и номером профиля:
 
-| Фильтр | Порты | `fake.http` | `--filter-l7` |
-|---|---|---|---|
-| только `--filter-udp` | `443` | — | `quic` |
-| только `--filter-tcp` | из `80, 443, 2053, 2083, 2087, 2096, 8443` | нет | `tls` |
-| только `--filter-tcp` | те же, есть `80` | есть | `tls,http` |
+| Фильтр | Порты | `fake.http` | `--filter-l7` | `payload` (winws2) |
+|---|---|---|---|---|
+| только `--filter-udp` | `443` | — | `quic` | — |
+| только `--filter-tcp` | из `443, 2053, 2083, 2087, 2096, 8443` | нет | `tls` | — |
+| только `--filter-tcp` | из тех же и `80`, есть `80` | нет | — | `tls_client_hello,http_req` |
+| только `--filter-tcp` | из тех же и `80`, есть `80` | есть | `tls,http` | — |
+
+Профиль с портом `80` без `fake.http` получает не `--filter-l7`, а только `payload`: winws обрабатывает в нём и HTTP, а `--filter-l7=tls` убрал бы HTTP из профиля. Так argv winws совпадает с `.bat`, а winws2 получает `--payload=tls_client_hello,http_req` — как в `general*.bat` zapret2 у Flowseal (`upstream/main`). Это цели `web-general` и `web-ipset` в `targets.json`.
 
 `--dpi-desync-fake-tls=!` (встроенный hello) добавляется, если в профиле есть `--dpi-desync-fake-tls-mod`, но нет `--dpi-desync-fake-tls` и нет `--dpi-desync-any-protocol`: winws берёт этот hello неявно, а у winws2 неявного TLS fake нет. Профили Game Filter с `any-protocol` hello не получают — иначе он ушёл бы на все payload.
 
@@ -487,7 +490,7 @@ go run ./dev/import-flowseal [-git .] [-ref upstream/zapret1] [-dir strategies] 
 - `netreset` — `Reset`: `netsh winsock reset`, `netsh int ip reset all`, `netsh winhttp reset proxy`, `ipconfig /flushdns` с логом как у PowerShell-версии; если шаг не удался, остальные всё равно выполняются, а итог — `ErrFailed`. `Reboot` — `shutdown /r /f /t 0`.
 - `web` — `Client`: `LatestRelease` (последний опубликованный релиз: тег и SHA256 его `zapman-<тег>.zip` из поля `digest`, если GitHub его даёт; лимит 8 с), `DownloadRelease` (этот zip в память по адресу `releases/download/<тег>/zapman-<тег>.zip`, с прогрессом, лимит 10 мин и 256 МБ; при SHA256 — сверка), `DownloadIPSet` (в `user/ipset-all.txt`, атомарно, с прогрессом), `CheckHosts` (первая и последняя строка шаблона Flowseal в системном hosts), `OpenHosts` (Notepad).
 - `diag` — `Checker.Report`: те же 18 проверок, что в PowerShell-версии (ID, тексты, порядок); `Checker.Do` — действия `remove-services`, `remove-windivert`, `discord-cache`. Система — интерфейс `System` (`NewSystem()` — настоящая).
-- `stratest` — тесты стратегий без службы (аналог `Invoke-ZapmanStrategyTestsCore`). `New(layout, catalog, config)` — настоящий `Tester`; запуск — `Run(ctx, Request, Sink)`. До тестов проверяются права администратора, `curl.exe` (сначала PATH, затем System32) и то, что служба `zapret` не установлена. Для каждой стратегии: стоп всех `winws` / `winws2`, TCP timestamps, `Layout.Build` + `Runner.Run` (готовность — окно старта 2 с), тесты, стоп. Стандартные тесты — 17 целей: curl HTTP / TLS1.2 / TLS1.3 и ping (ICMP, IPv4). DPI-тесты — набор TCP 16-20 из [hyperion-cs/dpi-checkers](https://github.com/hyperion-cs/dpi-checkers) (`MONITOR_HOST` — одна своя цель без загрузки набора). Лучшая стратегия — та, у которой больше `OK`, при равенстве — больше удачных ping (как в PowerShell-версии; лучшей может оказаться и стратегия с 0 `OK`). Результат пишется в `test-results/test_results_<дата>.txt` (UTF-8 с BOM, CRLF). Режим IPSet и возврат службы и движка, что работали до тестов, — забота вызывающего (`internal/app`, `RunTests`).
+- `stratest` — тесты стратегий без службы (аналог `Invoke-ZapmanStrategyTestsCore`). `New(layout, catalog, config)` — настоящий `Tester`; запуск — `Run(ctx, Request, Sink)`. До тестов проверяются права администратора, `curl.exe` (сначала PATH, затем System32) и то, что служба `zapret` не установлена. Для каждой стратегии: стоп всех `winws` / `winws2`, TCP timestamps, `Layout.Build` + `Runner.Run` (готовность — окно старта 2 с), тесты, стоп. Стандартные тесты — 18 целей: curl HTTP / TLS1.2 / TLS1.3 и ping (ICMP, IPv4). Цель с `http://` (`DiscordHTTP80`, профили TCP 80) проверяется только HTTP; TLS1.2 и TLS1.3 у неё — `n/a`, в аналитике они не считаются. DPI-тесты — набор TCP 16-20 из [hyperion-cs/dpi-checkers](https://github.com/hyperion-cs/dpi-checkers) (`MONITOR_HOST` — одна своя цель без загрузки набора). Лучшая стратегия — та, у которой больше `OK`, при равенстве — больше удачных ping (как в PowerShell-версии; лучшей может оказаться и стратегия с 0 `OK`). Результат пишется в `test-results/test_results_<дата>.txt` (UTF-8 с BOM, CRLF). Режим IPSet и возврат службы и движка, что работали до тестов, — забота вызывающего (`internal/app`, `RunTests`).
 
 Проверять эти инструменты вживую на Windows удобно маленькими программами в `.local/` (папка в `.gitignore`, в репозитории их нет): без прав администратора — версия, hosts, отчёт диагностики, ping; из консоли администратора — тесты стратегий (служба `zapret` должна быть удалена). Проще всего — запустить сам `zapman.exe` (см. ниже).
 

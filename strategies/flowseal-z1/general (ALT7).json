@@ -2,7 +2,7 @@
   "$schema": "../schema/strategy.json",
   "spec": 2,
   "upstream": "1.10.0",
-  "rev": 3,
+  "rev": 4,
   "rules": [
     { "target": "quic-general", "action": "fake-quic-google-6" },
     { "target": "discord-voice", "action": "fake-discord-6" },
@@ -26,7 +26,7 @@
       }
     },
     {
-      "target": "tls-only-general",
+      "target": "web-general",
       "action": {
         "desync": ["multisplit"],
         "splitPos": "2,sniext+1",
@@ -35,7 +35,7 @@
       }
     },
     { "target": "quic-ipset", "action": "fake-quic-google-6" },
-    { "target": "tls-only-ipset", "action": { "desync": ["syndata"] } },
+    { "target": "web-ipset", "action": { "desync": ["syndata"] } },
     { "target": "gf-tcp", "action": { "desync": ["syndata"], "cutoff": 4 } },
     { "target": "gf-udp", "action": "fake-game-12-n2" }
   ]
