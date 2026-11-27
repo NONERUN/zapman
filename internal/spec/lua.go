@@ -1,8 +1,13 @@
 package spec
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -51,6 +56,9 @@ type luaArgSpec struct {
 type luaFnSpec struct {
 	args     map[string]luaArgSpec
 	required []string
+	// luaFile is the Lua file of the catalog (lua/<name>) that has the
+	// function. Empty is a function of the stock Lua files in bin.
+	luaFile string
 }
 
 // The int32 range of the tcp_seq, tcp_ack and tcp_ts args.
@@ -115,6 +123,54 @@ var luaFns = map[string]luaFnSpec{
 		"min": {kind: argInt, min: 0, max: 65535}, "max": {kind: argInt, min: 0, max: 65535},
 		"increment": {kind: argInt, min: -65535, max: 65535}, "pattern": {kind: argPattern},
 	})},
+	// quic_upgrade is in the Lua file of the catalog quic-upgrade.lua. It has
+	// no args.
+	"quic_upgrade": {luaFile: "quic-upgrade.lua"},
+}
+
+// luaFiles gives the catalog Lua files (luaFnSpec.luaFile) that the calls of
+// the profiles use, sorted, each one time.
+func luaFiles(profiles []V01Profile) []string {
+	var out []string
+	for i := range profiles {
+		for _, b := range profiles[i].lua {
+			for _, c := range b.Calls {
+				if f := luaFns[c.Fn].luaFile; f != "" {
+					out = append(out, f)
+				}
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// LuaFileDir is the folder of the catalog with the Lua files.
+const LuaFileDir = "lua"
+
+// luaFilePattern is the form of the name of a catalog Lua file.
+const luaFilePattern = `^[a-z0-9][a-z0-9-]*\.lua$`
+
+var reLuaFile = regexp.MustCompile(luaFilePattern)
+
+// luaFileSHA gives the SHA256 (lowercase hex) of the Lua file data. CRLF
+// becomes LF first, thus a checkout with CRLF gives the same hash.
+func luaFileSHA(data []byte) string {
+	sum := sha256.Sum256(bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n")))
+	return hex.EncodeToString(sum[:])
+}
+
+// checkLuaFile reads the Lua file name of the catalog folder dir and
+// compares its hash with the pin.
+func checkLuaFile(dir, name, pin string) error {
+	data, err := os.ReadFile(filepath.Join(dir, LuaFileDir, name))
+	if err != nil {
+		return fmt.Errorf("Lua file %s/%s is not found", LuaFileDir, name)
+	}
+	if got := luaFileSHA(data); got != pin {
+		return fmt.Errorf("Lua file %s/%s has the SHA256 %s, not the pin %s of %s", LuaFileDir, name, got, pin, CatalogFile)
+	}
+	return nil
 }
 
 // withArgs gives a new map with the args of all maps.

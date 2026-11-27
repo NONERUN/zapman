@@ -294,6 +294,10 @@ type CatalogInfo struct {
 	// Active maps the name X of an active:X ref to the cat: file that the
 	// ref uses when the user has no file of the name.
 	Active map[string]string `json:"active,omitempty" doc:"defaults of the active:<NAME> fakes: NAME to a cat: file" schema:"keys=active,values=catref"`
+	// Lua pins the Lua files of the catalog: the name of a file in lua/ to
+	// the SHA256 of its data with LF line ends. A lua strategy can call a
+	// function of a catalog Lua file only when the file has a pin.
+	Lua map[string]string `json:"lua,omitempty" doc:"pins of the Lua files in lua/: file name to the SHA256 (hex) of the data with LF line ends; write each pin by hand" schema:"keys=luafile,values=sha256"`
 	// Files maps the path of each catalog file (with /, from the catalog
 	// root) to its SHA256. catalog.json and schema/ are not in it.
 	Files map[string]string `json:"files,omitempty" doc:"SHA256 (hex) of each file but catalog.json and schema/; go generate ./internal/spec writes it" schema:"keys=relpath,values=sha256"`

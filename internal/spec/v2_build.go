@@ -18,7 +18,7 @@ func Build(st *Strategy, games []*Game, engine Engine, p Paths, gf GameFilter) (
 	if st == nil {
 		return nil, errors.New("Strategy spec is empty.")
 	}
-	p.activeDefault = st.active
+	p = st.BuildPaths(p)
 	if st.DialectName() == DialectLua && engine == Winws {
 		return nil, fmt.Errorf("Strategy %s has the dialect %s: it builds only for %s, not for %s.", st.Key(), DialectLua, Winws2, Winws)
 	}

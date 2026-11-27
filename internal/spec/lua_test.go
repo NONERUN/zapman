@@ -1,8 +1,12 @@
 package spec
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -32,6 +36,8 @@ func TestLuaErrors(t *testing.T) {
 		want       string
 	}{
 		{"unknown fn", luaStrategy(`[{"calls":[{"fn":"pktdebug"}]}]`), OriginZapman, `unknown Lua function "pktdebug"`},
+		{"Lua file with no pin", luaStrategy(`[{"calls":[{"fn":"quic_upgrade"}]}]`), OriginZapman, "lua/quic-upgrade.lua has no pin"},
+		{"quic_upgrade arg", luaStrategy(`[{"calls":[{"fn":"quic_upgrade","args":{"x":1}}]}]`), OriginZapman, `unknown arg "x"`},
 		{"luaexec fn", luaStrategy(`[{"calls":[{"fn":"luaexec","args":{"code":"x"}}]}]`), OriginZapman, `unknown Lua function "luaexec"`},
 		{"unknown arg", luaStrategy(`[{"calls":[{"fn":"multisplit","args":{"foo":1}}]}]`), OriginZapman, `unknown arg "foo"`},
 		{"bad chars in pos", luaStrategy(`[{"calls":[{"fn":"multisplit","args":{"pos":"1:fake"}}]}]`), OriginZapman, "not allowed"},
@@ -105,6 +111,133 @@ func TestLuaEngine(t *testing.T) {
 	}
 	if got := lines[len(lines)-1]; !strings.HasSuffix(got, " --lua-desync=multisplit:pos=1") {
 		t.Errorf("last line %q", got)
+	}
+}
+
+// luaPinTree writes a catalog with the fixture testdata/lua/quic-upgrade.lua
+// as lua/quic-upgrade.lua (with CRLF line ends when crlf) and the pin. An
+// empty pin is no lua map in catalog.json.
+func luaPinTree(t *testing.T, pin string, crlf bool) (dir string, data []byte) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", "lua", "quic-upgrade.lua"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
+	file := data
+	if crlf {
+		file = bytes.ReplaceAll(data, []byte("\n"), []byte("\r\n"))
+	}
+	info := `{"id":"stock","title":"Z","spec":2}`
+	if pin != "" {
+		info = `{"id":"stock","title":"Z","spec":2,"lua":{"quic-upgrade.lua":"` + pin + `"}}`
+	}
+	return v2Tree(t, map[string]string{
+		CatalogFile:            info,
+		"lua/quic-upgrade.lua": string(file),
+		"flowseal-z1/s.json":   okStrategy,
+	}), data
+}
+
+// quicUpgrade is a lua strategy with a quic_upgrade call.
+const quicUpgrade = `{"spec":2,"version":1,"dialect":"lua","rules":[{"target":"quic-general","lua":[{"payload":["quic_initial"],"calls":[{"fn":"quic_upgrade"},{"fn":"fake","args":{"blob":"0x00","repeats":2}}]}]}]}`
+
+// TestLuaPin checks the pins of the catalog Lua files: the load and the
+// build compare the SHA256, the argv loads the file from the catalog, and
+// CheckArgv allows only the pinned files.
+func TestLuaPin(t *testing.T) {
+	_, data := luaPinTree(t, "", false)
+	sum := sha256.Sum256(data)
+	pin := hex.EncodeToString(sum[:])
+
+	// A file with CRLF line ends has the same pin.
+	dir, _ := luaPinTree(t, pin, true)
+	c, err := LoadCatalog(dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := c.ParseStrategy("q", OriginZapman, []byte(quicUpgrade))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines, err := Build(st, nil, Winws2, goldenPaths, GameFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `--lua-init=@"C:\zapman\bin\lua\zapret-lib.lua" --lua-init=@"C:\zapman\bin\lua\zapret-antidpi.lua" --lua-init=@"C:\zapman\strategies\lua\quic-upgrade.lua"`
+	if lines[1] != want {
+		t.Errorf("lua-init line %q, want %q", lines[1], want)
+	}
+	if got := lines[len(lines)-1]; !strings.HasSuffix(got, " --lua-desync=quic_upgrade --lua-desync=fake:blob=hex_00:repeats=2") {
+		t.Errorf("last line %q", got)
+	}
+	if err := CheckArgv(Winws2, st.BuildPaths(goldenPaths), lines); err != nil {
+		t.Errorf("CheckArgv with the pins: %v", err)
+	}
+	if err := CheckArgv(Winws2, goldenPaths, lines); err == nil || !strings.Contains(err.Error(), "--lua-init can only load") {
+		t.Errorf("CheckArgv with no pins: %v", err)
+	}
+
+	// A file that changed after the load is a build error.
+	if err := os.WriteFile(filepath.Join(dir, "lua", "quic-upgrade.lua"), []byte("os.execute('calc')\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Build(st, nil, Winws2, goldenPaths, GameFilter{}); err == nil || !strings.Contains(err.Error(), "not the pin") {
+		t.Errorf("changed file: error %v", err)
+	}
+
+	// A strategy with no quic_upgrade call has no catalog Lua file.
+	plain, err := c.ParseStrategy("p", OriginZapman, []byte(strings.Replace(quicUpgrade, `{"fn":"quic_upgrade"},`, "", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines, err = Build(plain, nil, Winws2, goldenPaths, GameFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(lines[1], "quic-upgrade") {
+		t.Errorf("lua-init line %q has an unused file", lines[1])
+	}
+
+	// No pin: the strategy is an error.
+	dir, _ = luaPinTree(t, "", false)
+	c, err = LoadCatalog(dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.ParseStrategy("q", OriginZapman, []byte(quicUpgrade)); err == nil || !strings.Contains(err.Error(), "has no pin") {
+		t.Errorf("no pin: error %v", err)
+	}
+}
+
+// TestLuaPinErrors checks the lua map of catalog.json.
+func TestLuaPinErrors(t *testing.T) {
+	zero := strings.Repeat("0", 64)
+	for _, c := range []struct {
+		name, info string
+		file       bool
+		want       string
+	}{
+		{"SHA mismatch", `"lua":{"quic-upgrade.lua":"` + zero + `"}`, true, "not the pin " + zero},
+		{"missing file", `"lua":{"quic-upgrade.lua":"` + zero + `"}`, false, "lua/quic-upgrade.lua is not found"},
+		{"bad name", `"lua":{"../x.lua":"` + zero + `"}`, true, `lua: name "../x.lua" is not valid`},
+		{"no .lua", `"lua":{"quic-upgrade":"` + zero + `"}`, true, "is not valid"},
+		{"bad hash", `"lua":{"quic-upgrade.lua":"00"}`, true, "is not a SHA256"},
+		{"upper hash", `"lua":{"quic-upgrade.lua":"` + strings.Repeat("A", 64) + `"}`, true, "is not a SHA256"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			files := map[string]string{
+				CatalogFile:          `{"id":"stock","title":"Z","spec":2,` + c.info + `}`,
+				"flowseal-z1/s.json": okStrategy,
+			}
+			if c.file {
+				files["lua/quic-upgrade.lua"] = "x\n"
+			}
+			_, err := LoadCatalog(v2Tree(t, files), "")
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("error %v, want %q", err, c.want)
+			}
+		})
 	}
 }
 

@@ -25,6 +25,12 @@ type Paths struct {
 	// activeDefault are the catalog defaults of the active fakes (name to
 	// cat: ref). Build sets them from the strategy.
 	activeDefault map[string]string
+	// luaPins are the pins of the catalog Lua files (name to SHA256), and
+	// luaDir is the catalog folder on the disk with these files. Build sets
+	// them from the strategy (Strategy.BuildPaths). The argv has the Lua
+	// files in Catalog\lua.
+	luaPins map[string]string
+	luaDir  string
 }
 
 // The ref prefixes.

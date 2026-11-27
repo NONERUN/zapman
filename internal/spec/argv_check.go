@@ -39,13 +39,17 @@ var luaFlags = map[string]bool{
 // must be a known flag of the engine, the text out of quotes has only safe
 // characters, and a quoted path is at the end of the item, after = or @,
 // with no quote, no control character and no \ at its end. --lua-init can
-// only be one of the two stock Lua files in p.Bin\lua. --lua-desync can only
+// only be one of the two stock Lua files in p.Bin\lua or a pinned Lua file
+// of the catalog in p.Catalog\lua (Strategy.BuildPaths). --lua-desync can only
 // call a function of luaFns. No item can have luaexec. The check does not
 // remove a bad item: it gives an error.
 func CheckArgv(eng Engine, p Paths, lines []string) error {
 	luaInit := map[string]bool{
 		"@" + quote(joinPath(p.Bin, `lua\zapret-lib.lua`)):     true,
 		"@" + quote(joinPath(p.Bin, `lua\zapret-antidpi.lua`)): true,
+	}
+	for name := range p.luaPins {
+		luaInit["@"+quote(joinPath(p.Catalog, LuaFileDir+`\`+name))] = true
 	}
 	for i, line := range lines {
 		items, err := argvItems(line)
@@ -136,7 +140,7 @@ func checkArgvItem(eng Engine, it string, luaInit map[string]bool) error {
 	switch flag {
 	case "--lua-init":
 		if !luaInit[value] {
-			return fmt.Errorf("--lua-init can only load the stock Lua files of the bin folder")
+			return fmt.Errorf("--lua-init can only load the stock Lua files of the bin folder and the pinned Lua files of the catalog")
 		}
 	case "--lua-desync":
 		fn, _, _ := strings.Cut(value, ":")

@@ -543,8 +543,22 @@ func buildWinws2(s *V01Spec, p Paths, gf GameFilter) ([]string, error) {
 	if s.globals != nil {
 		lines = append(lines, strings.Join(s.globals.argv(), " "))
 	}
-	lines = append(lines, fmt.Sprintf("--lua-init=@%s --lua-init=@%s",
-		quote(joinPath(p.Bin, `lua\zapret-lib.lua`)), quote(joinPath(p.Bin, `lua\zapret-antidpi.lua`))))
+	init := fmt.Sprintf("--lua-init=@%s --lua-init=@%s",
+		quote(joinPath(p.Bin, `lua\zapret-lib.lua`)), quote(joinPath(p.Bin, `lua\zapret-antidpi.lua`)))
+	// The catalog Lua files go after the stock files: they can use the
+	// functions of zapret-lib.lua. The build reads each file again: a file
+	// that changed after the load is an error.
+	for _, name := range luaFiles(s.Profiles) {
+		pin, ok := p.luaPins[name]
+		if !ok {
+			return nil, fmt.Errorf("Lua file %s/%s has no pin in %s lua", LuaFileDir, name, CatalogFile)
+		}
+		if err := checkLuaFile(p.luaDir, name, pin); err != nil {
+			return nil, err
+		}
+		init += " --lua-init=@" + quote(joinPath(p.Catalog, LuaFileDir+`\`+name))
+	}
+	lines = append(lines, init)
 
 	reg, err := registerBlobs(s, p)
 	if err != nil {

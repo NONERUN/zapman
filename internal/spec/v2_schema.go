@@ -104,7 +104,8 @@ var schemaPatterns = map[string]string{
 	"fake":     fakePattern,
 	"hexref":   hexOrRefPattern,
 	// The lua dialect (lua.go).
-	"range": rangePattern,
+	"range":   rangePattern,
+	"luafile": luaFilePattern,
 }
 
 // The patterns of the blob refs of the lua dialect in the schema.

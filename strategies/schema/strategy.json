@@ -327,6 +327,7 @@
             "hostfakesplit",
             "multidisorder",
             "multisplit",
+            "quic_upgrade",
             "send",
             "syndata",
             "tls_client_hello_clone",
@@ -933,6 +934,24 @@
                     "const": true
                   }
                 },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "fn": {
+                "const": "quic_upgrade"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "type": "object",
+                "properties": {},
                 "additionalProperties": false
               }
             }

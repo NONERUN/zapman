@@ -77,6 +77,21 @@ type Strategy struct {
 	rules  []resolvedRule
 	// active are the defaults of the active fakes (CatalogInfo.Active).
 	active map[string]string
+	// luaPins are the pins of the catalog Lua files (CatalogInfo.Lua).
+	luaPins map[string]string
+	// catDir is the catalog folder that the strategy is from.
+	catDir string
+}
+
+// BuildPaths gives p with the catalog data of the strategy that the build
+// and CheckArgv use: the defaults of the active fakes and the pins of the
+// Lua files. Build calls it. Call it before CheckArgv on a full command
+// line.
+func (s *Strategy) BuildPaths(p Paths) Paths {
+	p.activeDefault = s.active
+	p.luaPins = s.luaPins
+	p.luaDir = s.catDir
+	return p
 }
 
 // Origin gives the origin of the strategy: the name of its folder.
@@ -193,6 +208,18 @@ func (c *Catalog) loadInfo() error {
 		}
 		if err := c.checkCatFile(ref); err != nil {
 			return fmt.Errorf("%s: active: %q: %w", CatalogFile, name, err)
+		}
+	}
+	for _, name := range sortedKeys(c.Lua) {
+		pin := c.Lua[name]
+		if !reLuaFile.MatchString(name) {
+			return fmt.Errorf("%s: lua: name %q is not valid. Use a-z, 0-9 and - with .lua at the end.", CatalogFile, name)
+		}
+		if len(pin) != 64 || !isHex(pin) || strings.ToLower(pin) != pin {
+			return fmt.Errorf("%s: lua: %q: %q is not a SHA256 in lowercase hex", CatalogFile, name, pin)
+		}
+		if err := checkLuaFile(c.Dir, name, pin); err != nil {
+			return fmt.Errorf("%s: lua: %w", CatalogFile, err)
 		}
 	}
 	for _, rel := range sortedKeys(c.Files) {
@@ -317,7 +344,7 @@ func (c *Catalog) Strategy(key string) (*Strategy, error) {
 func (c *Catalog) ParseStrategy(name string, o Origin, data []byte) (*Strategy, error) {
 	file := string(o) + "/" + name + ".json"
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
-	s := &Strategy{Name: name, origin: o, file: file, active: c.Active}
+	s := &Strategy{Name: name, origin: o, file: file, active: c.Active, luaPins: c.Lua, catDir: c.Dir}
 	if err := decodeStrict(data, &s.StrategyFile); err != nil {
 		return nil, fmt.Errorf("%s: %w", file, err)
 	}
@@ -621,6 +648,11 @@ func (c *Catalog) resolveRule(r *Rule, local map[string]GameBundle, dialect stri
 		p.lua = r.Lua
 		if err := p.validate(); err != nil {
 			return resolvedRule{}, err
+		}
+		for _, f := range luaFiles([]V01Profile{p}) {
+			if _, ok := c.Lua[f]; !ok {
+				return resolvedRule{}, fmt.Errorf("Lua file %s/%s has no pin in %s lua", LuaFileDir, f, CatalogFile)
+			}
 		}
 		if err := c.checkBin(&p); err != nil {
 			return resolvedRule{}, err
