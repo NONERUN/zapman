@@ -331,14 +331,14 @@ Golden-файлы — эталонный argv каждой стратегии: `
 
 ## Синхронизация с Flowseal
 
-Стратегии в `flowseal-z1/` — переносы `general*.bat` из [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube). Для работы с ними нужен remote `upstream` с этим репозиторием и `git fetch upstream`. Обе программы читают `.bat` из git (`git show`), без checkout.
+Стратегии в `flowseal-z1/` — переносы `general*.bat` из [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube). Для работы с ними нужен remote `upstream` с этим репозиторием и `git fetch upstream`. Обе программы читают `.bat` из git (`git show`), без checkout. Ветка upstream берётся по происхождению: для `flowseal-z1/` — `upstream/zapret1` (таблица `refs` в [`dev/internal/upstream`](../dev/internal/upstream/upstream.go)). `-ref` задаёт другую ветку или тег.
 
 Разборы изменений upstream — в [`docs/flowseal/`](flowseal/). С PR [#18202](https://github.com/Flowseal/zapret-discord-youtube/pull/18202) ветка `main` Flowseal перешла на zapret2 (`winws2`, `--lua-desync`), а `.bat` zapret1 остались в ветке `upstream/zapret1`. Что поменялось и что из этого перенести к нам — [`zapret2-migration.md`](flowseal/zapret2-migration.md).
 
 ### Какие стратегии отстали: `dev/upstream-versions`
 
 ```text
-go run ./dev/upstream-versions [-git .] [-ref upstream/main] [-dir strategies] [-write]
+go run ./dev/upstream-versions [-git .] [-ref upstream/zapret1] [-dir strategies] [-write]
 ```
 
 Для каждого `flowseal-z1/<имя>.json` программа находит последний коммит `-ref`, менявший `<имя>.bat`, и первый по дате тег upstream, в котором он есть. Учитываются только теги из `-ref` (`--merged`); наши теги `v*` не считаются. Она печатает таблицу: имя, тег в файле, вычисленный тег и статус — `ok`, `outdated`, `no .bat upstream` или `no tag yet`. Если есть статус не `ok`, код выхода 2.
@@ -348,7 +348,7 @@ go run ./dev/upstream-versions [-git .] [-ref upstream/main] [-dir strategies] [
 ### Перенос `.bat` в JSON: `dev/import-flowseal`
 
 ```text
-go run ./dev/import-flowseal [-git .] [-ref upstream/main] [-dir strategies] [-write]
+go run ./dev/import-flowseal [-git .] [-ref upstream/zapret1] [-dir strategies] [-write]
 ```
 
 Программа читает `general*.bat` из `-ref`: склеивает строки с `^`, раскрывает `set "X=…"`, заменяет `%GameFilterTCP%` / `%GameFilterUDP%` на `$gameFilter` и режет профили по `--new`. Каждый профиль она переводит обратно в правило — по сути это таблица генератора winws, прочитанная справа налево:
