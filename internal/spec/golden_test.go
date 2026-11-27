@@ -232,6 +232,8 @@ var (
 	reRawPrefix  = regexp.MustCompile(`=(bin|cat|active|lists|user):`)
 	reBlobEquals = regexp.MustCompile(`--blob=[^\s:]+=`)
 	reTLSModLast = regexp.MustCompile(`--dpi-desync-fake-tls-mod=\S+.*--dpi-desync-fake-tls=`)
+	// reLuaInit is the only --lua-init form: a Lua file in goldenPaths.Bin\lua.
+	reLuaInit = regexp.MustCompile(`^--lua-init=@"` + regexp.QuoteMeta(goldenPaths.Bin+`\lua\`) + `[A-Za-z0-9_-]+\.lua"$`)
 )
 
 // argvRuleErrors checks the argv lines of one engine for flags of the other
@@ -245,6 +247,20 @@ func argvRuleErrors(eng Engine, lines []string) []string {
 	for i, l := range lines {
 		if reRawPrefix.MatchString(l) {
 			add(i, "a path prefix (bin:, cat:, ...) is not resolved")
+		}
+		for _, a := range strings.Fields(l) {
+			if strings.Contains(strings.ToLower(a), "luaexec") {
+				add(i, "argv has luaexec: "+a)
+			}
+			if strings.HasPrefix(a, "--lua-init=") && !reLuaInit.MatchString(a) {
+				add(i, `--lua-init must be @"<bin>\lua\<name>.lua": `+a)
+			}
+			if fn, ok := strings.CutPrefix(a, "--lua-desync="); ok {
+				fn, _, _ = strings.Cut(fn, ":")
+				if _, known := v01Attacks[fn]; !known {
+					add(i, "--lua-desync function is not an attack of v01Attacks: "+a)
+				}
+			}
 		}
 		if eng == Winws {
 			if strings.Contains(l, "--lua-desync") {
@@ -293,6 +309,15 @@ func TestArgvRuleErrors(t *testing.T) {
 		{Winws2, `--lua-desync=fake:blob=empty`, "blob=empty"},
 		{Winws2, `--lua-desync=fake:tls_mod=rnd`, "no blob"},
 		{Winws2, `--lua-desync=fake:blob=cat:fakes/x.bin`, "prefix"},
+		{Winws2, `--lua-init=@"C:\zapman\bin\lua\zapret-lib.lua" --lua-init=@"C:\zapman\bin\lua\zapret-antidpi.lua"`, ""},
+		{Winws2, `--lua-init=@"C:\zapman\user\x.lua"`, "--lua-init must be"},
+		{Winws2, `--lua-init=@C:\zapman\bin\lua\x.lua`, "--lua-init must be"},
+		{Winws2, `--lua-init=os.execute("calc")`, "--lua-init must be"},
+		{Winws, `--dpi-desync-fake-tls-mod=rnd --lua-init=@x.lua`, "--lua-init must be"},
+		{Winws2, `--lua-desync=luaexec:code=os.execute`, "luaexec"},
+		{Winws2, `--lua-desync=fake:blob=a:x=LuaExec`, "luaexec"},
+		{Winws2, `--lua-desync=pktdebug`, "not an attack of v01Attacks"},
+		{Winws2, `--lua-desync=multisplit:pos=1`, ""},
 	}
 	for _, c := range cases {
 		errs := argvRuleErrors(c.eng, []string{c.line})
