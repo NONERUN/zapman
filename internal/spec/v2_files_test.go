@@ -132,7 +132,7 @@ func TestActiveRefs(t *testing.T) {
 		{"unknown active", map[string]string{ActionsFile: `{"a":{"desync":["fake"],"fake":{"quic":["active:X"]}}}`}, `actions.json: "a": active fake active:X has no default in catalog.json`},
 		{"bad active name", map[string]string{ActionsFile: `{"a":{"desync":["fake"],"fake":{"quic":["active:game"]}}}`}, `Fake value is not valid: 'active:game'`},
 		{"missing cat file", map[string]string{ActionsFile: `{"a":{"desync":["fake"],"fake":{"quic":["cat:fakes/x.bin"]}}}`}, `actions.json: "a": catalog file not found: cat:fakes/x.bin`},
-		{"cat path out of catalog", map[string]string{ActionsFile: `{"a":{"desync":["fake"],"fake":{"quic":["cat:../x.bin"]}}}`}, `cat: path must be a relative path`},
+		{"cat path out of catalog", map[string]string{ActionsFile: `{"a":{"desync":["fake"],"fake":{"quic":["cat:../x.bin"]}}}`}, `actions.json: "a": Fake value is not valid: 'cat:../x.bin'`},
 		{"active default not cat", map[string]string{CatalogFile: `{"id":"stock","title":"Z","spec":2,"active":{"X":"bin:x.bin"}}`}, `catalog.json: active: "X" must be a cat: file`},
 		{"active default missing", map[string]string{CatalogFile: `{"id":"stock","title":"Z","spec":2,"active":{"X":"cat:fakes/x.bin"}}`}, `catalog.json: active: "X": catalog file not found`},
 		{"active key", map[string]string{CatalogFile: `{"id":"stock","title":"Z","spec":2,"active":{"x":"cat:fakes/x.bin"}}`}, `catalog.json: active: name "x" is not valid`},

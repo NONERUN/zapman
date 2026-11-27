@@ -613,9 +613,6 @@ func (c *Catalog) targetProfile(t *Target, local map[string]GameBundle) (V01Prof
 			return p, fmt.Errorf("Unknown l7 '%s'.", n)
 		}
 	}
-	if t.Payload != "" && !matchLuaPayload(t.Payload) {
-		return p, errors.New("payload must contain comma-separated payload names.")
-	}
 	for _, use := range []struct {
 		names   []string
 		exclude bool
@@ -718,10 +715,16 @@ func checkFakes(f *Fakes) error {
 
 func (c *Catalog) checkBundle(b *Bundle) error {
 	n := 0
-	for _, refs := range [][]string{b.Hostlist, b.HostlistExclude, b.Ipset, b.IpsetExclude} {
-		for _, ref := range refs {
-			if !isFileRef(ref) {
-				return fmt.Errorf("Path prefix is not %s : %s", refPrefixText, ref)
+	for _, l := range []struct {
+		field string
+		refs  []string
+	}{
+		{"hostlist", b.Hostlist}, {"hostlistExclude", b.HostlistExclude},
+		{"ipset", b.Ipset}, {"ipsetExclude", b.IpsetExclude},
+	} {
+		for _, ref := range l.refs {
+			if err := checkFileRef(l.field, ref); err != nil {
+				return err
 			}
 			n++
 		}

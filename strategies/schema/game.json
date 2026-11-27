@@ -122,7 +122,8 @@
         },
         "splitPos": {
           "description": "--dpi-desync-split-pos= / pos=",
-          "type": "string"
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.,+-]+$"
         },
         "seqovl": {
           "description": "--dpi-desync-split-seqovl= / seqovl=",
@@ -131,7 +132,8 @@
         },
         "seqovlPattern": {
           "description": "bin:, lists: or user: file",
-          "type": "string"
+          "type": "string",
+          "pattern": "^((lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
         },
         "fooling": {
           "description": "fooling names",
@@ -153,23 +155,28 @@
         },
         "ipId": {
           "description": "--ip-id= / ip_id=",
-          "type": "string"
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_]+$"
         },
         "hostfakesplitMod": {
           "description": "--dpi-desync-hostfakesplit-mod=",
-          "type": "string"
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.,=+-]+$"
         },
         "fakedsplitPattern": {
           "description": "--dpi-desync-fakedsplit-pattern= (0x<hex> or file)",
-          "type": "string"
+          "type": "string",
+          "pattern": "^(0x[0-9A-Fa-f]+|(lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
         },
         "tlsMod": {
           "description": "--dpi-desync-fake-tls-mod= / tls_mod=",
-          "type": "string"
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.,=-]+$"
         },
         "luaPayload": {
           "description": "winws2 payload= on each Lua attack",
-          "type": "string"
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_]+(,[A-Za-z0-9_]+)*$"
         },
         "fake": {
           "description": "fake payloads per slot",
@@ -189,7 +196,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^(!|0x[0-9A-Fa-f]+|(lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
           },
           "minItems": 1
         },
@@ -198,7 +205,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^(!|0x[0-9A-Fa-f]+|(lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
           },
           "minItems": 1
         },
@@ -207,7 +214,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^(!|0x[0-9A-Fa-f]+|(lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
           },
           "minItems": 1
         },
@@ -216,7 +223,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^(!|0x[0-9A-Fa-f]+|(lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
           },
           "minItems": 1
         },
@@ -225,7 +232,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^(!|0x[0-9A-Fa-f]+|(lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
           },
           "minItems": 1
         },
@@ -234,7 +241,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^(!|0x[0-9A-Fa-f]+|(lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
           },
           "minItems": 1
         },
@@ -243,7 +250,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^(!|0x[0-9A-Fa-f]+|(lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
           },
           "minItems": 1
         }
@@ -258,7 +265,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^((lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
           },
           "minItems": 1
         },
@@ -267,7 +274,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^((lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
           },
           "minItems": 1
         },
@@ -276,7 +283,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^((lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
           },
           "minItems": 1
         },
@@ -285,7 +292,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^((lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
           },
           "minItems": 1
         },
@@ -389,7 +396,8 @@
         },
         "l3": {
           "description": "--filter-l3= (ipv4 or ipv6)",
-          "type": "string"
+          "type": "string",
+          "pattern": "^(ipv4|ipv6)(,(ipv4|ipv6))*$"
         },
         "l7": {
           "description": "--filter-l7= names",
@@ -432,7 +440,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^[A-Za-z0-9_.-]+$"
           },
           "minItems": 1
         },
@@ -441,7 +449,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^[A-Za-z0-9_.-]+$"
           },
           "minItems": 1
         },
@@ -451,7 +459,8 @@
         },
         "payload": {
           "description": "winws2 --payload= group; only when the group from l7 / anyProtocol is not correct",
-          "type": "string"
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_]+(,[A-Za-z0-9_]+)*$"
         }
       },
       "additionalProperties": false

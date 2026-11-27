@@ -3,6 +3,7 @@ package spec
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -24,6 +25,13 @@ func (s *V01Spec) validate() error {
 	}
 	if len(s.Profiles) == 0 {
 		return errors.New("Strategy has no profiles.")
+	}
+	for _, it := range append(append([]string(nil), s.WF.TCP...), s.WF.UDP...) {
+		if !isBlank(it) {
+			if err := checkPortText("wf", it); err != nil {
+				return err
+			}
+		}
 	}
 	for i := range s.Profiles {
 		if err := s.Profiles[i].validate(); err != nil {
@@ -66,29 +74,85 @@ func (pr *V01Profile) validate() error {
 			return errors.New("l7 cannot have both quic and tls.")
 		}
 	}
-	for _, refs := range []StringList{pr.Hostlist, pr.HostlistExclude, pr.Ipset, pr.IpsetExclude} {
-		for _, ref := range refs {
-			if !isFileRef(ref) {
-				return fmt.Errorf("Path prefix is not %s : %s", refPrefixText, ref)
+	for _, l := range []struct {
+		field string
+		refs  StringList
+	}{
+		{"hostlist", pr.Hostlist}, {"hostlistExclude", pr.HostlistExclude},
+		{"ipset", pr.Ipset}, {"ipsetExclude", pr.IpsetExclude},
+	} {
+		for _, ref := range l.refs {
+			if err := checkFileRef(l.field, ref); err != nil {
+				return err
 			}
 		}
 	}
-	for _, list := range []StringList{pr.HostlistDomains, pr.HostlistExcludeDomains} {
-		for _, d := range list {
+	for _, l := range []struct {
+		field string
+		list  StringList
+	}{{"domains", pr.HostlistDomains}, {"excludeDomains", pr.HostlistExcludeDomains}} {
+		for _, d := range l.list {
 			if isBlank(d) {
 				return errors.New("Domain list has an empty item.")
 			}
+			if err := checkChars(l.field, d, reDomain, "A-Z, a-z, 0-9, _ . and -"); err != nil {
+				return err
+			}
 		}
 	}
-	if pr.SeqovlPattern != "" && !isFileRef(pr.SeqovlPattern) {
-		return fmt.Errorf("seqovlPattern must be a %s path: %s", refPrefixText, pr.SeqovlPattern)
+	if pr.SeqovlPattern != "" && !isSafeFileRef(pr.SeqovlPattern) {
+		return fmt.Errorf("seqovlPattern must be a %s path: %s. %s", refPrefixText, pr.SeqovlPattern, refNameText)
 	}
 	for _, d := range v01FakeSlots {
 		for _, ref := range d.get(&pr.Fake).Refs {
 			if !isFakeValue(ref) {
-				return fmt.Errorf("Fake value is not valid: '%s'. Use !, 0x<hex> or a %s path without spaces.", ref, refPrefixText)
+				return fmt.Errorf("Fake value is not valid: '%s'. Use !, 0x<hex> or a %s path. %s", ref, refPrefixText, refNameText)
 			}
 		}
+	}
+	return pr.validateText()
+}
+
+// validateText checks the free strings of the profile that go into the
+// argv. Each field has a set of allowed characters (chars.go). A space, a
+// quote or ":" in a value can add an engine arg or a Lua arg.
+func (pr *V01Profile) validateText() error {
+	for _, f := range []struct {
+		field, value string
+		re           *regexp.Regexp
+		allowed      string
+	}{
+		{"tlsMod", pr.TLSMod, reTLSMod, "A-Z, a-z, 0-9, _ . , = and -"},
+		{"ipId", pr.IPID, reIPID, "A-Z, a-z, 0-9 and _"},
+		{"hostfakesplitMod", pr.HostfakesplitMod, reHostfakesplitMod, "A-Z, a-z, 0-9, _ . , = + and -"},
+		{"splitPos", pr.SplitPos, reSplitPos, "A-Z, a-z, 0-9, _ . , + and -"},
+	} {
+		if f.value == "" {
+			continue
+		}
+		if err := checkChars(f.field, f.value, f.re, f.allowed); err != nil {
+			return err
+		}
+	}
+	if pr.FakedsplitPattern != "" && !isHexRef(pr.FakedsplitPattern) && !isSafeFileRef(pr.FakedsplitPattern) {
+		return fmt.Errorf("fakedsplitPattern must be 0x<hex> or a %s path: %s. %s", refPrefixText, pr.FakedsplitPattern, refNameText)
+	}
+	// luaPayload goes only into the winws2 argv. The winws2 build checks it
+	// (luaPayloadArgs), so a strategy with a bad luaPayload stays usable on
+	// winws.
+	if pr.Payload != "" && !matchLuaPayload(pr.Payload) {
+		return errors.New("payload must contain comma-separated payload names.")
+	}
+	if pr.L3 != "" && !reL3.MatchString(pr.L3) {
+		return fmt.Errorf("l3 must be ipv4, ipv6 or both, with a comma: %q", pr.L3)
+	}
+	if pr.TCP != "" {
+		if err := checkPortText("tcp", pr.TCP); err != nil {
+			return err
+		}
+	}
+	if pr.UDP != "" {
+		return checkPortText("udp", pr.UDP)
 	}
 	return nil
 }
@@ -103,13 +167,13 @@ func (pr *V01Profile) hasL7(name string) bool {
 	return false
 }
 
-// isFakeValue tells if ref is "!", 0x<hex> or a prefixed path, without
-// spaces.
+// isFakeValue tells if ref is "!", 0x<hex> or a prefixed path with a safe
+// file name (refNameOK).
 func isFakeValue(ref string) bool {
 	if ref == "!" || isHexRef(ref) {
 		return true
 	}
-	return isFileRef(ref) && !strings.ContainsAny(ref, " \t\r\n")
+	return isSafeFileRef(ref)
 }
 
 // isHexRef tells if ref is 0x and hex digits.
