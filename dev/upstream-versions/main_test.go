@@ -1,6 +1,31 @@
 package main
 
-import "testing"
+import (
+	"slices"
+	"testing"
+
+	"github.com/NONERUN/zapman/internal/spec"
+)
+
+func TestSelectOrigins(t *testing.T) {
+	got, err := selectOrigins(options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []spec.Origin{spec.OriginFlowsealZ1, spec.OriginFlowsealZ2}; !slices.Equal(got, want) {
+		t.Errorf("all origins: got %v, want %v", got, want)
+	}
+	got, err = selectOrigins(options{Origin: "flowseal-z2", Ref: "2.0.0-rc"})
+	if err != nil || !slices.Equal(got, []spec.Origin{spec.OriginFlowsealZ2}) {
+		t.Errorf("flowseal-z2: got %v, %v", got, err)
+	}
+	if _, err := selectOrigins(options{Ref: "x"}); err == nil {
+		t.Error("-ref without -origin: no error")
+	}
+	if _, err := selectOrigins(options{Origin: "zapman"}); err == nil {
+		t.Error("zapman: no error")
+	}
+}
 
 func TestSetTag(t *testing.T) {
 	cases := []struct {
