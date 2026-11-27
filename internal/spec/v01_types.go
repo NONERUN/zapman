@@ -21,6 +21,8 @@ type V01Spec struct {
 	// origins name the source of each profile in errors (v2: file and
 	// rule). It is empty for a v0.1 file.
 	origins []string
+	// globals are the global flags of a lua strategy (winws2 only).
+	globals *LuaGlobals
 }
 
 // at adds the origin of profile i to err.
@@ -73,6 +75,10 @@ type V01Profile struct {
 	FakedsplitPattern string `json:"fakedsplitPattern"`
 
 	Fake V01Fakes `json:"fake"`
+
+	// lua are the payload blocks of a rule of the lua dialect. A profile
+	// with lua has no desync fields and builds only for winws2.
+	lua []LuaBlock
 }
 
 // V01Fakes holds the fake payload refs per slot.

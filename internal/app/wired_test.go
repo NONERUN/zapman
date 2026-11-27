@@ -70,7 +70,7 @@ func (s *sinkRec) Summary(sum backend.TestSummary) { s.sums = append(s.sums, sum
 
 func TestRunTestsRestoreRun(t *testing.T) {
 	e, _, ft := wiredEnv(t)
-	if err := e.b.Run(ctx, testStrategy, spec.Winws2); err != nil {
+	if err := e.b.Run(ctx, testStrategy, spec.Winws); err != nil {
 		t.Fatal(err)
 	}
 	before, err := os.ReadFile(e.l.IPSetPath())
@@ -93,7 +93,7 @@ func TestRunTestsRestoreRun(t *testing.T) {
 		t.Error("the standard tests changed the ipset")
 	}
 	st, _ := e.b.Status(ctx)
-	if st.Running != testStrategy || st.BypassName != "winws2.exe" {
+	if st.Running != testStrategy || st.BypassName != "winws.exe" {
 		t.Fatalf("the run did not start again: %+v", st)
 	}
 	if len(e.cmdLines) != 2 || e.cmdLines[0] != e.cmdLines[1] {
@@ -212,22 +212,8 @@ func (a allEngine) Names(spec.Engine) ([]string, error) { return a.cat.StrategyK
 
 func TestSupportedEngine(t *testing.T) {
 	e := newEnv(t)
-	// A copy of the catalog where one strategy has a luaPayload that only
-	// winws2 rejects.
-	dir := filepath.Join(t.TempDir(), "strategies")
-	if err := os.CopyFS(dir, os.DirFS(e.l.Strategies)); err != nil {
-		t.Fatal(err)
-	}
-	alt := filepath.Join(dir, "flowseal-z1", "general (ALT).json")
-	data, err := os.ReadFile(alt)
-	if err != nil {
-		t.Fatal(err)
-	}
-	bad := strings.Replace(string(data), `"repeats": 6,`, `"repeats": 6, "luaPayload": "all, quic",`, 1)
-	if err := os.WriteFile(alt, []byte(bad), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	e.l.Strategies = dir
+	// The flowseal-z1/ strategies have the dialect desync: only winws
+	// builds them.
 	cat, err := e.l.LoadCatalog()
 	if err != nil {
 		t.Fatal(err)
@@ -251,8 +237,13 @@ func TestSupportedEngine(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Errorf("%s: got %q, want %q", eng, got, want)
 		}
-		if has := slices.Contains(got, "flowseal-z1/general (ALT)"); has != (eng == spec.Winws) {
-			t.Errorf("%s: general (ALT) in the list is %v; %d of %d strategies", eng, has, len(got), len(all))
+		for _, name := range all {
+			if !strings.HasPrefix(name, "flowseal-z1/") {
+				continue
+			}
+			if has := slices.Contains(got, name); has != (eng == spec.Winws) {
+				t.Errorf("%s: %s in the list is %v", eng, name, has)
+			}
 		}
 	}
 }

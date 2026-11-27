@@ -77,6 +77,21 @@ type Strategy struct {
 	rules  []resolvedRule
 	// active are the defaults of the active fakes (CatalogInfo.Active).
 	active map[string]string
+	// luaPins are the pins of the catalog Lua files (CatalogInfo.Lua).
+	luaPins map[string]string
+	// catDir is the catalog folder that the strategy is from.
+	catDir string
+}
+
+// BuildPaths gives p with the catalog data of the strategy that the build
+// and CheckArgv use: the defaults of the active fakes and the pins of the
+// Lua files. Build calls it. Call it before CheckArgv on a full command
+// line.
+func (s *Strategy) BuildPaths(p Paths) Paths {
+	p.activeDefault = s.active
+	p.luaPins = s.luaPins
+	p.luaDir = s.catDir
+	return p
 }
 
 // Origin gives the origin of the strategy: the name of its folder.
@@ -193,6 +208,18 @@ func (c *Catalog) loadInfo() error {
 		}
 		if err := c.checkCatFile(ref); err != nil {
 			return fmt.Errorf("%s: active: %q: %w", CatalogFile, name, err)
+		}
+	}
+	for _, name := range sortedKeys(c.Lua) {
+		pin := c.Lua[name]
+		if !reLuaFile.MatchString(name) {
+			return fmt.Errorf("%s: lua: name %q is not valid. Use a-z, 0-9 and - with .lua at the end.", CatalogFile, name)
+		}
+		if len(pin) != 64 || !isHex(pin) || strings.ToLower(pin) != pin {
+			return fmt.Errorf("%s: lua: %q: %q is not a SHA256 in lowercase hex", CatalogFile, name, pin)
+		}
+		if err := checkLuaFile(c.Dir, name, pin); err != nil {
+			return fmt.Errorf("%s: lua: %w", CatalogFile, err)
 		}
 	}
 	for _, rel := range sortedKeys(c.Files) {
@@ -317,7 +344,7 @@ func (c *Catalog) Strategy(key string) (*Strategy, error) {
 func (c *Catalog) ParseStrategy(name string, o Origin, data []byte) (*Strategy, error) {
 	file := string(o) + "/" + name + ".json"
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
-	s := &Strategy{Name: name, origin: o, file: file, active: c.Active}
+	s := &Strategy{Name: name, origin: o, file: file, active: c.Active, luaPins: c.Lua, catDir: c.Dir}
 	if err := decodeStrict(data, &s.StrategyFile); err != nil {
 		return nil, fmt.Errorf("%s: %w", file, err)
 	}
@@ -330,11 +357,35 @@ func (c *Catalog) ParseStrategy(name string, o Origin, data []byte) (*Strategy, 
 	if len(s.Rules) == 0 {
 		return nil, fmt.Errorf("%s: Strategy has no rules.", file)
 	}
+	if err := s.checkDialect(); err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
 	var err error
-	if s.rules, err = c.resolveRules(file, s.Rules, nil); err != nil {
+	if s.rules, err = c.resolveRules(file, s.Rules, nil, s.DialectName()); err != nil {
 		return nil, err
 	}
 	return s, nil
+}
+
+// checkDialect checks the dialect and the globals of the strategy. A
+// flowseal-z1/ strategy is a port of a winws .bat file: its dialect is
+// desync.
+func (s *Strategy) checkDialect() error {
+	switch s.Dialect {
+	case "", DialectDesync, DialectLua:
+	default:
+		return fmt.Errorf("unknown dialect %q. Use %s or %s", s.Dialect, DialectDesync, DialectLua)
+	}
+	if s.origin == OriginFlowsealZ1 && s.DialectName() != DialectDesync {
+		return fmt.Errorf("a %s/ strategy must have the dialect %s", OriginFlowsealZ1, DialectDesync)
+	}
+	if s.Globals == nil {
+		return nil
+	}
+	if s.DialectName() != DialectLua {
+		return fmt.Errorf("globals need the dialect %s", DialectLua)
+	}
+	return s.Globals.check()
 }
 
 func (c *Catalog) loadGame(path string) (*Game, error) {
@@ -449,7 +500,7 @@ func (c *Catalog) resolveGame(g *Game) error {
 		for i, n := range names {
 			vals[n] = mask&(1<<i) != 0
 		}
-		rules, err := c.resolveRules(g.file, g.Rules, g.bundles(vals))
+		rules, err := c.resolveRules(g.file, g.Rules, g.bundles(vals), DialectDesync)
 		if err != nil {
 			if len(names) > 0 {
 				return fmt.Errorf("%w (options %s)", err, optionText(names, vals))
@@ -557,12 +608,13 @@ func (g *Game) UserLists() []string {
 	return slices.Compact(out)
 }
 
-// resolveRules gives the rules as checked v0.1 profiles.
-func (c *Catalog) resolveRules(file string, rules []Rule, local map[string]GameBundle) ([]resolvedRule, error) {
+// resolveRules gives the rules as checked v0.1 profiles. The rules must be
+// of the dialect. A game has the dialect desync.
+func (c *Catalog) resolveRules(file string, rules []Rule, local map[string]GameBundle, dialect string) ([]resolvedRule, error) {
 	out := make([]resolvedRule, 0, len(rules))
 	for i := range rules {
 		origin := fmt.Sprintf("%s: rules[%d]", file, i)
-		r, err := c.resolveRule(&rules[i], local)
+		r, err := c.resolveRule(&rules[i], local, dialect)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", origin, err)
 		}
@@ -572,7 +624,7 @@ func (c *Catalog) resolveRules(file string, rules []Rule, local map[string]GameB
 	return out, nil
 }
 
-func (c *Catalog) resolveRule(r *Rule, local map[string]GameBundle) (resolvedRule, error) {
+func (c *Catalog) resolveRule(r *Rule, local map[string]GameBundle, dialect string) (resolvedRule, error) {
 	t := r.Target.Inline
 	if t == nil {
 		nt, ok := c.Targets[r.Target.Name]
@@ -580,6 +632,38 @@ func (c *Catalog) resolveRule(r *Rule, local map[string]GameBundle) (resolvedRul
 			return resolvedRule{}, fmt.Errorf("unknown target %q", r.Target.Name)
 		}
 		t = &nt
+	}
+	hasAction := r.Action != (Ref[Action]{})
+	if dialect == DialectLua {
+		switch {
+		case hasAction:
+			return resolvedRule{}, fmt.Errorf("a rule of the dialect %s has lua, not action", DialectLua)
+		case len(r.Lua) == 0:
+			return resolvedRule{}, errors.New("lua rule has no payload blocks")
+		}
+		p, err := c.targetProfile(t, local)
+		if err != nil {
+			return resolvedRule{}, err
+		}
+		p.lua = r.Lua
+		if err := p.validate(); err != nil {
+			return resolvedRule{}, err
+		}
+		for _, f := range luaFiles([]V01Profile{p}) {
+			if _, ok := c.Lua[f]; !ok {
+				return resolvedRule{}, fmt.Errorf("Lua file %s/%s has no pin in %s lua", LuaFileDir, f, CatalogFile)
+			}
+		}
+		if err := c.checkBin(&p); err != nil {
+			return resolvedRule{}, err
+		}
+		return resolvedRule{profile: p, tcp: t.TCP, udp: t.UDP}, nil
+	}
+	switch {
+	case len(r.Lua) > 0:
+		return resolvedRule{}, fmt.Errorf("lua blocks need the dialect %s; a game always has the dialect %s", DialectLua, DialectDesync)
+	case !hasAction:
+		return resolvedRule{}, errors.New("rule has no action")
 	}
 	a := r.Action.Inline
 	if a == nil {
@@ -611,7 +695,6 @@ func (c *Catalog) targetProfile(t *Target, local map[string]GameBundle) (V01Prof
 	p := V01Profile{
 		L3:                     t.L3,
 		L7:                     strings.Join(t.L7, ","),
-		Payload:                t.Payload,
 		AnyProtocol:            t.AnyProtocol,
 		HostlistDomains:        t.Domains,
 		HostlistExcludeDomains: t.ExcludeDomains,

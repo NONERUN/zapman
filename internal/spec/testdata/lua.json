@@ -1,0 +1,69 @@
+{
+  "spec": 2,
+  "version": 1,
+  "dialect": "lua",
+  "about": "Test fixture of the lua dialect: blocks, payload, ranges, each blob prefix and globals.",
+  "globals": { "ipcacheHostname": true, "ipcacheLifetime": 86400 },
+  "rules": [
+    {
+      "target": "quic-general",
+      "lua": [
+        {
+          "payload": ["quic_initial"],
+          "outRange": "-n3",
+          "calls": [
+            { "fn": "fake", "args": { "blob": "cat:fakes/quic_initial_www_google_com.bin", "repeats": 6 } },
+            { "fn": "fake", "args": { "blob": "builtin:fake_default_quic", "repeats": 2, "ip_id": "zero" } }
+          ]
+        }
+      ]
+    },
+    {
+      "target": "discord-voice",
+      "lua": [
+        {
+          "payload": ["discord_ip_discovery", "stun"],
+          "outRange": "-n10",
+          "calls": [
+            { "fn": "fake", "args": { "blob": "active:DISCORD_UDP", "repeats": 6, "payload": ["all"] } },
+            { "fn": "udplen", "args": { "min": 2, "max": 64, "increment": 2, "pattern": "0x00000000" } }
+          ]
+        }
+      ]
+    },
+    {
+      "target": { "tcp": ["80", "443"], "lists": ["general"], "exclude": ["exclude-hosts", "exclude-ips"] },
+      "lua": [
+        {
+          "outRange": "-d10",
+          "calls": [{ "fn": "send", "args": { "dir": "out", "repeats": 2, "ip_id": "rnd" } }]
+        },
+        {
+          "payload": ["tls_client_hello"],
+          "calls": [
+            { "fn": "tls_client_hello_clone", "args": { "blob": "live_tls", "sni_del": true, "sni_first": "www.google.com" } },
+            {
+              "fn": "fake",
+              "args": { "blob": "clone:live_tls", "optional": true, "tls_mod": "rnd,dupsid", "tcp_ts": -600000, "tcp_ts_up": true }
+            },
+            { "fn": "multisplit", "args": { "pos": "1,midsld", "seqovl": 681, "seqovl_pattern": "cat:fakes/tls_clienthello_www_google_com.bin" } }
+          ]
+        },
+        {
+          "payload": ["http_req"],
+          "inRange": "x",
+          "calls": [
+            { "fn": "fake", "args": { "blob": "builtin:fake_default_http", "tcp_md5": true } },
+            { "fn": "fakedsplit", "args": { "pos": "method+2", "pattern": "0x0F0F0F0F", "tcp_seq": -10000, "tcp_ack": -66000 } },
+            { "fn": "hostfakesplit", "args": { "host": "www.google.com", "ip_ttl": 4 } },
+            { "fn": "multidisorder", "args": { "pos": "1,host+1", "payload": ["http_req"] } }
+          ]
+        }
+      ]
+    },
+    {
+      "target": { "tcp": ["443"], "l7": ["tls"], "lists": ["google"] },
+      "lua": [{ "calls": [{ "fn": "syndata", "args": { "blob": "builtin:fake_default_tls", "tls_mod": "rnd" } }] }]
+    }
+  ]
+}

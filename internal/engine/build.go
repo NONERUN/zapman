@@ -55,6 +55,8 @@ func (l Layout) Build(cat *spec.Catalog, cfg *config.Config) (*Build, error) {
 	if err != nil {
 		return nil, err
 	}
+	// CheckArgv below needs the pins of the catalog Lua files of st.
+	p = st.BuildPaths(p)
 	lines, err := spec.Build(st, games, cfg.Engine, p, cfg.GameFilterPorts())
 	if err != nil {
 		return nil, err

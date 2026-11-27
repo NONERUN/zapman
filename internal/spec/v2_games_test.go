@@ -24,8 +24,10 @@ func TestGames(t *testing.T) {
 	}
 	gf := GameFilter{TCP: "12", UDP: "12"}
 	games := cat.Games
+	// winws2 builds the games with a lua strategy: ALT11 is winws only.
+	host := map[Engine]*Strategy{Winws: st, Winws2: luaHost(t, cat, "google")}
 	build := func(eng Engine) []string {
-		lines, err := Build(st, games, eng, goldenPaths, gf)
+		lines, err := Build(host[eng], games, eng, goldenPaths, gf)
 		if err != nil {
 			t.Fatalf("%s: %v", eng, err)
 		}

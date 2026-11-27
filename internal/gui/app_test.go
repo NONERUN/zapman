@@ -258,25 +258,25 @@ func TestInstallFromStrategyDialog(t *testing.T) {
 		if v.Engine != string(spec.Winws) || !v.EngineOK || len(v.Items) != 4 || v.Selected != 0 {
 			t.Errorf("strategy view = %+v", v)
 		}
-		a.StrategyInstall("flowseal-z1/general (ALT)", string(spec.Winws2))
+		a.StrategyInstall("zapman/lua", string(spec.Winws2))
 	})
 	a.ClickStrategy()
 	a.wait()
 	d := f.Data()
-	if d.Status.Installed != "flowseal-z1/general (ALT)" || d.Settings.Engine != spec.Winws2 {
+	if d.Status.Installed != "zapman/lua" || d.Settings.Engine != spec.Winws2 {
 		t.Errorf("installed %q with %q", d.Status.Installed, d.Settings.Engine)
 	}
 	if got := sh.get(&sh.closed); !slices.Contains(got, WinStrategy) {
 		t.Errorf("the dialog did not close: %v", got)
 	}
-	if !strings.Contains(a.StatusText(), en("InstallDone", "flowseal-z1/general (ALT)")) {
+	if !strings.Contains(a.StatusText(), en("InstallDone", "zapman/lua")) {
 		t.Error("the journal has no InstallDone")
 	}
 	// The settings in memory have the strategy of Install: a later save
 	// must not lose it.
 	a.SetAutoUpdate(false)
 	a.wait()
-	if s := f.Data().Settings; s.Strategy != "flowseal-z1/general (ALT)" || s.AutoUpdateCheck {
+	if s := f.Data().Settings; s.Strategy != "zapman/lua" || s.AutoUpdateCheck {
 		t.Errorf("settings = %+v", s)
 	}
 	v := a.Main()
@@ -284,10 +284,11 @@ func TestInstallFromStrategyDialog(t *testing.T) {
 		t.Errorf("main view = %+v", v)
 	}
 	sv := a.StrategyView(string(spec.Winws2), "")
-	if sv.Items[sv.Selected].Name != "flowseal-z1/general (ALT)" || !strings.HasSuffix(sv.Items[sv.Selected].Label, en("StratMarkRun")) {
-		t.Errorf("selected item = %+v", sv.Items[sv.Selected])
+	if sv.Selected < 0 || sv.Items[sv.Selected].Name != "zapman/lua" || !strings.HasSuffix(sv.Items[sv.Selected].Label, en("StratMarkRun")) {
+		t.Errorf("winws2 view = %+v", sv)
 	}
-	if len(sv.Items) != 3 || slices.ContainsFunc(sv.Items, func(it StrategyItem) bool { return it.Name == "flowseal-z1/general (ALT2)" }) {
+	// winws2 builds no flowseal-z1/ strategy: they have the dialect desync.
+	if len(sv.Items) != 1 || slices.ContainsFunc(sv.Items, func(it StrategyItem) bool { return strings.HasPrefix(it.Name, "flowseal-z1/") }) {
 		t.Errorf("winws2 items = %+v", sv.Items)
 	}
 }

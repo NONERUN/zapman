@@ -10,8 +10,7 @@
       "target": {
         "tcp": ["80", "443", "2053", "2083", "2087", "2096", "8443"],
         "l3": "ipv4",
-        "exclude": ["exclude-ips"],
-        "payload": "tls_client_hello,http_req"
+        "exclude": ["exclude-ips"]
       },
       "action": { "desync": ["syndata", "multidisorder"] }
     },

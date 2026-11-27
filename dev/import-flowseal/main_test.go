@@ -127,7 +127,7 @@ func TestMapRule(t *testing.T) {
 		{"--filter-udp=443 --dpi-desync=fake --dpi-desync-fake-quic=0x00", `"l7":["quic"]`, "--filter-l7=quic"},
 		{"--filter-tcp=443,2053 --dpi-desync=fake", `"l7":["tls"]`, "--filter-l7=tls"},
 		{"--filter-tcp=80,443 --dpi-desync=fake --dpi-desync-fake-http=0x00", `"l7":["tls","http"]`, "--filter-l7=tls,http"},
-		{"--filter-tcp=80,443,8443 --dpi-desync=multisplit", `"payload":"tls_client_hello,http_req"`, ""},
+		{"--filter-tcp=80,443,8443 --dpi-desync=multisplit", `"tcp":["80","443","8443"]}`, ""},
 		{"--filter-tcp=443 --dpi-desync=fake --dpi-desync-fake-tls-mod=none", `"l7":["tls"]`, "--filter-l7=tls --dpi-desync-fake-tls=!"},
 		{"--filter-tcp=443 --filter-l7=tls --dpi-desync=fake --dpi-desync-fake-tls=0x00 --dpi-desync-fake-tls-mod=none", `"l7":["tls"]`, ""},
 	} {

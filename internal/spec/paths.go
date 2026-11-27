@@ -25,6 +25,12 @@ type Paths struct {
 	// activeDefault are the catalog defaults of the active fakes (name to
 	// cat: ref). Build sets them from the strategy.
 	activeDefault map[string]string
+	// luaPins are the pins of the catalog Lua files (name to SHA256), and
+	// luaDir is the catalog folder on the disk with these files. Build sets
+	// them from the strategy (Strategy.BuildPaths). The argv has the Lua
+	// files in Catalog\lua.
+	luaPins map[string]string
+	luaDir  string
 }
 
 // The ref prefixes.
@@ -165,7 +171,8 @@ func checkActive(s *V01Spec, p Paths) error {
 }
 
 // fileRefs gives the refs of the profile that can be file refs: the lists,
-// the patterns and the fakes. "!" gives defaultTLSFake.
+// the patterns, the fakes and the blobs of the Lua calls. "!" gives
+// defaultTLSFake.
 func (pr *V01Profile) fileRefs() []string {
 	refs := []string{pr.SeqovlPattern, pr.FakedsplitPattern}
 	for _, l := range []StringList{pr.Hostlist, pr.HostlistExclude, pr.Ipset, pr.IpsetExclude} {
@@ -180,7 +187,7 @@ func (pr *V01Profile) fileRefs() []string {
 			refs = append(refs, r)
 		}
 	}
-	return refs
+	return append(refs, luaBlobRefs(pr.lua)...)
 }
 
 // matchCutoffN tells if cutoff is n and decimal digits. It gives the digits.

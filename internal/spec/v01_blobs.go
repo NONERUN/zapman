@@ -28,8 +28,14 @@ type blobRegistry struct {
 	paths Paths
 }
 
+// newBlobRegistry gives an empty registry. The names of the builtin blobs
+// of winws2 are used: a file blob cannot have them.
 func newBlobRegistry(p Paths) *blobRegistry {
-	return &blobRegistry{names: map[string]string{}, used: foldSet{}, paths: p}
+	r := &blobRegistry{names: map[string]string{}, used: foldSet{}, paths: p}
+	for n := range luaBuiltinBlobs {
+		r.used.add(n)
+	}
+	return r
 }
 
 func (r *blobRegistry) name(ref string) (string, bool) {

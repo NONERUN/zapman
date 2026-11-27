@@ -13,12 +13,17 @@ import (
 // then ID), because they are more specific than the strategy rules on the
 // same ports. Then the strategy rules follow. The wf line is the union of
 // the target ports (see WFPorts). An active: ref uses the user file when
-// p.ActiveFiles has its name, else the default of the catalog of st.
+// p.ActiveFiles has its name, else the default of the catalog of st. The
+// dialect of st sets the engine (Strategy.Engine): desync builds only for
+// winws, lua only for winws2. The games build for each engine.
 func Build(st *Strategy, games []*Game, engine Engine, p Paths, gf GameFilter) ([]string, error) {
 	if st == nil {
 		return nil, errors.New("Strategy spec is empty.")
 	}
-	p.activeDefault = st.active
+	p = st.BuildPaths(p)
+	if want := st.Engine(); engine != want {
+		return nil, fmt.Errorf("Strategy %s has the dialect %s: it builds only for %s, not for %s.", st.Key(), st.DialectName(), want, engine)
+	}
 	gs := append([]*Game(nil), games...)
 	sortGames(gs)
 	var rules []resolvedRule
@@ -32,7 +37,7 @@ func Build(st *Strategy, games []*Game, engine Engine, p Paths, gf GameFilter) (
 		rules = append(rules, g.rules...)
 	}
 	rules = append(rules, st.rules...)
-	s := &V01Spec{WF: &V01WF{}}
+	s := &V01Spec{WF: &V01WF{}, globals: st.Globals}
 	s.WF.TCP, s.WF.UDP = wfPorts(rules)
 	for _, r := range rules {
 		s.Profiles = append(s.Profiles, r.profile)
@@ -100,12 +105,4 @@ func firstPort(s string) int {
 		return -1
 	}
 	return n
-}
-
-// DerivedPayload gives the winws2 payload groups that the build makes for
-// the profile when its payload is empty. A v2 target keeps an explicit
-// payload only when it is not the same as this.
-func (pr V01Profile) DerivedPayload() []string {
-	pr.Payload = ""
-	return pr.payloadGroups()
 }

@@ -66,9 +66,27 @@ func allOptionsOn(t *testing.T, games []*Game) []*Game {
 	return out
 }
 
+// luaFixture is the golden key of testdata/lua.json, the fixture of the
+// lua dialect.
+const luaFixture = "fixture/lua"
+
+// loadLuaFixture reads testdata/lua.json as a zapman/ strategy of cat.
+func loadLuaFixture(t *testing.T, cat *Catalog) *Strategy {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", "lua.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := cat.ParseStrategy("lua", OriginZapman, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
 // TestGolden compares the argv of each strategy in strategies/ with
-// testdata/golden/<engine>/<case>/<origin>/<name>.txt. The strategies are
-// built without games. gamesBase is also built with all games, as gamesGolden and
+// testdata/golden/<engine>/<case>/<origin>/<name>.txt, for the engine of the
+// dialect of the strategy. The strategies are built without games. gamesBase is also built with all games, as gamesGolden and
 // gamesOptionsGolden. ZAPMAN_SPEC_ROOT
 // can point to another tree with strategies/, bin/ and testdata/golden/.
 func TestGolden(t *testing.T) {
@@ -105,9 +123,15 @@ func TestGolden(t *testing.T) {
 				goldenStrategy{gamesOptionsGolden, st, allOptionsOn(t, cat.Games)})
 		}
 	}
+	lua := loadLuaFixture(t, cat)
+	all = append(all, goldenStrategy{luaFixture, lua, nil},
+		goldenStrategy{luaFixture + "+games", lua, cat.Games},
+		goldenStrategy{luaFixture + "+games+options", lua, allOptionsOn(t, cat.Games)})
 	n := 0
 	for _, s := range all {
-		for _, eng := range []Engine{Winws, Winws2} {
+		// The dialect sets the engine. The games build on winws with the
+		// desync strategies and on winws2 with the lua fixture.
+		for _, eng := range []Engine{s.st.Engine()} {
 			for _, c := range goldenCases {
 				golden := filepath.Join(root, "testdata", "golden", string(eng), c.name, filepath.FromSlash(s.name)+".txt")
 				lines, err := Build(s.st, s.games, eng, goldenPaths, c.gf)
@@ -259,8 +283,8 @@ func argvRuleErrors(eng Engine, lines []string) []string {
 			}
 			if fn, ok := strings.CutPrefix(a, "--lua-desync="); ok {
 				fn, _, _ = strings.Cut(fn, ":")
-				if _, known := v01Attacks[fn]; !known {
-					add(i, "--lua-desync function is not an attack of v01Attacks: "+a)
+				if _, known := luaFns[fn]; !known {
+					add(i, "--lua-desync function is not a function of luaFns: "+a)
 				}
 			}
 		}
@@ -318,7 +342,8 @@ func TestArgvRuleErrors(t *testing.T) {
 		{Winws, `--dpi-desync-fake-tls-mod=rnd --lua-init=@x.lua`, "--lua-init must be"},
 		{Winws2, `--lua-desync=luaexec:code=os.execute`, "luaexec"},
 		{Winws2, `--lua-desync=fake:blob=a:x=LuaExec`, "luaexec"},
-		{Winws2, `--lua-desync=pktdebug`, "not an attack of v01Attacks"},
+		{Winws2, `--lua-desync=pktdebug`, "not a function of luaFns"},
+		{Winws2, `--lua-desync=udplen:min=2`, ""},
 		{Winws2, `--lua-desync=multisplit:pos=1`, ""},
 	}
 	for _, c := range cases {
