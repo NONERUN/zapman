@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Drawn by hand after cmd/zapman/frontend/index.html: the service runs, no banner. -->
-<svg xmlns="http://www.w3.org/2000/svg" width="416" height="604" viewBox="0 0 416 604" font-family="Segoe UI, Arial, sans-serif">
-  <rect x="0" y="0" width="416" height="604" fill="#f0f0f0" stroke="#6d6d6d"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="416" height="638" viewBox="0 0 416 638" font-family="Segoe UI, Arial, sans-serif">
+  <rect x="0" y="0" width="416" height="638" fill="#f0f0f0" stroke="#6d6d6d"/>
   <rect x="0" y="0" width="416" height="28" fill="#fff" stroke="#c8c8c8"/>
   <text x="10" y="18" font-size="12" fill="#222">Zapret Manager v0.2.0</text>
   <circle cx="308" cy="56" r="6" fill="#fff" stroke="#666"/>
@@ -73,7 +73,7 @@
   <rect x="216" y="402" width="168" height="28" fill="#e1e1e1" stroke="#adadad"/>
   <text x="300" y="420" font-size="11" text-anchor="middle" fill="#222">Игры...</text>
   </g>
-  <rect x="24" y="446" width="368" height="92" fill="#f7f7f7" stroke="#b5b5b5"/>
+  <rect x="24" y="446" width="368" height="126" fill="#f7f7f7" stroke="#b5b5b5"/>
   <text x="34" y="460" font-size="11" font-weight="bold" fill="#222">Tools</text>
   <g>
     <title>Скачать ipset-all.txt из репозитория.</title>
@@ -94,5 +94,10 @@
     <title>Конфликты, путь, DNS, WinDivert и кэш Discord.</title>
   <rect x="216" y="506" width="168" height="28" fill="#e1e1e1" stroke="#adadad"/>
   <text x="300" y="524" font-size="11" text-anchor="middle" fill="#222">Диагностика</text>
+  </g>
+  <g>
+    <title>Скачать последний релиз с GitHub, проверить его и поставить в эту папку. Настройки и папка user остаются. Служба запустится снова, если работала.</title>
+  <rect x="40" y="540" width="344" height="28" fill="#e1e1e1" stroke="#adadad"/>
+  <text x="212" y="558" font-size="11" text-anchor="middle" fill="#222">Обновить Zapret Manager</text>
   </g>
 </svg>
