@@ -8,8 +8,11 @@ import (
 	"github.com/NONERUN/zapman/internal/spec"
 )
 
-// Our strategy files have two additions to the Flowseal .bat files (from
-// v0.1). winws2 needs them, and for winws they do not change the result:
+// The flowseal-z1/ files have two additions to the Flowseal .bat files
+// (from v0.1). They were for the winws2 build of the desync dialect. Now
+// these files build only for winws, and winws2 uses the flowseal-z2/ files.
+// The additions stay, so that the files and the golden files do not change.
+// For winws they do not change the result:
 //
 //   - --filter-l7 on each target with no --filter-l7 and no
 //     --dpi-desync-any-protocol, so that winws2 can find the payload type.
@@ -21,7 +24,7 @@ import (
 //   - --dpi-desync-fake-tls=! (the stock hello) in a profile with
 //     --dpi-desync-fake-tls-mod, no --dpi-desync-fake-tls and no
 //     --dpi-desync-any-protocol. winws uses the stock hello in this profile
-//     implicitly; winws2 has no implicit TLS fake. A profile with
+//     implicitly; the explicit ! is the same for winws. A profile with
 //     --dpi-desync-any-protocol gets no stock hello: it is for all
 //     payloads, and the hello would go to them (the Game Filter profiles).
 //

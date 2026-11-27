@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -27,11 +26,35 @@ var setRe = regexp.MustCompile(`(?i)^\s*set\s+"([A-Za-z_][A-Za-z0-9_]*)=([^"]*)"
 // varRe finds a %NAME% variable.
 var varRe = regexp.MustCompile(`%[A-Za-z_][A-Za-z0-9_]*%`)
 
-// parseBat gives the winws argv of a Flowseal .bat file. It joins the lines
-// that end with ^, expands the variables of the set lines and finds the one
-// line that starts winws.exe. %~dp0, %GameFilterTCP% and %GameFilterUDP%
-// stay in the args. Another variable in the args is an error.
+// The engines that a .bat file can start, and the origins of the importer
+// for them.
+const (
+	exeWinws  = "winws.exe"
+	exeWinws2 = "winws2.exe"
+)
+
+// parseBat gives the winws argv of a Flowseal .bat file of zapret1 (see
+// batWords).
 func parseBat(data []byte) (*argv, error) {
+	words, err := batWords(data, exeWinws)
+	if err != nil {
+		return nil, err
+	}
+	return parseArgs(words, batPrefixes)
+}
+
+// batWords gives the args of the one line of a Flowseal .bat file that
+// starts exe (winws.exe or winws2.exe). It joins the lines that end with ^
+// and expands the variables of the set lines. An empty line after a line
+// with ^ continues the line: cmd reads it as a space, and the zapret2 .bat
+// files have such lines between the arg groups. %~dp0, %GameFilterTCP% and
+// %GameFilterUDP% stay in the args. Another variable in the args is an
+// error. A line that starts the other engine is an error.
+func batWords(data []byte, exe string) ([]string, error) {
+	other := exeWinws2
+	if exe == exeWinws2 {
+		other = exeWinws
+	}
 	text := strings.TrimPrefix(string(data), "\xef\xbb\xbf")
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	var lines []string
@@ -40,6 +63,9 @@ func parseBat(data []byte) (*argv, error) {
 		t := strings.TrimRight(l, " \t")
 		if strings.HasSuffix(t, "^") {
 			cur += strings.TrimSuffix(t, "^") + " "
+			continue
+		}
+		if cur != "" && t == "" {
 			continue
 		}
 		lines = append(lines, cur+l)
@@ -63,15 +89,15 @@ func parseBat(data []byte) (*argv, error) {
 		}
 		ws := splitWords(l)
 		for i, w := range ws {
-			exe, err := expand(batWord(w), vars)
+			x, err := expand(batWord(w), vars)
 			if err != nil {
 				continue
 			}
-			low := strings.ToLower(exe)
-			if strings.HasSuffix(low, "winws2.exe") {
-				return nil, errors.New("the .bat file starts winws2.exe: the importer reads only winws")
+			low := strings.ToLower(x)
+			if isExe(low, other) {
+				return nil, fmt.Errorf("the .bat file starts %s: the importer reads %s for this origin", other, exe)
 			}
-			if low != "winws.exe" && !strings.HasSuffix(low, `\winws.exe`) {
+			if !isExe(low, exe) {
 				continue
 			}
 			found++
@@ -87,11 +113,16 @@ func parseBat(data []byte) (*argv, error) {
 	}
 	switch {
 	case found == 0:
-		return nil, errors.New("no line starts winws.exe")
+		return nil, fmt.Errorf("no line starts %s", exe)
 	case found > 1:
-		return nil, fmt.Errorf("%d lines start winws.exe; only one is supported", found)
+		return nil, fmt.Errorf("%d lines start %s; only one is supported", found, exe)
 	}
-	return parseArgs(words, batPrefixes)
+	return words, nil
+}
+
+// isExe tells if the word (in lower case) is the file exe or a path to it.
+func isExe(low, exe string) bool {
+	return low == exe || strings.HasSuffix(low, `\`+exe)
 }
 
 // batWord removes the double quotes of a word. Out of quotes, ^ escapes

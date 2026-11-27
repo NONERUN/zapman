@@ -101,6 +101,23 @@ func (r Repo) Bats() ([]string, error) {
 	return names, nil
 }
 
+// Files gives the names of the files in the folder dir (a path with /) of
+// the ref, sorted. A folder that is not in the ref is an error.
+func (r Repo) Files(dir string) ([]string, error) {
+	out, err := r.git("ls-tree", "--name-only", r.ref()+":"+dir)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, line := range strings.Split(out, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			names = append(names, line)
+		}
+	}
+	sort.Strings(names)
+	return names, nil
+}
+
 // Show gives the bytes of the file (a path with /) in the ref.
 func (r Repo) Show(file string) ([]byte, error) {
 	args := []string{"show", r.ref() + ":" + file}
