@@ -288,7 +288,8 @@ func TestInstallFromStrategyDialog(t *testing.T) {
 		t.Errorf("winws2 view = %+v", sv)
 	}
 	// winws2 builds no flowseal-z1/ strategy: they have the dialect desync.
-	if len(sv.Items) != 1 || slices.ContainsFunc(sv.Items, func(it StrategyItem) bool { return strings.HasPrefix(it.Name, "flowseal-z1/") }) {
+	// It builds the flowseal-z2/ strategies and zapman/lua (the dialect lua).
+	if len(sv.Items) != 3 || slices.ContainsFunc(sv.Items, func(it StrategyItem) bool { return strings.HasPrefix(it.Name, "flowseal-z1/") }) {
 		t.Errorf("winws2 items = %+v", sv.Items)
 	}
 }

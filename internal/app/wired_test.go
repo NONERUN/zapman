@@ -213,7 +213,8 @@ func (a allEngine) Names(spec.Engine) ([]string, error) { return a.cat.StrategyK
 func TestSupportedEngine(t *testing.T) {
 	e := newEnv(t)
 	// The flowseal-z1/ strategies have the dialect desync: only winws
-	// builds them.
+	// builds them. The flowseal-z2/ strategies have the dialect lua: only
+	// winws2 builds them.
 	cat, err := e.l.LoadCatalog()
 	if err != nil {
 		t.Fatal(err)
@@ -237,13 +238,24 @@ func TestSupportedEngine(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Errorf("%s: got %q, want %q", eng, got, want)
 		}
+		z2 := 0
 		for _, name := range all {
-			if !strings.HasPrefix(name, "flowseal-z1/") {
+			var only spec.Engine
+			switch {
+			case strings.HasPrefix(name, "flowseal-z1/"):
+				only = spec.Winws
+			case strings.HasPrefix(name, "flowseal-z2/"):
+				only = spec.Winws2
+				z2++
+			default:
 				continue
 			}
-			if has := slices.Contains(got, name); has != (eng == spec.Winws) {
+			if has := slices.Contains(got, name); has != (eng == only) {
 				t.Errorf("%s: %s in the list is %v", eng, name, has)
 			}
+		}
+		if z2 == 0 {
+			t.Error("the catalog has no flowseal-z2/ strategies")
 		}
 	}
 }
