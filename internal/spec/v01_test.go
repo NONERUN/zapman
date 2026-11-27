@@ -173,9 +173,18 @@ func TestFakePayloadFilters(t *testing.T) {
 		{"no tls_mod without tls slot", `"tcp":"80","l7":"http","tlsMod":"rnd","desync":["fake"],"fake":{"http":["bin:h.bin"]}`,
 			nil,
 			[]string{"tls_mod"}},
-		{"luaPayload wins", `"udp":"443","payload":"all","luaPayload":"all","desync":["fake"],"fake":{"unknownUdp":["bin:u.bin"]}`,
-			[]string{"--lua-desync=fake:payload=all:blob=u"},
+		{"luaPayload wins", `"udp":"443","payload":"all","luaPayload":"tls_client_hello","desync":["fake","multisplit"],"fake":{"unknownUdp":["bin:u.bin"]}`,
+			[]string{"--lua-desync=fake:payload=tls_client_hello:blob=u", "--lua-desync=multisplit:payload=tls_client_hello "},
+			[]string{"~empty", ":payload=all"}},
+		{"only unknownUdp", `"udp":"5000","anyProtocol":true,"desync":["fake"],"fake":{"unknownUdp":["bin:u.bin"]}`,
+			[]string{"--payload=all --lua-desync=fake:payload=all:blob=u"},
 			[]string{"~empty"}},
+		{"attacks in group all", `"tcp":"5000","anyProtocol":true,"desync":["syndata","multisplit"]`,
+			[]string{"--lua-desync=syndata --lua-desync=multisplit:payload=all "},
+			[]string{"syndata:payload"}},
+		{"no payload=all in other groups", `"tcp":"443","l7":"tls","desync":["multisplit"]`,
+			[]string{"--lua-desync=multisplit "},
+			[]string{"payload=all"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

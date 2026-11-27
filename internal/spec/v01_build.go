@@ -164,8 +164,10 @@ func (pr *V01Profile) l4() string {
 // other groups each slot gets the payload filter of slotPayload, so a fake
 // goes only to the payload type that winws sends it for. When the slots of
 // one ref have positive filters, one call gets all of them. luaPayload, when
-// set, replaces these filters. There is no implicit TLS hello: use "!" in a
-// slot to get the stock hello.
+// set, replaces these filters. In the group "all" the unknownUdp slot gets
+// the filter "all" when no other UDP slot is set: the Game Filter of Flowseal
+// z2 sends its fake to all UDP payloads. There is no implicit TLS hello: use
+// "!" in a slot to get the stock hello.
 //
 // tls_mod goes only on the last ref of the tls slot, and only when the call
 // sends it to TLS hello packets: in the tls_client_hello group or with the
@@ -206,6 +208,11 @@ func (pr *V01Profile) fakeCallsForGroup(group string) ([]fakeCall, error) {
 				return nil, fmt.Errorf("Fake slot '%s' needs a profile with only tcp or only udp.", name)
 			}
 			payload = slotPayload[name]
+			if name == "unknownUdp" && group == "all" && pr.onlyUDPSlot(name) {
+				// No other UDP fake: the fake goes to all UDP payloads, as
+				// in the Game Filter of Flowseal z2.
+				payload = "all"
+			}
 		}
 		seen := foldSet{}
 		for _, r := range sl.Refs {
@@ -240,6 +247,16 @@ func (pr *V01Profile) fakeCallsForGroup(group string) ([]fakeCall, error) {
 		}
 	}
 	return calls, nil
+}
+
+// onlyUDPSlot tells if name is the only set fake slot for UDP.
+func (pr *V01Profile) onlyUDPSlot(name string) bool {
+	for _, d := range v01FakeSlots {
+		if d.name != name && slotL4[d.name] == "udp" && pr.slot(d.name).Set {
+			return false
+		}
+	}
+	return true
 }
 
 // sameItems tells if two comma lists have the same items.
@@ -554,8 +571,12 @@ func (pr *V01Profile) winws2Parts(p Paths, gf GameFilter, reg *blobRegistry) ([]
 				for _, call := range calls {
 					ref := call.ref
 					lua := append([]string{"fake"}, payloadArgs...)
-					if call.payload != "" {
+					switch {
+					case call.payload != "":
 						lua = []string{"fake", "payload=" + call.payload}
+					case group == "all" && len(payloadArgs) == 0:
+						// The default Lua filter "known" skips the unknown payloads.
+						lua = append(lua, "payload=all")
 					}
 					name, ok := reg.name(ref)
 					if !ok {
@@ -578,6 +599,13 @@ func (pr *V01Profile) winws2Parts(p Paths, gf GameFilter, reg *blobRegistry) ([]
 			}
 
 			lua := append([]string{attack}, payloadArgs...)
+			// The Lua attacks check the payload with the default filter
+			// "known". In the group "all" they must also see the unknown
+			// payloads, as winws with --dpi-desync-any-protocol=1. syndata
+			// sends on SYN only and does not check the payload.
+			if group == "all" && len(payloadArgs) == 0 && attack != "syndata" {
+				lua = append(lua, "payload=all")
+			}
 			mod, err := pr.luaModArgs(caps, reg)
 			if err != nil {
 				return nil, err

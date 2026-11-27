@@ -173,7 +173,7 @@ Lua для winws2 — только стоковые `bin/lua/zapret-lib.lua` и 
 |---|---|---|
 | `tcp` / `udp` / `l3` / `l7` | `--filter-tcp=` / `--filter-udp=` / `--filter-l3=` / `--filter-l7=` | то же |
 | `payload` | не пишется (фильтр из `l7`) | `--payload=` |
-| `luaPayload` | не пишется | `payload=` на каждой Lua-атаке. Для неизвестных игровых пакетов нужен `all`: одного `--payload=all` недостаточно. У `fake` заменяет фильтры слотов (см. [Fake](#fake)) |
+| `luaPayload` | не пишется | `payload=` на каждой Lua-атаке. Без `luaPayload` Lua-атака берёт фильтр `known`, поэтому одного `--payload=all` недостаточно; в группе `all` генератор сам пишет `payload=all` (см. `anyProtocol`). У `fake` заменяет фильтры слотов (см. [Fake](#fake)) |
 | `hostlist` | `--hostlist=` | то же |
 | `hostlistExclude` | `--hostlist-exclude=` | то же |
 | `hostlistDomains` | `--hostlist-domains=` | то же |
@@ -182,7 +182,7 @@ Lua для winws2 — только стоковые `bin/lua/zapret-lib.lua` и 
 | `ipsetExclude` | `--ipset-exclude=` | то же |
 | `desync` | `--dpi-desync=` | `--lua-desync=<атака>:…` на каждую атаку |
 | `repeats` | `--dpi-desync-repeats=` | `repeats=` у Lua-атак (кроме `multisplit` / `multidisorder`) |
-| `anyProtocol` | `--dpi-desync-any-protocol=1` | `--payload=all`, если нет явного `payload` |
+| `anyProtocol` | `--dpi-desync-any-protocol=1` | `--payload=all`, если нет явного `payload`. В группе `all` без `luaPayload` каждая Lua-атака, кроме `syndata`, получает `payload=all`, как в Game Filter Flowseal z2; у `fake` — фильтры слотов (см. [Fake](#fake)) |
 | `cutoff` | `nN` → `--dpi-desync-cutoff=nN` | `nN` → `--out-range=-nN`; без `cutoff` при TCP/QUIC → `--out-range=-d10` |
 | `cutoff: "none"` | cutoff не пишется | `--out-range` не пишется: обработка продолжается после TLS-handshake |
 | `ttl` | `--dpi-desync-ttl=` | `ip_ttl=` на атаках, которые принимают fooling; число 1–255 |
@@ -222,7 +222,7 @@ Lua для winws2 — только стоковые `bin/lua/zapret-lib.lua` и 
 | значение `!` | как в JSON (встроенный hello zapret) | `cat:fakes/tls_clienthello_www_google_com.bin` — этот файл должен быть в каждом каталоге |
 | TLS-профиль с `fake` в `desync`, слота `tls` нет | zapret берёт встроенный hello | ошибка сборки: у группы нет blob. Неявного hello у winws2 нет, пишите `"tls": ["!"]` |
 | `payload: "all"` / `anyProtocol`, слота `tls` нет | zapret берёт встроенный hello для TLS | TLS hello не подставляется |
-| группа из нескольких слотов (`all`, `discord,stun`), нет `luaPayload` | fake выбирается по типу пакета: TCP — `http` / `tls` / `unknown`, UDP — `quic` / `discord` / `stun` / `unknownUdp` | у каждого слота свой `payload=` у `fake`: `tls` → `tls_client_hello`, `http` → `http_req`, `quic` → `quic_initial`, `discord` → `discord_ip_discovery`, `stun` → `stun`, `unknown` → `~empty,http_req,tls_client_hello`, `unknownUdp` → `~empty,quic_initial,wireguard_initiation,dht,discord_ip_discovery,stun`. Один ref в нескольких слотах — один вызов с фильтрами через запятую. Слоты другого L4 (UDP-слот в TCP-профиле) не пишутся. `unknown` / `unknownUdp` в профиле одновременно с `tcp` и `udp` — ошибка сборки |
+| группа из нескольких слотов (`all`, `discord,stun`), нет `luaPayload` | fake выбирается по типу пакета: TCP — `http` / `tls` / `unknown`, UDP — `quic` / `discord` / `stun` / `unknownUdp` | у каждого слота свой `payload=` у `fake`: `tls` → `tls_client_hello`, `http` → `http_req`, `quic` → `quic_initial`, `discord` → `discord_ip_discovery`, `stun` → `stun`, `unknown` → `~empty,http_req,tls_client_hello`, `unknownUdp` → `~empty,quic_initial,wireguard_initiation,dht,discord_ip_discovery,stun`. В группе `all` слот `unknownUdp` без других UDP-слотов получает `payload=all`, как UDP fake в Game Filter Flowseal z2. Один ref в нескольких слотах — один вызов с фильтрами через запятую. Слоты другого L4 (UDP-слот в TCP-профиле) не пишутся. `unknown` / `unknownUdp` в профиле одновременно с `tcp` и `udp` — ошибка сборки |
 | hex `0x00000000` | как есть | имя blob `hex_00000000` (имя blob не может начинаться с `0x`) |
 | порядок | `fake-tls` **до** `fake-tls-mod` | `tls_mod` — только на последнем ref слота `tls` в группе `tls_client_hello` или с фильтром `tls_client_hello`; этот вызов не сливается с другими слотами. На `!` из `unknown` и других слотов `tls_mod` нет |
 
