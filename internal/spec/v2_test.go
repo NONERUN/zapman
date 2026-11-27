@@ -1,6 +1,7 @@
 package spec
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,6 +46,19 @@ func withVersion(vf string) string {
 	return `{"spec":2,` + vf + `,"rules":[{"target":"quic-general","action":"fake-quic"},{"target":"gf-udp","action":"fake-game"}]}`
 }
 
+// luaHost gives a zapman/ lua strategy of c with one multisplit rule on the
+// target. A desync strategy builds only for winws; the tests build the games
+// for winws2 with this strategy.
+func luaHost(t *testing.T, c *Catalog, target string) *Strategy {
+	t.Helper()
+	data := fmt.Sprintf(`{"spec":2,"version":1,"dialect":"lua","rules":[{"target":%q,"lua":[{"calls":[{"fn":"multisplit"}]}]}]}`, target)
+	st, err := c.ParseStrategy("host", OriginZapman, []byte(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
 func TestV2Build(t *testing.T) {
 	dir := v2Tree(t, map[string]string{
 		"flowseal-z1/s.json": okStrategy,
@@ -81,7 +95,7 @@ func TestV2Build(t *testing.T) {
 	if got := strings.Join(lines, "\n"); got != strings.Join(want, "\n") {
 		t.Errorf("argv differs\n%s", firstDiff(got, strings.Join(want, "\n")))
 	}
-	z2, err := Build(st, c.Games, Winws2, goldenPaths, gf)
+	z2, err := Build(luaHost(t, c, "quic-general"), c.Games, Winws2, goldenPaths, gf)
 	if err != nil {
 		t.Fatal(err)
 	}

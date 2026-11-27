@@ -85,8 +85,8 @@ func loadLuaFixture(t *testing.T, cat *Catalog) *Strategy {
 }
 
 // TestGolden compares the argv of each strategy in strategies/ with
-// testdata/golden/<engine>/<case>/<origin>/<name>.txt. The strategies are
-// built without games. gamesBase is also built with all games, as gamesGolden and
+// testdata/golden/<engine>/<case>/<origin>/<name>.txt, for the engine of the
+// dialect of the strategy. The strategies are built without games. gamesBase is also built with all games, as gamesGolden and
 // gamesOptionsGolden. ZAPMAN_SPEC_ROOT
 // can point to another tree with strategies/, bin/ and testdata/golden/.
 func TestGolden(t *testing.T) {
@@ -129,11 +129,9 @@ func TestGolden(t *testing.T) {
 		goldenStrategy{luaFixture + "+games+options", lua, allOptionsOn(t, cat.Games)})
 	n := 0
 	for _, s := range all {
-		engines := []Engine{Winws, Winws2}
-		if s.st.DialectName() == DialectLua {
-			engines = []Engine{Winws2}
-		}
-		for _, eng := range engines {
+		// The dialect sets the engine. The games build on winws with the
+		// desync strategies and on winws2 with the lua fixture.
+		for _, eng := range []Engine{s.st.Engine()} {
 			for _, c := range goldenCases {
 				golden := filepath.Join(root, "testdata", "golden", string(eng), c.name, filepath.FromSlash(s.name)+".txt")
 				lines, err := Build(s.st, s.games, eng, goldenPaths, c.gf)

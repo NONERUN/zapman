@@ -89,6 +89,12 @@ func TestActiveRefs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// winws2 builds only a lua strategy: it has the same fakes.
+	lua, err := c.ParseStrategy("l", OriginZapman, []byte(`{"spec":2,"version":1,"dialect":"lua","rules":[{"target":"quic-general","lua":[{"calls":[
+		{"fn":"fake","args":{"blob":"cat:fakes/q.bin"}},{"fn":"fake","args":{"blob":"active:GAME_UDP"}}]}]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
 	gf := GameFilter{TCP: "12", UDP: "13"}
 	p := goldenPaths
 	for _, w := range []struct {
@@ -107,7 +113,7 @@ func TestActiveRefs(t *testing.T) {
 		if !strings.Contains(strings.Join(z1, "\n"), w.z1) {
 			t.Errorf("%s: winws argv has no %s\n%s", w.name, w.z1, strings.Join(z1, "\n"))
 		}
-		z2, err := Build(st, nil, Winws2, p, gf)
+		z2, err := Build(lua, nil, Winws2, p, gf)
 		if err != nil {
 			t.Fatal(err)
 		}

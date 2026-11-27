@@ -1,7 +1,11 @@
 package engine
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strconv"
@@ -51,13 +55,61 @@ func TestBuild(t *testing.T) {
 	}
 
 	cfg.Engine = spec.Winws2
+	if _, err := l.Build(cat, &cfg); err == nil || !strings.Contains(err.Error(), "builds only for winws") {
+		t.Errorf("desync strategy on winws2: %v", err)
+	}
+	l.Strategies = luaCatalog(t, l.Strategies)
+	cat = stockCatalog(t, l)
+	cfg.Strategy = luaTestStrategy
 	b2, err := l.Build(cat, &cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `"` + filepath.Join(l.Bin, "winws2.exe") + `" --chdir="` + l.Bin + `" --wf-tcp-out=`; !strings.HasPrefix(b2.CommandLine(), want) {
-		t.Errorf("winws2: %s", b2.CommandLine())
+	cl = b2.CommandLine()
+	if want := `"` + filepath.Join(l.Bin, "winws2.exe") + `" --chdir="` + l.Bin + `" --wf-tcp-out=`; !strings.HasPrefix(cl, want) {
+		t.Errorf("winws2: %s", cl)
 	}
+	if want := ` --lua-init=@"` + filepath.Join(l.Strategies, "lua", "quic-upgrade.lua") + `" `; !strings.Contains(cl, want) {
+		t.Errorf("winws2 has no %s: %s", want, cl)
+	}
+	if !strings.Contains(cl, `user\ipset-photon.txt`) || !strings.Contains(cl, " --lua-desync=quic_upgrade") {
+		t.Errorf("winws2: no game or no lua call: %s", cl)
+	}
+}
+
+// luaTestStrategy is the lua strategy of luaCatalog.
+const luaTestStrategy = "zapman/lua-test"
+
+// luaCatalog copies the catalog folder dir to a temp folder and adds the
+// lua strategy luaTestStrategy with a call of the pinned Lua file
+// lua/quic-upgrade.lua. It gives the new folder.
+func luaCatalog(t *testing.T, dir string) string {
+	t.Helper()
+	out := filepath.Join(t.TempDir(), "strategies")
+	if err := os.CopyFS(out, os.DirFS(dir)); err != nil {
+		t.Fatal(err)
+	}
+	const lua = "function quic_upgrade(ctx, desync)\n\treturn VERDICT_PASS\nend\n"
+	writeFile(t, filepath.Join(out, "lua", "quic-upgrade.lua"), lua)
+	sum := sha256.Sum256([]byte(lua))
+	infoPath := filepath.Join(out, spec.CatalogFile)
+	data, err := os.ReadFile(infoPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var info map[string]any
+	if err := json.Unmarshal(data, &info); err != nil {
+		t.Fatal(err)
+	}
+	info["lua"] = map[string]string{"quic-upgrade.lua": hex.EncodeToString(sum[:])}
+	if data, err = json.Marshal(info); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, infoPath, string(data))
+	writeFile(t, filepath.Join(out, "zapman", "lua-test.json"), `{"spec":2,"version":1,"dialect":"lua","rules":[`+
+		`{"target":"quic-general","lua":[{"payload":["quic_initial"],"calls":[{"fn":"quic_upgrade"}]}]},`+
+		`{"target":"google","lua":[{"calls":[{"fn":"multisplit","args":{"pos":"1"}}]}]}]}`)
+	return out
 }
 
 func TestBuildErrors(t *testing.T) {

@@ -112,6 +112,17 @@ func TestLuaEngine(t *testing.T) {
 	if got := lines[len(lines)-1]; !strings.HasSuffix(got, " --lua-desync=multisplit:pos=1") {
 		t.Errorf("last line %q", got)
 	}
+	// A desync strategy builds only for winws.
+	z1, err := c.Strategy("flowseal-z1/general")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if z1.Engine() != Winws || st.Engine() != Winws2 {
+		t.Errorf("engines %s, %s", z1.Engine(), st.Engine())
+	}
+	if _, err := Build(z1, nil, Winws2, goldenPaths, GameFilter{}); err == nil || !strings.Contains(err.Error(), "dialect desync: it builds only for winws, not for winws2") {
+		t.Errorf("desync on winws2: error %v", err)
+	}
 }
 
 // luaPinTree writes a catalog with the fixture testdata/lua/quic-upgrade.lua

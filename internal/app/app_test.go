@@ -633,11 +633,11 @@ func TestSuspendRestore(t *testing.T) {
 	if err := e.b.RestoreService(ctx, snap); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.b.Install(ctx, testStrategy, spec.Winws2); err != nil {
+	if err := e.b.Install(ctx, testStrategy, spec.Winws); err != nil {
 		t.Fatal(err)
 	}
 	snap, err = e.b.SuspendService(ctx)
-	if err != nil || !snap.Installed || snap.Strategy != testStrategy || snap.Engine != spec.Winws2 || !snap.Running {
+	if err != nil || !snap.Installed || snap.Strategy != testStrategy || snap.Engine != spec.Winws || !snap.Running {
 		t.Fatalf("got %+v, %v", snap, err)
 	}
 	if st, _ := e.b.Status(ctx); st.HasService() {
@@ -647,7 +647,7 @@ func TestSuspendRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	st, _ := e.b.Status(ctx)
-	if st.Service != backend.ServiceRunning || st.Installed != testStrategy || st.BypassName != "winws2.exe" {
+	if st.Service != backend.ServiceRunning || st.Installed != testStrategy || st.BypassName != "winws.exe" {
 		t.Errorf("after restore: %+v", st)
 	}
 }

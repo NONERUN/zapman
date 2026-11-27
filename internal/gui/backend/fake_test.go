@@ -27,14 +27,14 @@ func TestFakeInstallRunStop(t *testing.T) {
 		t.Fatal("StartService with no service: no error")
 	}
 
-	if err := f.Install(ctx, "flowseal-z1/general", spec.Winws2); err != nil {
+	if err := f.Install(ctx, "zapman/lua", spec.Winws2); err != nil {
 		t.Fatal(err)
 	}
 	st, _ = f.Status(ctx)
-	if st.Service != ServiceRunning || st.Installed != "flowseal-z1/general" || st.Running != "flowseal-z1/general" || st.BypassName != "winws2.exe" {
+	if st.Service != ServiceRunning || st.Installed != "zapman/lua" || st.Running != "zapman/lua" || st.BypassName != "winws2.exe" {
 		t.Fatalf("after Install: %+v", st)
 	}
-	if s, _ := f.LoadSettings(ctx); s.Engine != spec.Winws2 || s.Strategy != "flowseal-z1/general" {
+	if s, _ := f.LoadSettings(ctx); s.Engine != spec.Winws2 || s.Strategy != "zapman/lua" {
 		t.Fatalf("settings after Install: %+v", s)
 	}
 
@@ -48,7 +48,7 @@ func TestFakeInstallRunStop(t *testing.T) {
 	if err := f.StartService(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ = f.Status(ctx); !st.Live() || st.Running != "flowseal-z1/general" {
+	if st, _ = f.Status(ctx); !st.Live() || st.Running != "zapman/lua" {
 		t.Fatalf("after StartService: %+v", st)
 	}
 
@@ -56,7 +56,7 @@ func TestFakeInstallRunStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	st, _ = f.Status(ctx)
-	if st.Service != ServiceStopped || st.Running != "flowseal-z1/general (ALT)" || st.Installed != "flowseal-z1/general" {
+	if st.Service != ServiceStopped || st.Running != "flowseal-z1/general (ALT)" || st.Installed != "zapman/lua" {
 		t.Fatalf("after Run: %+v", st)
 	}
 
@@ -82,7 +82,7 @@ func TestFakeEngineErrors(t *testing.T) {
 	if err := f.CheckEngine(ctx, spec.Winws2); !errors.As(err, &me) || me.Key != "EngineNoWinws2" {
 		t.Fatalf("CheckEngine: %v", err)
 	}
-	if err := f.Install(ctx, "flowseal-z1/general", spec.Winws2); err == nil {
+	if err := f.Install(ctx, "zapman/lua", spec.Winws2); err == nil {
 		t.Fatal("Install with no engine files: no error")
 	}
 	if err := f.Install(ctx, "nothing", spec.Winws); err == nil {
