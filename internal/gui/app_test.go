@@ -254,7 +254,7 @@ var errSample = sampleError{}
 func TestInstallFromStrategyDialog(t *testing.T) {
 	a, f, sh := start(t, nil)
 	sh.on(WinStrategy, func() {
-		v := a.StrategyView("")
+		v := a.StrategyView("", "")
 		if v.Engine != string(spec.Winws) || !v.EngineOK || len(v.Items) != 4 || v.Selected != 0 {
 			t.Errorf("strategy view = %+v", v)
 		}
@@ -283,12 +283,12 @@ func TestInstallFromStrategyDialog(t *testing.T) {
 	if v.Status.Banner.Text != "" || !v.HasSvc {
 		t.Errorf("main view = %+v", v)
 	}
-	sv := a.StrategyView(string(spec.Winws2))
+	sv := a.StrategyView(string(spec.Winws2), "")
 	if sv.Items[sv.Selected].Name != "general (ALT)" || !strings.HasSuffix(sv.Items[sv.Selected].Label, en("StratMarkRun")) {
 		t.Errorf("selected item = %+v", sv.Items[sv.Selected])
 	}
-	if sv.Items[2].Supported {
-		t.Error("general (ALT2) is supported by winws2")
+	if len(sv.Items) != 3 || slices.ContainsFunc(sv.Items, func(it StrategyItem) bool { return it.Name == "general (ALT2)" }) {
+		t.Errorf("winws2 items = %+v", sv.Items)
 	}
 }
 
@@ -335,6 +335,111 @@ func TestRunBadName(t *testing.T) {
 	if slices.Contains(f.Calls(), "Run") || len(sh.get(&sh.errors)) != 1 {
 		t.Errorf("calls %v, errors %q", f.Calls(), sh.get(&sh.errors))
 	}
+}
+
+// oneEngine makes a catalog where some strategies are only for winws and
+// some only for winws2.
+func oneEngine(f *backend.Fake) {
+	f.Update(func(d *backend.FakeData) {
+		d.Strategies = []backend.StrategyInfo{
+			{Name: "both", Engines: []spec.Engine{spec.Winws, spec.Winws2}},
+			{Name: "z1", Engines: []spec.Engine{spec.Winws}},
+			{Name: "z2", Engines: []spec.Engine{spec.Winws2}},
+		}
+	})
+}
+
+func names(items []StrategyItem) []string {
+	var out []string
+	for _, it := range items {
+		out = append(out, it.Name)
+	}
+	return out
+}
+
+func TestStrategyViewHidesOtherEngine(t *testing.T) {
+	a, _, _ := start(t, oneEngine)
+	for _, tc := range []struct {
+		engine, picked string
+		items          []string
+		selected       int
+		note           string
+	}{
+		{"winws", "", []string{"both", "z1"}, 0, ""},
+		{"winws2", "", []string{"both", "z2"}, 0, ""},
+		{"winws", "z1", []string{"both", "z1"}, 1, ""},
+		{"winws2", "z2", []string{"both", "z2"}, 1, ""},
+		// The engine changes and cannot build the strategy: no item is
+		// selected, and the note tells the user to choose.
+		{"winws2", "z1", []string{"both", "z2"}, -1, en("StratNoEngine", "z1", "winws2")},
+		{"winws", "z2", []string{"both", "z1"}, -1, en("StratNoEngine", "z2", "winws")},
+	} {
+		v := a.StrategyView(tc.engine, tc.picked)
+		if !slices.Equal(names(v.Items), tc.items) || v.Selected != tc.selected || v.Note != tc.note {
+			t.Errorf("StrategyView(%q, %q) = %+v", tc.engine, tc.picked, v)
+		}
+	}
+}
+
+func TestStrategyViewRunningOtherEngine(t *testing.T) {
+	a, _, _ := start(t, func(f *backend.Fake) {
+		oneEngine(f)
+		f.Update(func(d *backend.FakeData) {
+			d.Status.BypassRunning = true
+			d.Status.Running = "z2"
+			d.Status.BypassExes = []string{"winws2.exe"}
+		})
+	})
+	v := a.StrategyView(string(spec.Winws), "")
+	if v.Selected != -1 || v.Note != en("StratNoEngine", "z2", "winws") {
+		t.Errorf("winws view = %+v", v)
+	}
+	v = a.StrategyView(string(spec.Winws2), "")
+	if v.Selected != 1 || v.Note != "" || !strings.HasSuffix(v.Items[1].Label, en("StratMarkRun")) {
+		t.Errorf("winws2 view = %+v", v)
+	}
+}
+
+func TestStrategyViewNoneForEngine(t *testing.T) {
+	a, _, _ := start(t, func(f *backend.Fake) {
+		f.Update(func(d *backend.FakeData) {
+			d.Strategies = []backend.StrategyInfo{{Name: "z1", Engines: []spec.Engine{spec.Winws}}}
+		})
+	})
+	v := a.StrategyView(string(spec.Winws2), "z1")
+	if len(v.Items) != 0 || v.Selected != -1 || v.Note != en("StratNoneEngine", "winws2") {
+		t.Errorf("view = %+v", v)
+	}
+}
+
+func TestRunOtherEngine(t *testing.T) {
+	a, f, sh := start(t, oneEngine)
+	a.StrategyRun("z1", string(spec.Winws2))
+	a.StrategyInstall("z2", string(spec.Winws))
+	a.wait()
+	if slices.Contains(f.Calls(), "Run") || slices.Contains(f.Calls(), "Install") {
+		t.Errorf("calls = %v", f.Calls())
+	}
+	got := sh.get(&sh.errors)
+	slices.Sort(got)
+	want := []string{en("StratNoEngine", "z1", "winws2"), en("StratNoEngine", "z2", "winws")}
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("errors = %q", got)
+	}
+}
+
+func TestTestsSetupHidesOtherEngine(t *testing.T) {
+	a, _, sh := start(t, oneEngine)
+	sh.on(WinStrategy, func() { a.StrategyTests(string(spec.Winws2)) })
+	sh.on(WinTestsSetup, func() {
+		if v := a.SetupView(); !slices.Equal(v.Names, []string{"both", "z2"}) {
+			t.Errorf("setup names = %q", v.Names)
+		}
+		a.TestsStart("standard", nil)
+	})
+	a.ClickStrategy()
+	a.wait()
 }
 
 func TestTestsFlowSuspendsService(t *testing.T) {

@@ -88,7 +88,7 @@ textarea {
 }
 .list .item { padding: 1px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .list .item.sel { background: #cce8ff; }
-.list .item.off { color: gray; }
+.list .note { padding: 2px 4px; color: #9c5700; white-space: normal; }
 .list label.check { padding: 2px 4px; }
 /* A check item with a second line of small gray text (the Games dialog). */
 .list label.check.about { align-items: flex-start; padding: 3px 4px; }
