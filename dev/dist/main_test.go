@@ -153,3 +153,10 @@ func TestEncodeCommand(t *testing.T) {
 		t.Errorf("encodeCommand = %q, want %q", got, want)
 	}
 }
+
+func TestElevatedParams(t *testing.T) {
+	const want = "-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ZQB4AGkAdAAgADUA"
+	if got := elevatedParams("exit 5"); got != want {
+		t.Errorf("elevatedParams = %q, want %q", got, want)
+	}
+}
