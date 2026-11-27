@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -49,7 +50,7 @@ func Install(src, root string, freeBin FreeBin) (rep *Report, err error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := checkRoot(root); err != nil {
+	if err := CheckRoot(root); err != nil {
 		return nil, err
 	}
 	olds, oldPaths, err := loadManifests(root)
@@ -137,13 +138,16 @@ func sourceManifest(src string) (*Manifest, string, error) {
 	return m, paths[0], nil
 }
 
-// checkRoot gives an error when root is not a zapman folder and not an
-// empty folder. It prevents an update of a wrong folder.
-func checkRoot(root string) error {
+// CheckRoot gives an error when root is not a zapman folder and not an
+// empty folder. It prevents an update of a wrong folder. A folder with only
+// DownloadDir is empty: a first install from DownloadDir puts the new
+// version there before it runs.
+func CheckRoot(root string) error {
 	es, err := os.ReadDir(root)
 	if err != nil {
 		return err
 	}
+	es = slices.DeleteFunc(es, func(e fs.DirEntry) bool { return strings.EqualFold(e.Name(), DownloadDir) })
 	if len(es) == 0 {
 		return nil
 	}

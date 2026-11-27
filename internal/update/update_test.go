@@ -330,6 +330,23 @@ func TestInstallWrongRoot(t *testing.T) {
 	if _, err := Install(src, empty, f.fn); err != nil {
 		t.Errorf("Install into an empty folder: %v", err)
 	}
+	// dev/dist -install into a new folder: only DownloadDir is in it.
+	first := t.TempDir()
+	nested := filepath.Join(first, DownloadDir, "zapman-v2")
+	writeTree(t, nested, map[string]string{"zapman.exe": "exe2"})
+	m, err := Make(nested, "v2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Write(nested); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Install(nested, first, f.fn); err != nil {
+		t.Errorf("Install into a folder with only %s: %v", DownloadDir, err)
+	}
+	if got := read(t, filepath.Join(first, "zapman.exe")); got != "exe2" {
+		t.Errorf("zapman.exe = %q", got)
+	}
 }
 
 // TestInstallNestedSource: the GUI unpacks the new version into
