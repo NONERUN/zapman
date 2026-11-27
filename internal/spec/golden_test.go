@@ -258,8 +258,11 @@ var (
 	reRawPrefix  = regexp.MustCompile(`=(bin|cat|active|lists|user):`)
 	reBlobEquals = regexp.MustCompile(`--blob=[^\s:]+=`)
 	reTLSModLast = regexp.MustCompile(`--dpi-desync-fake-tls-mod=\S+.*--dpi-desync-fake-tls=`)
-	// reLuaInit is the only --lua-init form: a Lua file in goldenPaths.Bin\lua.
-	reLuaInit = regexp.MustCompile(`^--lua-init=@"` + regexp.QuoteMeta(goldenPaths.Bin+`\lua\`) + `[A-Za-z0-9_-]+\.lua"$`)
+	// reLuaInit is the only --lua-init form: a Lua file in goldenPaths.Bin\lua
+	// (the stock files of zapret2) or in goldenPaths.Catalog\lua (the pinned
+	// files of the catalog).
+	reLuaInit = regexp.MustCompile(`^--lua-init=@"(` + regexp.QuoteMeta(goldenPaths.Bin+`\lua\`) + `|` +
+		regexp.QuoteMeta(goldenPaths.Catalog+`\lua\`) + `)[A-Za-z0-9_-]+\.lua"$`)
 )
 
 // argvRuleErrors checks the argv lines of one engine for flags of the other
@@ -279,7 +282,7 @@ func argvRuleErrors(eng Engine, lines []string) []string {
 				add(i, "argv has luaexec: "+a)
 			}
 			if strings.HasPrefix(a, "--lua-init=") && !reLuaInit.MatchString(a) {
-				add(i, `--lua-init must be @"<bin>\lua\<name>.lua": `+a)
+				add(i, `--lua-init must be @"<bin>\lua\<name>.lua" or @"<catalog>\lua\<name>.lua": `+a)
 			}
 			if fn, ok := strings.CutPrefix(a, "--lua-desync="); ok {
 				fn, _, _ = strings.Cut(fn, ":")
@@ -336,6 +339,8 @@ func TestArgvRuleErrors(t *testing.T) {
 		{Winws2, `--lua-desync=fake:tls_mod=rnd`, "no blob"},
 		{Winws2, `--lua-desync=fake:blob=cat:fakes/x.bin`, "prefix"},
 		{Winws2, `--lua-init=@"C:\zapman\bin\lua\zapret-lib.lua" --lua-init=@"C:\zapman\bin\lua\zapret-antidpi.lua"`, ""},
+		{Winws2, `--lua-init=@"C:\zapman\strategies\lua\quic-upgrade.lua"`, ""},
+		{Winws2, `--lua-init=@"C:\zapman\strategies\x\y.lua"`, "--lua-init must be"},
 		{Winws2, `--lua-init=@"C:\zapman\user\x.lua"`, "--lua-init must be"},
 		{Winws2, `--lua-init=@C:\zapman\bin\lua\x.lua`, "--lua-init must be"},
 		{Winws2, `--lua-init=os.execute("calc")`, "--lua-init must be"},
