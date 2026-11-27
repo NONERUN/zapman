@@ -161,7 +161,34 @@ Lua для winws2 — только стоковые `bin/lua/zapret-lib.lua` и 
 - путь без префикса или без имени файла после префикса;
 - в `hostlistDomains` / `hostlistExcludeDomains` есть пустой элемент;
 - значение fake — не `!`, не `0x<hex>` и не путь с префиксом, или в нём есть пробел;
-- `desync` или `fooling` — имя не из таблиц ниже.
+- `desync` или `fooling` — имя не из таблиц ниже;
+- в свободной строке есть символ вне набора поля (таблица ниже).
+
+Свободные строки каталога попадают в argv, а строки argv склеиваются через пробел в командную строку и ImagePath службы. Пробел, кавычка или `:` (разделитель аргументов Lua в winws2) в значении дали бы новый аргумент движка, например `--lua-init` со своим Lua-файлом, который служба запускает от LocalSystem. Поэтому у каждого поля свой набор символов. Те же шаблоны стоят в JSON Schema (`pattern`, `internal/spec/chars.go`). Ошибка называет файл и поле.
+
+| Поле | Допустимо |
+|---|---|
+| `tlsMod` | `A-Z a-z 0-9 _ . , = -` |
+| `ipId` | `A-Z a-z 0-9 _` |
+| `hostfakesplitMod` | `A-Z a-z 0-9 _ . , = + -` |
+| `splitPos` | `A-Z a-z 0-9 _ . , + -` |
+| `payload`, `luaPayload` | имена из `A-Z a-z 0-9 _` через запятую |
+| `l3` | `ipv4`, `ipv6` или оба через запятую |
+| `tcp`, `udp`, `wf.*` | `N`, `N-M`, `$gf.Tcp`, `$gf.Udp` |
+| `domains`, `excludeDomains`, `hostlistDomains`, `hostlistExcludeDomains` | `A-Z a-z 0-9 _ . -` |
+| пути (`hostlist`, `ipset`, fake, `seqovlPattern`, …) | префикс и имя из частей `A-Z a-z 0-9 _ . + -` через `/`; частей `.` и `..` нет |
+| `fakedsplitPattern` | `0x<hex>` или путь, как выше |
+
+Вторая преграда — `CheckArgv` (`internal/spec/argv_check.go`). `BuildV01` вызывает её на готовых строках, а `engine.Layout.Build` — ещё раз на полном тексте с `--chdir`; там же пути exe и `bin` не могут содержать кавычку или управляющий символ. `CheckArgv` делит строку на элементы по пробелам вне кавычек и требует:
+
+- каждый элемент начинается с `--` и это известный флаг движка; флаги Lua (`--lua-init`, `--lua-desync`, `--blob`, `--payload`, `--out-range`, `--chdir`) — только у winws2;
+- вне кавычек только `A-Z a-z 0-9 _ . , : = + ~ ! @ % -` (`%` — для `%GameFilterTCP%` у `dev/import-flowseal`);
+- путь в кавычках — один, в конце элемента, после `=` или `@`, не пустой и не кончается на `\` (`\"` в CommandLineToArgvW экранирует кавычку);
+- `--lua-init` — только `@"<bin>\lua\zapret-lib.lua"` и `@"<bin>\lua\zapret-antidpi.lua"`;
+- функция `--lua-desync` — только атака из `v01Attacks`;
+- нигде нет `luaexec`.
+
+Плохой элемент не выбрасывается молча: сборка падает с ошибкой.
 
 Список атак в генераторе закрыт: имя `desync` вне таблицы — ошибка, а не «передать как есть». Новая атака добавляется в генератор для обоих движков сразу, вместе с тестами и строкой в этом файле.
 
@@ -325,7 +352,8 @@ Golden-файлы — эталонный argv каждой стратегии: `
 
 `-update` перезаписывает только golden-файлы и `internal/spec/testdata/edge.*.txt` (редкие случаи из `testdata/edge.json`, `TestEdge`). Проверки, которые от golden не зависят, продолжают работать и с `-update`:
 
-- `TestGolden` на каждом argv проверяет правила движков: в winws нет `--lua-desync`, а `fake-tls` идёт до `fake-tls-mod`; в winws2 нет `--dpi-desync`, `--blob=` только `name:value`, имя blob не начинается с `0x`, нет `blob=empty`, у `fake` с `tls_mod` есть `blob=`; ни у одного движка в argv не остаётся неразрешённого префикса (`bin:`, `cat:`, …);
+- `TestGolden` на каждом argv проверяет правила движков: в winws нет `--lua-desync`, а `fake-tls` идёт до `fake-tls-mod`; в winws2 нет `--dpi-desync`, `--blob=` только `name:value`, имя blob не начинается с `0x`, нет `blob=empty`, у `fake` с `tls_mod` есть `blob=`; ни у одного движка в argv не остаётся неразрешённого префикса (`bin:`, `cat:`, …), нет `luaexec`, `--lua-init` — только `@"<bin>\lua\<имя>.lua"`, а функция `--lua-desync` — только атака из `v01Attacks`;
+- `TestInjectionRejected` — значения с инъекцией аргументов отклоняются при загрузке каталога; `TestCraftedArgv` собирает такие значения в обход загрузки и проверяет, что правила golden и `CheckArgv` их ловят, а `BuildV01` падает; `TestCheckArgv` — сама проверка argv;
 - `TestGames` — свойства игровых профилей (см. [«Игровые модули»](#игровые-модули));
 - `TestCatalogFiles`, `TestCatalogSelfContained`, `TestSchemaFiles` — каталог и схема.
 
