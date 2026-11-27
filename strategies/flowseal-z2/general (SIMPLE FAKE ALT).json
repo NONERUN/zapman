@@ -1,0 +1,250 @@
+{
+  "$schema": "../schema/strategy.json",
+  "spec": 2,
+  "upstream": "2.0.0-rc",
+  "rev": 1,
+  "dialect": "lua",
+  "rules": [
+    {
+      "target": { "udp": ["443"], "lists": ["general"], "exclude": ["exclude-hosts", "exclude-ips"] },
+      "lua": [
+        {
+          "payload": ["quic_initial"],
+          "calls": [{ "fn": "fake", "args": { "blob": "cat:fakes/quic_initial_www_google_com.bin", "repeats": 6 } }]
+        }
+      ]
+    },
+    {
+      "target": "discord-voice",
+      "lua": [
+        {
+          "payload": ["discord_ip_discovery", "stun"],
+          "calls": [{ "fn": "fake", "args": { "blob": "active:DISCORD_UDP", "repeats": 6 } }]
+        }
+      ]
+    },
+    {
+      "target": { "tcp": ["2053", "2083", "2087", "2096", "8443"], "domains": ["discord.media"] },
+      "lua": [
+        {
+          "payload": ["tls_client_hello"],
+          "calls": [
+            {
+              "fn": "fake",
+              "args": {
+                "blob": "cat:fakes/tls_clienthello_www_google_com.bin",
+                "repeats": 6,
+                "tcp_ack": -66000,
+                "tcp_seq": 2,
+                "tcp_ts_up": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target": { "tcp": ["443"], "lists": ["google"] },
+      "lua": [
+        {
+          "payload": ["tls_client_hello"],
+          "calls": [
+            {
+              "fn": "fake",
+              "args": {
+                "blob": "cat:fakes/tls_clienthello_www_google_com.bin",
+                "ip_id": "zero",
+                "repeats": 6,
+                "tcp_ack": -66000,
+                "tcp_seq": 2,
+                "tcp_ts_up": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target": "web-general",
+      "lua": [
+        {
+          "payload": ["tls_client_hello"],
+          "calls": [
+            {
+              "fn": "fake",
+              "args": {
+                "blob": "cat:fakes/stun2.bin",
+                "repeats": 6,
+                "tcp_ack": -66000,
+                "tcp_seq": 2,
+                "tcp_ts_up": true
+              }
+            },
+            {
+              "fn": "fake",
+              "args": {
+                "blob": "cat:fakes/tls_clienthello_www_google_com.bin",
+                "repeats": 6,
+                "tcp_ack": -66000,
+                "tcp_seq": 2,
+                "tcp_ts_up": true
+              }
+            }
+          ]
+        },
+        {
+          "payload": ["http_req"],
+          "calls": [
+            {
+              "fn": "fake",
+              "args": {
+                "blob": "cat:fakes/tls_clienthello_www_sferum_ru.bin",
+                "repeats": 6,
+                "tcp_ack": -66000,
+                "tcp_seq": 2,
+                "tcp_ts_up": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target": { "udp": ["443"], "lists": ["ipset-all"], "exclude": ["exclude-hosts", "exclude-ips"] },
+      "lua": [
+        {
+          "payload": ["quic_initial"],
+          "calls": [{ "fn": "fake", "args": { "blob": "cat:fakes/quic_initial_www_google_com.bin", "repeats": 6 } }]
+        }
+      ]
+    },
+    {
+      "target": "web-ipset",
+      "lua": [
+        {
+          "payload": ["tls_client_hello"],
+          "calls": [
+            {
+              "fn": "fake",
+              "args": {
+                "blob": "cat:fakes/stun2.bin",
+                "repeats": 6,
+                "tcp_ack": -66000,
+                "tcp_seq": 2,
+                "tcp_ts_up": true
+              }
+            },
+            {
+              "fn": "fake",
+              "args": {
+                "blob": "cat:fakes/tls_clienthello_www_google_com.bin",
+                "repeats": 6,
+                "tcp_ack": -66000,
+                "tcp_seq": 2,
+                "tcp_ts_up": true
+              }
+            }
+          ]
+        },
+        {
+          "payload": ["http_req"],
+          "calls": [
+            {
+              "fn": "fake",
+              "args": {
+                "blob": "cat:fakes/tls_clienthello_www_sferum_ru.bin",
+                "repeats": 6,
+                "tcp_ack": -66000,
+                "tcp_seq": 2,
+                "tcp_ts_up": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target": { "tcp": ["$gameFilter"], "lists": ["ipset-all"], "exclude": ["exclude-ips"] },
+      "lua": [
+        {
+          "payload": ["tls_client_hello"],
+          "outRange": "-n3",
+          "calls": [
+            {
+              "fn": "fake",
+              "args": {
+                "blob": "cat:fakes/stun2.bin",
+                "repeats": 6,
+                "tcp_ack": -66000,
+                "tcp_seq": 2,
+                "tcp_ts_up": true
+              }
+            },
+            {
+              "fn": "fake",
+              "args": {
+                "blob": "cat:fakes/tls_clienthello_www_google_com.bin",
+                "repeats": 6,
+                "tcp_ack": -66000,
+                "tcp_seq": 2,
+                "tcp_ts_up": true
+              }
+            }
+          ]
+        },
+        {
+          "payload": ["http_req"],
+          "calls": [
+            {
+              "fn": "fake",
+              "args": {
+                "blob": "cat:fakes/tls_clienthello_www_sferum_ru.bin",
+                "repeats": 6,
+                "tcp_ack": -66000,
+                "tcp_seq": 2,
+                "tcp_ts_up": true
+              }
+            }
+          ]
+        },
+        {
+          "payload": ["unknown"],
+          "calls": [
+            {
+              "fn": "fake",
+              "args": {
+                "blob": "cat:fakes/stun2.bin",
+                "payload": ["all"],
+                "repeats": 6,
+                "tcp_ack": -66000,
+                "tcp_seq": 2,
+                "tcp_ts_up": true
+              }
+            },
+            {
+              "fn": "fake",
+              "args": {
+                "blob": "cat:fakes/tls_clienthello_www_google_com.bin",
+                "payload": ["all"],
+                "repeats": 6,
+                "tcp_ack": -66000,
+                "tcp_seq": 2,
+                "tcp_ts_up": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target": { "udp": ["$gameFilter"], "lists": ["ipset-all"], "exclude": ["exclude-ips"] },
+      "lua": [
+        {
+          "payload": ["all"],
+          "outRange": "-n2",
+          "calls": [{ "fn": "fake", "args": { "blob": "active:GAME_UDP", "payload": ["all"], "repeats": 10 } }]
+        }
+      ]
+    }
+  ]
+}
