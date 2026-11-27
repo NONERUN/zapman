@@ -12,10 +12,11 @@
 //  5. the manifest manifest-<tag>.json of the files (internal/update), as
 //     "Write the manifest" of the workflow;
 //  6. with -zip, also <out>/zapman-<tag>.zip;
-//  7. with -install <folder>, the update of the zapman folder to the bundle:
-//     zapman.exe -install-to <folder> with administrator rights (UAC). This
-//     is the update of a release, so a folder that you use every day can
-//     follow your commits.
+//  7. with -install <folder>, the update of the zapman folder to the bundle
+//     with administrator rights (UAC): the copy of the bundle into
+//     <folder>\.update\zapman-<tag>, then its zapman.exe -install-to
+//     <folder> (see install). This is the update of a release, so a folder
+//     that you use every day can follow your commits.
 //
 // The workflow also runs go test and makes the .rar and the .tar.gz. This
 // tool does not. When you change the bundle in the workflow, change
@@ -31,6 +32,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"crypto/sha256"
+	"encoding/base64"
+	"encoding/binary"
 	"errors"
 	"flag"
 	"fmt"
@@ -41,6 +44,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/NONERUN/zapman/internal/update"
 )
@@ -173,34 +177,141 @@ func run(o options) error {
 	}
 	fmt.Println(dst)
 	if o.Install != "" {
-		return install(exe, o.Install)
+		return install(dst, o.Install, o.Tag)
 	}
 	return nil
 }
 
-// install runs "exe -install-to dir" with administrator rights and waits.
-// zapman.exe needs the rights (its manifest), and a start from a process
-// without them needs the UAC prompt: Start-Process -Verb RunAs shows it.
+// The exit codes of the elevated script before the installer runs. The
+// installer (zapman.exe -install-to) gives 0 or 1.
+const (
+	exitCopy = 2 // the copy into DownloadDir failed
+	exitHash = 3 // the copy in DownloadDir is not the bundle
+)
+
+// install updates the zapman folder dir to the bundle in the folder bundle
+// (the version tag) with administrator rights. A PowerShell with the rights
+// (UAC prompt) does the steps of the GUI update (internal/app/selfupdate.go):
+//
+//  1. it removes dir\DownloadDir and copies the bundle into
+//     dir\DownloadDir\ReleaseDir(tag). The rights of dir apply there, so a
+//     process without administrator rights cannot change the exe before it
+//     runs. The temporary folder of the user does not give this. The copy
+//     needs the rights when dir is, for example, in Program Files;
+//  2. it compares the SHA256 of the copied zapman.exe and manifest with the
+//     files of the bundle. The installer compares the other files with the
+//     manifest;
+//  3. it runs the copied zapman.exe -install-to dir and waits for it.
+//
 // Do not use Start-Process -Wait: it also waits for the child processes,
 // and the installer starts the new zapman.exe. WaitForExit waits only for
 // the installer.
-func install(exe, dir string) error {
+func install(bundle, dir, tag string) error {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	// Find a wrong folder before the UAC prompt. A missing folder is a new
+	// zapman folder: the elevated script makes it.
+	if _, err := os.Stat(dir); err == nil {
+		if err := update.CheckRoot(dir); err != nil {
+			return err
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	q := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
-	script := "$p = Start-Process -FilePath " + q(exe) +
-		" -ArgumentList " + q("-install-to") + "," + q(`"`+dir+`"`) +
-		" -Verb RunAs -PassThru; $p.WaitForExit(); exit $p.ExitCode"
-	if err := command("", "powershell", "-NoProfile", "-NonInteractive", "-Command", script); err != nil {
-		return fmt.Errorf("update %s: %w (the message box of zapman has the error)", dir, err)
+	script, err := elevatedScript(bundle, dir, tag)
+	if err != nil {
+		return err
 	}
-	fmt.Println("updated", dir)
-	return nil
+	ps := powershell()
+	outer := "$p = Start-Process -FilePath " + psQuote(ps) +
+		" -ArgumentList '-NoProfile','-NonInteractive','-WindowStyle','Hidden','-EncodedCommand'," + psQuote(encodeCommand(script)) +
+		" -Verb RunAs -PassThru; $null = $p.Handle; $p.WaitForExit(); exit $p.ExitCode"
+	err = command("", ps, "-NoProfile", "-NonInteractive", "-Command", outer)
+	var ee *exec.ExitError
+	switch {
+	case err == nil:
+		fmt.Println("updated", dir)
+		return nil
+	case errors.As(err, &ee) && ee.ExitCode() == exitCopy:
+		return fmt.Errorf("update %s: the copy of the bundle into %s failed", dir, filepath.Join(dir, update.DownloadDir))
+	case errors.As(err, &ee) && ee.ExitCode() == exitHash:
+		return fmt.Errorf("update %s: the copy in %s is not the bundle (SHA256)", dir, filepath.Join(dir, update.DownloadDir))
+	}
+	return fmt.Errorf("update %s: %w (the message box of zapman has the error)", dir, err)
+}
+
+// elevatedScript gives the PowerShell script of install for the bundle in
+// the folder bundle (the version tag) and the zapman folder dir.
+func elevatedScript(bundle, dir, tag string) (string, error) {
+	manifest, err := update.ManifestName(tag)
+	if err != nil {
+		return "", err
+	}
+	sums := make([]string, 0, 2)
+	for _, f := range []string{update.ExeName, manifest} {
+		sum, err := update.FileSHA256(filepath.Join(bundle, f))
+		if err != nil {
+			return "", err
+		}
+		sums = append(sums, "@("+psQuote(f)+","+psQuote(sum)+")")
+	}
+	// [IO.Directory]::Delete does not go into a link (junction). An other
+	// process could put a link to a system folder in DownloadDir when dir
+	// is writable for it. Remove-Item of Windows PowerShell 5.1 can delete
+	// the files of the link target. The SHA256 also comes from .NET: when
+	// pwsh starts Windows PowerShell, PSModulePath can stop the load of
+	// Get-FileHash (Microsoft.PowerShell.Utility).
+	s := `$ErrorActionPreference = 'Stop'
+$root = ` + psQuote(dir) + `
+$up = Join-Path $root ` + psQuote(update.DownloadDir) + `
+$dst = Join-Path $up ` + psQuote(update.ReleaseDir(tag)) + `
+try {
+	[void][IO.Directory]::CreateDirectory($root)
+	if (Test-Path -LiteralPath $up) {
+		$i = Get-Item -LiteralPath $up -Force
+		if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { [IO.Directory]::Delete($up) } else { [IO.Directory]::Delete($up, $true) }
+	}
+	[void][IO.Directory]::CreateDirectory($up)
+	Copy-Item -LiteralPath ` + psQuote(bundle) + ` -Destination $dst -Recurse -Force
+} catch { [Console]::Error.WriteLine($_); exit ` + fmt.Sprint(exitCopy) + ` }
+try {
+	foreach ($f in @(` + strings.Join(sums, ",") + `)) {
+		$s = [IO.File]::OpenRead((Join-Path $dst $f[0]))
+		try { $h = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($s)) -replace '-', '' } finally { $s.Dispose() }
+		if ($h -ne $f[1]) { exit ` + fmt.Sprint(exitHash) + ` }
+	}
+} catch { [Console]::Error.WriteLine($_); exit ` + fmt.Sprint(exitHash) + ` }
+$p = Start-Process -FilePath (Join-Path $dst ` + psQuote(update.ExeName) + `) -ArgumentList '-install-to', ('"' + $root + '"') -PassThru
+$null = $p.Handle
+$p.WaitForExit()
+exit $p.ExitCode
+`
+	return s, nil
+}
+
+// psQuote gives s as a PowerShell string in single quotes.
+func psQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+
+// encodeCommand gives the script for powershell -EncodedCommand: base64 of
+// UTF-16LE.
+func encodeCommand(script string) string {
+	u := utf16.Encode([]rune(script))
+	b := make([]byte, 2*len(u))
+	for i, c := range u {
+		binary.LittleEndian.PutUint16(b[2*i:], c)
+	}
+	return base64.StdEncoding.EncodeToString(b)
+}
+
+// powershell gives the path of Windows PowerShell in the system folder, so
+// that the elevated step does not take an other powershell.exe from PATH.
+func powershell() string {
+	if r := os.Getenv("SystemRoot"); r != "" {
+		return filepath.Join(r, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+	}
+	return "powershell"
 }
 
 // archive writes the files of the git ref to the folder dir.
