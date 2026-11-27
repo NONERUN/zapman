@@ -114,6 +114,17 @@ func TestArgs(t *testing.T) {
 	}
 }
 
+func TestCheckPath(t *testing.T) {
+	if err := checkPath("bin", `C:\Program Files\zapman\bin`); err != nil {
+		t.Error(err)
+	}
+	for _, p := range []string{`C:\z" --lua-init=@"C:\x.lua`, "C:\\z\n"} {
+		if err := checkPath("bin", p); err == nil {
+			t.Errorf("%q: no error", p)
+		}
+	}
+}
+
 func TestCheckLength(t *testing.T) {
 	if err := checkLength(strings.Repeat("a", MaxCommandLine)); err != nil {
 		t.Error(err)
