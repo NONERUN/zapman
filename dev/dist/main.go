@@ -191,9 +191,15 @@ const (
 	exitHash = 3 // the copy in DownloadDir is not the bundle
 )
 
+// errCancelled is the error of runElevated when the user cancels the UAC
+// prompt.
+var errCancelled = errors.New("the UAC prompt was cancelled")
+
 // install updates the zapman folder dir to the bundle in the folder bundle
-// (the version tag) with administrator rights. A PowerShell with the rights
-// (UAC prompt) does the steps of the GUI update (internal/app/selfupdate.go):
+// (the version tag) with administrator rights. The tool starts Windows
+// PowerShell with the rights through ShellExecuteEx (runElevated, UAC
+// prompt) and waits for it. That PowerShell does the steps of the GUI update
+// (internal/app/selfupdate.go):
 //
 //  1. it removes dir\DownloadDir and copies the bundle into
 //     dir\DownloadDir\ReleaseDir(tag). The rights of dir apply there, so a
@@ -205,9 +211,9 @@ const (
 //     manifest;
 //  3. it runs the copied zapman.exe -install-to dir and waits for it.
 //
-// Do not use Start-Process -Wait: it also waits for the child processes,
-// and the installer starts the new zapman.exe. WaitForExit waits only for
-// the installer.
+// Do not use Start-Process -Wait in the script: it also waits for the child
+// processes, and the installer starts the new zapman.exe. WaitForExit waits
+// only for the installer.
 func install(bundle, dir, tag string) error {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
@@ -226,22 +232,27 @@ func install(bundle, dir, tag string) error {
 	if err != nil {
 		return err
 	}
-	ps := powershell()
-	outer := "$p = Start-Process -FilePath " + psQuote(ps) +
-		" -ArgumentList '-NoProfile','-NonInteractive','-WindowStyle','Hidden','-EncodedCommand'," + psQuote(encodeCommand(script)) +
-		" -Verb RunAs -PassThru; $null = $p.Handle; $p.WaitForExit(); exit $p.ExitCode"
-	err = command("", ps, "-NoProfile", "-NonInteractive", "-Command", outer)
-	var ee *exec.ExitError
-	switch {
-	case err == nil:
+	code, err := runElevated(powershell(), elevatedParams(script))
+	if err != nil {
+		return fmt.Errorf("update %s: %w", dir, err)
+	}
+	switch code {
+	case 0:
 		fmt.Println("updated", dir)
 		return nil
-	case errors.As(err, &ee) && ee.ExitCode() == exitCopy:
+	case exitCopy:
 		return fmt.Errorf("update %s: the copy of the bundle into %s failed", dir, filepath.Join(dir, update.DownloadDir))
-	case errors.As(err, &ee) && ee.ExitCode() == exitHash:
+	case exitHash:
 		return fmt.Errorf("update %s: the copy in %s is not the bundle (SHA256)", dir, filepath.Join(dir, update.DownloadDir))
 	}
-	return fmt.Errorf("update %s: %w (the message box of zapman has the error)", dir, err)
+	return fmt.Errorf("update %s: exit code %d (the message box of zapman has the error)", dir, code)
+}
+
+// elevatedParams gives the command line of Windows PowerShell for the
+// elevated script. The base64 has no spaces and no quotes, thus the
+// parameters need no quotes.
+func elevatedParams(script string) string {
+	return "-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand " + encodeCommand(script)
 }
 
 // elevatedScript gives the PowerShell script of install for the bundle in
@@ -262,9 +273,13 @@ func elevatedScript(bundle, dir, tag string) (string, error) {
 	// [IO.Directory]::Delete does not go into a link (junction). An other
 	// process could put a link to a system folder in DownloadDir when dir
 	// is writable for it. Remove-Item of Windows PowerShell 5.1 can delete
-	// the files of the link target. The SHA256 also comes from .NET: when
-	// pwsh starts Windows PowerShell, PSModulePath can stop the load of
-	// Get-FileHash (Microsoft.PowerShell.Utility).
+	// the files of the link target. The SHA256 also comes from .NET, not
+	// from Get-FileHash (Microsoft.PowerShell.Utility): a wrong PSModulePath
+	// can stop the load of the module. The elevated process does not get the
+	// environment of the tool (the Application Information service starts
+	// it), but it gets the PSModulePath of the user, if the user set one.
+	// The tests run the script without UAC, with the environment of go test;
+	// when go test runs in pwsh, PSModulePath has the modules of pwsh.
 	s := `$ErrorActionPreference = 'Stop'
 $root = ` + psQuote(dir) + `
 $up = Join-Path $root ` + psQuote(update.DownloadDir) + `
