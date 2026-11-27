@@ -306,8 +306,8 @@ type CatalogInfo struct {
 type StrategyFile struct {
 	Schema   string `json:"$schema,omitempty"`
 	Spec     int    `json:"spec" doc:"format version: 2" schema:"required,const=2"`
-	Upstream string `json:"upstream,omitempty" doc:"flowseal-z1/ only: the first upstream tag with the last change of the .bat file" schema:"pattern=tag"`
-	Rev      int    `json:"rev,omitempty" doc:"flowseal-z1/ only: 1 + the number of zapman changes of the argv since the upstream tag" schema:"min=1"`
+	Upstream string `json:"upstream,omitempty" doc:"flowseal-z1/ and flowseal-z2/ only: the first upstream tag with the last change of the .bat file" schema:"pattern=tag"`
+	Rev      int    `json:"rev,omitempty" doc:"flowseal-z1/ and flowseal-z2/ only: 1 + the number of zapman changes of the argv since the upstream tag" schema:"min=1"`
 	Version  int    `json:"version,omitempty" doc:"zapman/ only: the version of the strategy; add 1 when the argv changes" schema:"min=1"`
 	About    string `json:"about,omitempty" doc:"a short text for people"`
 	// Dialect tells the form of the rules and the engine: desync (the

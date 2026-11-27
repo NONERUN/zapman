@@ -12,8 +12,8 @@ const tagPattern = `^[0-9A-Za-z][0-9A-Za-z._-]*$`
 var tagRe = regexp.MustCompile(tagPattern)
 
 // checkVersion checks the version fields of a strategy for its origin. A
-// strategy of an upstream origin (flowseal-z1/) has upstream and rev. A
-// zapman/ strategy has version.
+// strategy of an upstream origin (flowseal-z1/, flowseal-z2/) has upstream
+// and rev. A zapman/ strategy has version.
 func (s *Strategy) checkVersion() error {
 	f := &s.StrategyFile
 	if s.origin.Upstream() {
@@ -29,7 +29,7 @@ func (s *Strategy) checkVersion() error {
 		return nil
 	}
 	if f.Upstream != "" || f.Rev != 0 {
-		return fmt.Errorf("%s: upstream and rev are for %s/ strategies. Use version.", s.file, OriginFlowsealZ1)
+		return fmt.Errorf("%s: upstream and rev are for %s/ and %s/ strategies. Use version.", s.file, OriginFlowsealZ1, OriginFlowsealZ2)
 	}
 	if f.Version < 1 {
 		return fmt.Errorf("%s: version must be 1 or more", s.file)

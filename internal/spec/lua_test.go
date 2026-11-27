@@ -73,6 +73,8 @@ func TestLuaErrors(t *testing.T) {
 		{"empty globals", `{"spec":2,"version":1,"dialect":"lua","globals":{},"rules":[{"target":"google","lua":[{"calls":[{"fn":"multisplit"}]}]}]}`, OriginZapman, "globals is empty"},
 		{"bad ipcache lifetime", `{"spec":2,"version":1,"dialect":"lua","globals":{"ipcacheLifetime":0},"rules":[{"target":"google","lua":[{"calls":[{"fn":"multisplit"}]}]}]}`, OriginZapman, "ipcacheLifetime"},
 		{"flowseal-z1 lua", `{"spec":2,"upstream":"1.0.0","rev":1,"dialect":"lua","rules":[{"target":"google","lua":[{"calls":[{"fn":"multisplit"}]}]}]}`, OriginFlowsealZ1, "must have the dialect desync"},
+		{"flowseal-z2 desync", `{"spec":2,"upstream":"2.0.0-rc","rev":1,"rules":[{"target":"google","action":"multisplit-sni"}]}`, OriginFlowsealZ2, "a flowseal-z2/ strategy must have the dialect lua"},
+		{"flowseal-z2 version", `{"spec":2,"version":1,"dialect":"lua","rules":[{"target":"google","lua":[{"calls":[{"fn":"multisplit"}]}]}]}`, OriginFlowsealZ2, "version is for zapman/ strategies"},
 	}
 	for _, tc := range cases {
 		_, err := c.ParseStrategy("x", tc.origin, []byte(tc.json))

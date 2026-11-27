@@ -13,12 +13,12 @@
       "const": 2
     },
     "upstream": {
-      "description": "flowseal-z1/ only: the first upstream tag with the last change of the .bat file",
+      "description": "flowseal-z1/ and flowseal-z2/ only: the first upstream tag with the last change of the .bat file",
       "type": "string",
       "pattern": "^[0-9A-Za-z][0-9A-Za-z._-]*$"
     },
     "rev": {
-      "description": "flowseal-z1/ only: 1 + the number of zapman changes of the argv since the upstream tag",
+      "description": "flowseal-z1/ and flowseal-z2/ only: 1 + the number of zapman changes of the argv since the upstream tag",
       "type": "integer",
       "minimum": 1
     },

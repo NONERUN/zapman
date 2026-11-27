@@ -319,8 +319,8 @@ func TestV2Layout(t *testing.T) {
 		{"flowseal no rev", map[string]string{"flowseal-z1/s.json": withVersion(`"upstream":"1.10.4"`)}, "flowseal-z1/s.json: rev must be 1 or more"},
 		{"flowseal version", map[string]string{"flowseal-z1/s.json": withVersion(`"upstream":"1.10.4","rev":1,"version":1`)}, "version is for zapman/ strategies"},
 		{"zapman no version", map[string]string{"zapman/s.json": withVersion(`"about":"x"`)}, "zapman/s.json: version must be 1 or more"},
-		{"zapman upstream", map[string]string{"zapman/s.json": withVersion(`"upstream":"1.10.4","version":1`)}, "upstream and rev are for flowseal-z1/ strategies"},
-		{"zapman rev", map[string]string{"zapman/s.json": withVersion(`"rev":1,"version":1`)}, "upstream and rev are for flowseal-z1/ strategies"},
+		{"zapman upstream", map[string]string{"zapman/s.json": withVersion(`"upstream":"1.10.4","version":1`)}, "upstream and rev are for flowseal-z1/ and flowseal-z2/ strategies"},
+		{"zapman rev", map[string]string{"zapman/s.json": withVersion(`"rev":1,"version":1`)}, "upstream and rev are for flowseal-z1/ and flowseal-z2/ strategies"},
 		{"game no version", map[string]string{"flowseal-z1/s.json": okStrategy, "games/g.json": `{"id":"g","title":"G","order":1,"rules":[{"target":"gf-udp","action":"fake-game"}]}`}, "games/g.json: version must be 1 or more"},
 	}
 	for _, c := range cases {
