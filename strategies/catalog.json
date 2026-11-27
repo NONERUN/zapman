@@ -7,6 +7,9 @@
     "DISCORD_UDP": "cat:fakes/quic_initial_rutube_ru.bin",
     "GAME_UDP": "cat:fakes/quic_initial_4pda_to.bin"
   },
+  "lua": {
+    "quic-upgrade.lua": "e91df8c8d7b8c66042c7bde083445c5806c7a8f4cdd80c462cccbec431220797"
+  },
   "files": {
     "actions.json": "a2831dde93ec1b0925bfbb2dc5fc30ddfa92a2a79b9f67980ab29b8128444861",
     "fakes/quic_initial_4pda_to.bin": "e065870cb0d13152e6132807bbf42218a9e7cd8d96f5602b61674cc540f3a56e",
@@ -18,6 +21,8 @@
     "fakes/quic_initial_steamstatic_com.bin": "4f1468adcc30ac7ffd9e04627c7289968f8c4ae476626d05f282da8064fe64b4",
     "fakes/quic_initial_tencent_com.bin": "d250051d6200946a7ba0629c59c5641432957fa3513081a6c3c5aaa91a62ac03",
     "fakes/quic_initial_www_google_com.bin": "f4589c57749f956bb30538197a521d7005f8b0a8723b4707e72405e51ddac50a",
+    "fakes/quic_initial_www_google_com_2.bin": "0a396c1cc4114927e543a708cb674cffcf8d88147df5f4871fd7d83d4a3fc1cd",
+    "fakes/quic_initial_www_google_com_3.bin": "790ebc8b60f2cf0c84ba6ed3c8ab2573353e4771fb44cb43185b7ef9ba372ce8",
     "fakes/stun.bin": "9cd5469309780ca56c0bd97266524a48c7ee529d02c3179cfecb20b260a59641",
     "fakes/stun2.bin": "b7c2497496039c541f7337ac8536813f0a1cf52363ab2faa5213b7816d458813",
     "fakes/tls_clienthello_4pda_to.bin": "eefeaf09dde8d69b1f176212541f63c68b314a33a335eced99a8a29f17254da8",
@@ -29,6 +34,8 @@
     "fakes/tls_clienthello_steamstatic_com.bin": "3f8ba0b0de17a3feda593ef2cd82a1b44ca566f96acaa42f6fccd69f2484ecea",
     "fakes/tls_clienthello_teamspeak_com.bin": "1336b7529c050a9c5a4728368430686311c448d4b3ba61bfc8d1e10a15de438a",
     "fakes/tls_clienthello_www_google_com.bin": "936c2bee4cfb80aa3c426b2dcbcc834b3fbcd1adb17172959dc569c73a14275c",
+    "fakes/tls_clienthello_www_google_com_2.bin": "b307219d4729ca5b2a7de8b905fb896356b29d86163dd6eef06a4c0ea269cf55",
+    "fakes/tls_clienthello_www_google_com_3.bin": "05e92aa4d8648b0a9ed29cbab02cb9ac495cb84c07b321715207c13c80489cbc",
     "fakes/tls_clienthello_www_sferum_ru.bin": "e6dd8d724eecc6a7340bf64e2ebec81c60bc4e078c6f702b4b6ba9bf184180ad",
     "flowseal-z1/general (ALT).json": "c55173d3984338d0e6a3d22191e8f1893094fda602c493695bf145d22d9b316a",
     "flowseal-z1/general (ALT10).json": "b2b10ba4c6f4e362b0187743eaa4ff465972ef85923d113bca02ff85fd2c5026",
@@ -55,6 +62,7 @@
     "games/photon.json": "a88b7d242f6dace0bdb4f1eff695f5260ef0b889e7f27d0aecdf546a41a72ecd",
     "games/sky.json": "3b4189ba7fb02e4d0623ab03736393ab6c2025d1720b24337bad0a1823bf684e",
     "lists.json": "7af953f6f75d295ffcff08150a366a85187d6b8cd470cf8c87a038f80cb70374",
+    "lua/quic-upgrade.lua": "e91df8c8d7b8c66042c7bde083445c5806c7a8f4cdd80c462cccbec431220797",
     "targets.json": "3f660f8fcb9db374cb4e203d3d529abd563a21692eaf3e94d9a92957f4c4c9d2"
   }
 }

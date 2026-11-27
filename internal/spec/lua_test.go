@@ -36,7 +36,6 @@ func TestLuaErrors(t *testing.T) {
 		want       string
 	}{
 		{"unknown fn", luaStrategy(`[{"calls":[{"fn":"pktdebug"}]}]`), OriginZapman, `unknown Lua function "pktdebug"`},
-		{"Lua file with no pin", luaStrategy(`[{"calls":[{"fn":"quic_upgrade"}]}]`), OriginZapman, "lua/quic-upgrade.lua has no pin"},
 		{"quic_upgrade arg", luaStrategy(`[{"calls":[{"fn":"quic_upgrade","args":{"x":1}}]}]`), OriginZapman, `unknown arg "x"`},
 		{"luaexec fn", luaStrategy(`[{"calls":[{"fn":"luaexec","args":{"code":"x"}}]}]`), OriginZapman, `unknown Lua function "luaexec"`},
 		{"unknown arg", luaStrategy(`[{"calls":[{"fn":"multisplit","args":{"foo":1}}]}]`), OriginZapman, `unknown arg "foo"`},
@@ -220,6 +219,30 @@ func TestLuaPin(t *testing.T) {
 	}
 	if _, err := c.ParseStrategy("q", OriginZapman, []byte(quicUpgrade)); err == nil || !strings.Contains(err.Error(), "has no pin") {
 		t.Errorf("no pin: error %v", err)
+	}
+}
+
+// TestStockLuaPin checks that the stock catalog pins strategies/lua/
+// quic-upgrade.lua (the file of Flowseal) and that a quic_upgrade call loads
+// it from the catalog.
+func TestStockLuaPin(t *testing.T) {
+	c := stockCatalog(t)
+	if c.Lua["quic-upgrade.lua"] == "" {
+		t.Fatal("catalog.json has no pin of quic-upgrade.lua")
+	}
+	st, err := c.ParseStrategy("q", OriginZapman, []byte(quicUpgrade))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines, err := Build(st, nil, Winws2, st.BuildPaths(goldenPaths), GameFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(lines[1], ` --lua-init=@"C:\zapman\strategies\lua\quic-upgrade.lua"`) {
+		t.Errorf("lua-init line %q has no quic-upgrade.lua", lines[1])
+	}
+	if err := CheckArgv(Winws2, st.BuildPaths(goldenPaths), lines); err != nil {
+		t.Errorf("CheckArgv: %v", err)
 	}
 }
 
