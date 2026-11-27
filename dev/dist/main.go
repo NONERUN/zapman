@@ -8,7 +8,7 @@
 //  2. for a tag vMAJOR.MINOR.PATCH, the version info of the exe (go-winres);
 //     for an other tag the committed .syso (0.0.0.0) stays;
 //  3. go build with the flags of the workflow and app.Version = the tag;
-//  4. the files of the bundle into <out>/zapman-<tag>/, without docs/dev.md;
+//  4. the files of the bundle into <out>/zapman-<tag>/, without docs/dev.md and docs/flowseal/;
 //  5. the manifest manifest-<tag>.json of the files (internal/update), as
 //     "Write the manifest" of the workflow;
 //  6. with -zip, also <out>/zapman-<tag>.zip;
@@ -50,7 +50,7 @@ import (
 var (
 	bundleFiles = []string{"README.md", "LICENSE.txt", "CHANGELOG.md", "assets/app.LICENSE.txt"}
 	bundleDirs  = []string{"bin", "lists", "strategies", "docs"}
-	bundleDrop  = []string{"docs/dev.md"}
+	bundleDrop  = []string{"docs/dev.md", "docs/flowseal"}
 )
 
 // releaseTag is the tag format of the workflow.
@@ -143,7 +143,9 @@ func run(o options) error {
 		}
 	}
 	for _, f := range bundleDrop {
-		if err := os.Remove(filepath.Join(dst, filepath.FromSlash(f))); err != nil {
+		// RemoveAll: docs/flowseal is a folder, and an older -ref may not
+		// have it.
+		if err := os.RemoveAll(filepath.Join(dst, filepath.FromSlash(f))); err != nil {
 			return err
 		}
 	}

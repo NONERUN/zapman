@@ -22,7 +22,7 @@
 | `bin/` | Только файлы движков: `winws.exe`, `winws2.exe`, `cygwin1.dll`, WinDivert, `lua/`. Теги и SHA256 — [`bin/versions.json`](bin/versions.json) |
 | `.service/` | Данные для «Сверить hosts» (`hosts`) и «Скачать ipset» (`ipset-service.txt`). Программа берёт их с GitHub из ветки `main`, и старые релизы тоже: пути не менять |
 | `assets/` | Иконки (синяя `app.ico`; серая `app-idle.ico`, жёлтая `app-warn.ico`, красная `app-error.ico`) и их лицензия |
-| `docs/` | Документация: `usage.md`, `troubleshooting.md`, `ui/` — для пользователя (в архиве релиза), `dev.md` — для разработчика (не в архиве) |
+| `docs/` | Документация: `usage.md`, `troubleshooting.md`, `ui/` — для пользователя (в архиве релиза), `dev.md` и `flowseal/` (разборы изменений Flowseal) — для разработчика (не в архиве) |
 | `dev/` | Инструменты разработки (ниже) |
 | `tools/` | Отдельный модуль Go с инструментами: `golangci-lint`, `govulncheck`, `go-winres` |
 | `user/` | Данные пользователя (gitignore) |
