@@ -122,16 +122,6 @@ func (w *wired) OpenHosts(context.Context) error { return w.notepad(w.hosts()) }
 // OpenFile implements Tools.
 func (w *wired) OpenFile(_ context.Context, path string) error { return w.notepad(path) }
 
-// LatestVersion implements Tools. An answer with no version tag gives ""
-// and no error; the GUI tells that the check failed.
-func (w *wired) LatestVersion(ctx context.Context) (string, error) {
-	v, err := w.web.LatestVersion(ctx)
-	if errors.Is(err, web.ErrNoVersion) {
-		return "", nil
-	}
-	return v, err
-}
-
 // Diagnostics implements Tools.
 func (w *wired) Diagnostics(ctx context.Context) ([]backend.DiagItem, error) {
 	items, err := w.diag().Report(ctx)

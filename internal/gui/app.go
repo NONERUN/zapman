@@ -70,8 +70,6 @@ type Shell interface {
 	Info(text string)
 	// Error shows an error and waits until the user closes it.
 	Error(text string)
-	// OpenURL opens the address in the browser.
-	OpenURL(url string) error
 	// SetTray sets the tray icon and its menu. visible false removes the icon.
 	SetTray(v TrayView, visible bool)
 	// SetIcon sets the icon of the tray and of all windows, also of the
@@ -121,7 +119,6 @@ type App struct {
 	journal    journal
 	busy       bool
 	flow       bool
-	versionRun bool
 	refreshErr bool
 	// updaterErr maps a game to the text of the last error of its updater.
 	updaterErr map[string]string
@@ -220,7 +217,7 @@ func Start(a *App) error {
 		}
 	})
 	if s.AutoUpdateCheck {
-		a.goTask(func() { a.versionCheck(false) })
+		a.goTask(a.autoUpdate)
 	}
 	return nil
 }

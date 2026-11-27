@@ -21,7 +21,6 @@ type Tools interface {
 	OpenHosts(ctx context.Context) error
 	// OpenFile opens the file at path in Notepad. OpenGameLists uses it.
 	OpenFile(ctx context.Context, path string) error
-	LatestVersion(ctx context.Context) (string, error)
 	LatestRelease(ctx context.Context) (backend.Release, error)
 	DownloadUpdate(ctx context.Context, rel backend.Release, progress backend.Progress) (dir string, err error)
 	InstallUpdate(ctx context.Context, dir string) error
@@ -73,11 +72,6 @@ func (NotWired) OpenHosts(context.Context) error { return notWired("OpenHosts") 
 
 // OpenFile implements Tools.
 func (NotWired) OpenFile(context.Context, string) error { return notWired("OpenFile") }
-
-// LatestVersion implements Tools.
-func (NotWired) LatestVersion(context.Context) (string, error) {
-	return "", notWired("LatestVersion")
-}
 
 // Diagnostics implements Tools.
 func (NotWired) Diagnostics(context.Context) ([]backend.DiagItem, error) {
@@ -143,11 +137,6 @@ func (b *Backend) OpenGameLists(ctx context.Context, id string) error {
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
-}
-
-// LatestVersion implements backend.Backend with Options.Tools.
-func (b *Backend) LatestVersion(ctx context.Context) (string, error) {
-	return b.tools.LatestVersion(ctx)
 }
 
 // Diagnostics implements backend.Backend with Options.Tools.

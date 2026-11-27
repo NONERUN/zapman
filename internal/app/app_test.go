@@ -314,7 +314,7 @@ var ctx = context.Background()
 func TestVersion(t *testing.T) {
 	e := newEnv(t)
 	v := e.b.Version()
-	if v.App != "v9.9.9" || v.Spec != "2" || v.ReleasesURL != ReleasesURL {
+	if v.App != "v9.9.9" || v.Spec != "2" {
 		t.Fatalf("got %+v", v)
 	}
 }
@@ -850,8 +850,8 @@ func TestNotWired(t *testing.T) {
 		}
 	}
 	e.b.SetTools(stubTools{})
-	if v, err := e.b.LatestVersion(ctx); err != nil || v != "v1" {
-		t.Errorf("SetTools: %q, %v", v, err)
+	if err := e.b.Reboot(ctx); err != nil {
+		t.Errorf("SetTools: %v", err)
 	}
 	if _, err := e.b.Diagnostics(ctx); msgKey(err) != "NotWired" {
 		t.Errorf("embedded NotWired: %v", err)
@@ -866,7 +866,7 @@ func TestNotWired(t *testing.T) {
 
 type stubTools struct{ NotWired }
 
-func (stubTools) LatestVersion(context.Context) (string, error) { return "v1", nil }
+func (stubTools) Reboot(context.Context) error { return nil }
 
 // fileTools records the paths of OpenFile.
 type fileTools struct {

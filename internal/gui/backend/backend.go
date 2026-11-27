@@ -100,12 +100,12 @@ type Backend interface {
 	// user list of the game. When it has nothing to do, it returns quickly:
 	// the GUI calls it at each status refresh.
 	RunUpdater(ctx context.Context, id string) (added []string, err error)
-	// LatestVersion gives the tag of the latest release.
-	LatestVersion(ctx context.Context) (string, error)
-	// LatestRelease gives the latest published release, for the update.
+	// LatestRelease gives the latest published release, for the update
+	// button and the Auto-Update Check.
 	LatestRelease(ctx context.Context) (Release, error)
 	// DownloadUpdate downloads the archive of rel, checks it and unpacks it
-	// into a temporary folder. It gives the release folder.
+	// into the .update folder of the zapman folder. It gives the release
+	// folder.
 	DownloadUpdate(ctx context.Context, rel Release, progress Progress) (dir string, err error)
 	// InstallUpdate starts zapman.exe of the release folder dir with
 	// -install-to and the zapman folder, and waits until it ends. On
@@ -144,8 +144,6 @@ type Version struct {
 	App string
 	// Spec is the version of the strategy catalog.
 	Spec string
-	// ReleasesURL is the page of the releases.
-	ReleasesURL string
 }
 
 // GameFilterMode is the Game Filter mode. The values are the values of
