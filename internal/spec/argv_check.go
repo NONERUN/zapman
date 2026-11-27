@@ -13,7 +13,8 @@ var argvFlags = map[string]bool{
 	"--filter-l3": true, "--filter-l7": true, "--filter-tcp": true, "--filter-udp": true,
 	"--hostlist": true, "--hostlist-exclude": true, "--ipset": true, "--ipset-exclude": true,
 	"--hostlist-domains": true, "--hostlist-exclude-domains": true,
-	"--ip-id": true, "--out-range": true, "--payload": true, "--lua-desync": true,
+	"--ip-id": true, "--out-range": true, "--in-range": true, "--payload": true, "--lua-desync": true,
+	"--ipcache-hostname": true, "--ipcache-lifetime": true,
 	"--dpi-desync": true, "--dpi-desync-repeats": true, "--dpi-desync-ttl": true,
 	"--dpi-desync-any-protocol": true, "--dpi-desync-cutoff": true,
 	"--dpi-desync-split-seqovl": true, "--dpi-desync-split-pos": true,
@@ -27,7 +28,11 @@ var argvFlags = map[string]bool{
 }
 
 // luaFlags are the flags of winws2 only.
-var luaFlags = map[string]bool{"--lua-init": true, "--lua-desync": true, "--blob": true, "--chdir": true, "--out-range": true, "--payload": true}
+var luaFlags = map[string]bool{
+	"--lua-init": true, "--lua-desync": true, "--blob": true, "--chdir": true,
+	"--out-range": true, "--in-range": true, "--payload": true,
+	"--ipcache-hostname": true, "--ipcache-lifetime": true,
+}
 
 // CheckArgv checks the argv lines before the join into one command line.
 // The check is a second barrier after the catalog checks: each argv item
@@ -35,7 +40,7 @@ var luaFlags = map[string]bool{"--lua-init": true, "--lua-desync": true, "--blob
 // characters, and a quoted path is at the end of the item, after = or @,
 // with no quote, no control character and no \ at its end. --lua-init can
 // only be one of the two stock Lua files in p.Bin\lua. --lua-desync can only
-// call an attack of v01Attacks. No item can have luaexec. The check does not
+// call a function of luaFns. No item can have luaexec. The check does not
 // remove a bad item: it gives an error.
 func CheckArgv(eng Engine, p Paths, lines []string) error {
 	luaInit := map[string]bool{
@@ -135,8 +140,8 @@ func checkArgvItem(eng Engine, it string, luaInit map[string]bool) error {
 		}
 	case "--lua-desync":
 		fn, _, _ := strings.Cut(value, ":")
-		if _, ok := v01Attacks[fn]; !ok {
-			return fmt.Errorf("--lua-desync function %q is not a known attack", fn)
+		if _, ok := luaFns[fn]; !ok {
+			return fmt.Errorf("--lua-desync function %q is not a known function", fn)
 		}
 	}
 	return nil

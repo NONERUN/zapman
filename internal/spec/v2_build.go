@@ -19,6 +19,9 @@ func Build(st *Strategy, games []*Game, engine Engine, p Paths, gf GameFilter) (
 		return nil, errors.New("Strategy spec is empty.")
 	}
 	p.activeDefault = st.active
+	if st.DialectName() == DialectLua && engine == Winws {
+		return nil, fmt.Errorf("Strategy %s has the dialect %s: it builds only for %s, not for %s.", st.Key(), DialectLua, Winws2, Winws)
+	}
 	gs := append([]*Game(nil), games...)
 	sortGames(gs)
 	var rules []resolvedRule
@@ -32,7 +35,7 @@ func Build(st *Strategy, games []*Game, engine Engine, p Paths, gf GameFilter) (
 		rules = append(rules, g.rules...)
 	}
 	rules = append(rules, st.rules...)
-	s := &V01Spec{WF: &V01WF{}}
+	s := &V01Spec{WF: &V01WF{}, globals: st.Globals}
 	s.WF.TCP, s.WF.UDP = wfPorts(rules)
 	for _, r := range rules {
 		s.Profiles = append(s.Profiles, r.profile)

@@ -173,10 +173,116 @@ func (r *Ref[T]) UnmarshalJSON(b []byte) error {
 	return fmt.Errorf("must be a name or an object: %s", b)
 }
 
-// Rule is one rule of a strategy or a game: a target and an action.
+// Rule is one rule of a strategy or a game: a target and an action. A rule
+// of the desync dialect has Action. A rule of the lua dialect has Lua. A
+// game rule is always of the desync dialect.
 type Rule struct {
 	Target Ref[Target] `json:"target" doc:"target name or inline target" schema:"required"`
-	Action Ref[Action] `json:"action" doc:"action name or inline action" schema:"required"`
+	Action Ref[Action] `json:"action,omitzero" doc:"desync dialect: action name or inline action"`
+	Lua    []LuaBlock  `json:"lua,omitempty" doc:"lua dialect: payload blocks, in winws2 order"`
+}
+
+// The dialects of a strategy file.
+const (
+	// DialectDesync is the typed actions of actions.json. A strategy of
+	// this dialect builds only for winws. Games also use these actions,
+	// and they build for both engines.
+	DialectDesync = "desync"
+	// DialectLua is the payload blocks with the Lua calls of winws2. A
+	// strategy of this dialect builds only for winws2.
+	DialectLua = "lua"
+)
+
+// LuaBlock is one payload block of a lua rule. Payload, OutRange and
+// InRange are the filters of winws2 in C (--payload=, --out-range=,
+// --in-range=). They apply to the calls of the block. winws2 keeps a filter
+// until the next flag of the same name, thus a block with no OutRange uses
+// the range of the block before it.
+type LuaBlock struct {
+	Payload  []string  `json:"payload,omitempty" doc:"--payload= names; only the first block can omit it" schema:"items=luapayload"`
+	OutRange string    `json:"outRange,omitempty" doc:"--out-range=, for example -n3, -d10, n2-n5, a or x" schema:"pattern=range"`
+	InRange  string    `json:"inRange,omitempty" doc:"--in-range=, the same form as outRange" schema:"pattern=range"`
+	Calls    []LuaCall `json:"calls" doc:"--lua-desync= calls, in order" schema:"required"`
+}
+
+// LuaCall is one --lua-desync= call: a function of luaFns and its args.
+type LuaCall struct {
+	Fn   string            `json:"fn"`
+	Args map[string]LuaArg `json:"args,omitempty"`
+}
+
+// LuaArg is the value of a Lua arg: a string, an integer, a list of
+// strings, or true for a flag with no value. luaFns gives the type of each
+// arg.
+type LuaArg struct {
+	kind luaValueKind
+	str  string
+	num  int
+	list []string
+}
+
+// luaValueKind is the JSON type of a LuaArg.
+type luaValueKind int
+
+// The JSON types of a LuaArg.
+const (
+	luaString luaValueKind = iota + 1
+	luaInt
+	luaList
+	luaTrue
+)
+
+// MarshalJSON implements json.Marshaler.
+func (a LuaArg) MarshalJSON() ([]byte, error) {
+	switch a.kind {
+	case luaString:
+		return json.Marshal(a.str)
+	case luaInt:
+		return json.Marshal(a.num)
+	case luaList:
+		return json.Marshal(a.list)
+	case luaTrue:
+		return []byte("true"), nil
+	}
+	return nil, errors.New("Lua arg has no value")
+}
+
+// UnmarshalJSON implements json.Unmarshaler. A string, an integer, an
+// array of strings and true are values. false, null, an object and a
+// number that is not an integer are an error.
+func (a *LuaArg) UnmarshalJSON(b []byte) error {
+	b = bytes.TrimSpace(b)
+	if len(b) == 0 {
+		return errors.New("Lua arg has no value")
+	}
+	switch {
+	case b[0] == '"':
+		*a = LuaArg{kind: luaString}
+		return json.Unmarshal(b, &a.str)
+	case b[0] == '[':
+		*a = LuaArg{kind: luaList}
+		if err := json.Unmarshal(b, &a.list); err != nil {
+			return fmt.Errorf("Lua arg list must be an array of strings: %s", b)
+		}
+		return nil
+	case string(b) == "true":
+		*a = LuaArg{kind: luaTrue}
+		return nil
+	case b[0] == '-' || b[0] >= '0' && b[0] <= '9':
+		n, err := strconv.Atoi(string(b))
+		if err != nil {
+			return fmt.Errorf("Lua arg number must be an integer: %s", b)
+		}
+		*a = LuaArg{kind: luaInt, num: n}
+		return nil
+	}
+	return fmt.Errorf("Lua arg must be a string, an integer, an array of strings or true: %s", b)
+}
+
+// LuaGlobals are the global flags of winws2 that a lua strategy can set.
+type LuaGlobals struct {
+	IpcacheHostname bool `json:"ipcacheHostname,omitempty" doc:"--ipcache-hostname=1: the IP cache keeps the host name of each IP"`
+	IpcacheLifetime *int `json:"ipcacheLifetime,omitempty" doc:"--ipcache-lifetime=: seconds that an IP cache entry stays" schema:"min=1,max=31536000"`
 }
 
 // CatalogInfo is the JSON of catalog.json, in the root of a catalog folder.
@@ -201,7 +307,29 @@ type StrategyFile struct {
 	Rev      int    `json:"rev,omitempty" doc:"flowseal-z1/ only: 1 + the number of zapman changes of the argv since the upstream tag" schema:"min=1"`
 	Version  int    `json:"version,omitempty" doc:"zapman/ only: the version of the strategy; add 1 when the argv changes" schema:"min=1"`
 	About    string `json:"about,omitempty" doc:"a short text for people"`
-	Rules    []Rule `json:"rules" doc:"rules in winws order (the first match wins)" schema:"required"`
+	// Dialect tells the form of the rules and the engine: desync (the
+	// default) builds only for winws, lua builds only for winws2.
+	Dialect string      `json:"dialect,omitempty" doc:"desync (the default; actions; winws only) or lua (payload blocks; winws2 only)" schema:"enum=dialect"`
+	Globals *LuaGlobals `json:"globals,omitempty" doc:"lua dialect only: global flags of winws2"`
+	Rules   []Rule      `json:"rules" doc:"rules in winws order (the first match wins)" schema:"required"`
+}
+
+// DialectName gives the dialect of the strategy file: Dialect, or
+// DialectDesync when Dialect is empty.
+func (f *StrategyFile) DialectName() string {
+	if f.Dialect == "" {
+		return DialectDesync
+	}
+	return f.Dialect
+}
+
+// Engine gives the engine of the dialect of the strategy file: winws for
+// desync, winws2 for lua.
+func (f *StrategyFile) Engine() Engine {
+	if f.DialectName() == DialectLua {
+		return Winws2
+	}
+	return Winws
 }
 
 // AboutLangs are the languages of GameFile.About.

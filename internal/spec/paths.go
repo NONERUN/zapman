@@ -165,7 +165,8 @@ func checkActive(s *V01Spec, p Paths) error {
 }
 
 // fileRefs gives the refs of the profile that can be file refs: the lists,
-// the patterns and the fakes. "!" gives defaultTLSFake.
+// the patterns, the fakes and the blobs of the Lua calls. "!" gives
+// defaultTLSFake.
 func (pr *V01Profile) fileRefs() []string {
 	refs := []string{pr.SeqovlPattern, pr.FakedsplitPattern}
 	for _, l := range []StringList{pr.Hostlist, pr.HostlistExclude, pr.Ipset, pr.IpsetExclude} {
@@ -180,7 +181,7 @@ func (pr *V01Profile) fileRefs() []string {
 			refs = append(refs, r)
 		}
 	}
-	return refs
+	return append(refs, luaBlobRefs(pr.lua)...)
 }
 
 // matchCutoffN tells if cutoff is n and decimal digits. It gives the digits.

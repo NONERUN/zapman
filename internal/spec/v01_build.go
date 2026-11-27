@@ -353,8 +353,14 @@ func finishProfiles(lines []string, profiles [][]string) []string {
 // buildWinws gives the winws argv lines. The spec is valid.
 func buildWinws(s *V01Spec, p Paths, gf GameFilter) ([]string, error) {
 	var out [][]string
+	if s.globals != nil {
+		return nil, errors.New("Strategy globals are flags of winws2 only.")
+	}
 	for i := range s.Profiles {
 		pr := &s.Profiles[i]
+		if pr.isLua() {
+			return nil, s.at(i, errors.New("lua rule builds only for winws2"))
+		}
 		parts := pr.commonFilters(p, gf)
 		if !isBlank(pr.IPID) {
 			parts = append(parts, "--ip-id="+pr.IPID)
@@ -416,8 +422,23 @@ func buildWinws(s *V01Spec, p Paths, gf GameFilter) ([]string, error) {
 // registerBlobs gives the winws2 blobs of the fakes and patterns.
 func registerBlobs(s *V01Spec, p Paths) (*blobRegistry, error) {
 	reg := newBlobRegistry(p)
+	// The clone blobs of the lua rules have their names before the file
+	// blobs get names.
+	for i := range s.Profiles {
+		for _, n := range luaCloneNames(s.Profiles[i].lua) {
+			reg.used.add(n)
+		}
+	}
 	for i := range s.Profiles {
 		pr := &s.Profiles[i]
+		for _, ref := range luaBlobRefs(pr.lua) {
+			if strings.HasPrefix(ref, PrefixBuiltin) || strings.HasPrefix(ref, PrefixClone) {
+				continue
+			}
+			if err := reg.add(ref); err != nil {
+				return nil, s.at(i, err)
+			}
+		}
 		for _, d := range v01FakeSlots {
 			for _, ref := range d.get(&pr.Fake).Refs {
 				if err := reg.add(ref); err != nil {
@@ -518,8 +539,12 @@ func (pr *V01Profile) luaModArgs(caps attackCaps, reg *blobRegistry) ([]string, 
 
 // buildWinws2 gives the winws2 argv lines. The spec is valid.
 func buildWinws2(s *V01Spec, p Paths, gf GameFilter) ([]string, error) {
-	lines := []string{wfLine(s, "--wf-tcp-out", "--wf-udp-out", gf), fmt.Sprintf("--lua-init=@%s --lua-init=@%s",
-		quote(joinPath(p.Bin, `lua\zapret-lib.lua`)), quote(joinPath(p.Bin, `lua\zapret-antidpi.lua`)))}
+	lines := []string{wfLine(s, "--wf-tcp-out", "--wf-udp-out", gf)}
+	if s.globals != nil {
+		lines = append(lines, strings.Join(s.globals.argv(), " "))
+	}
+	lines = append(lines, fmt.Sprintf("--lua-init=@%s --lua-init=@%s",
+		quote(joinPath(p.Bin, `lua\zapret-lib.lua`)), quote(joinPath(p.Bin, `lua\zapret-antidpi.lua`))))
 
 	reg, err := registerBlobs(s, p)
 	if err != nil {
@@ -535,7 +560,11 @@ func buildWinws2(s *V01Spec, p Paths, gf GameFilter) ([]string, error) {
 
 	var out [][]string
 	for i := range s.Profiles {
-		parts, err := s.Profiles[i].winws2Parts(p, gf, reg)
+		build := s.Profiles[i].winws2Parts
+		if s.Profiles[i].isLua() {
+			build = s.Profiles[i].luaParts
+		}
+		parts, err := build(p, gf, reg)
 		if err != nil {
 			return nil, s.at(i, err)
 		}

@@ -42,7 +42,19 @@ func (s *V01Spec) validate() error {
 }
 
 func (pr *V01Profile) validate() error {
-	if len(pr.Desync) == 0 {
+	switch {
+	case pr.isLua():
+		// A lua rule has no desync fields: applyAction does not fill them.
+		if len(pr.Desync) > 0 {
+			return errors.New("lua rule cannot have desync attacks")
+		}
+		if pr.AnyProtocol {
+			return errors.New("lua rule cannot have anyProtocol. Use the payload all in a block")
+		}
+		if err := validateLua(pr.lua); err != nil {
+			return err
+		}
+	case len(pr.Desync) == 0:
 		return errors.New("Strategy profile has no desync attacks.")
 	}
 	for _, d := range pr.Desync {
