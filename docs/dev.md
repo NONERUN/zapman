@@ -8,7 +8,7 @@
 
 Путь от файла стратегии до работающего обхода такой:
 
-1. **Каталог стратегий** (`strategies/`) описывает стратегии и игровые модули в JSON. Один JSON годится для обоих движков.
+1. **Каталог стратегий** (`strategies/`) описывает стратегии и игровые модули в JSON. Стратегия привязана к движку своим диалектом (`desync` — winws, `lua` — winws2); один JSON игры годится для обоих движков.
 2. **Генератор** [`internal/spec`](../internal/spec/) (`spec.Build`) читает каталог и собирает argv — строки флагов — для выбранного движка: `winws` (zapret) или `winws2` (zapret2).
 3. [`internal/engine`](../internal/engine/) добавляет к argv путь exe из `bin/`, проверяет длину командной строки и умеет запустить движок на переднем плане.
 4. [`internal/service`](../internal/service/) ставит ту же командную строку в службу Windows `zapret`.
@@ -38,7 +38,14 @@ SHA256 файлов `.lua` считается после замены CRLF на 
 
 ### winws и winws2: что одинаково, а что нет
 
-Один JSON стратегии даёт два argv: для winws и для winws2. Обещание здесь такое: **поля JSON значат одно и то же** на обоих движках. Одинаковых пакетов в сети мы не обещаем: у zapret2 другие механизмы (range, payload, обработка пустых ACK), и точное поведение может отличаться. Поэтому стратегию проверяют тестами на том движке, который выбран.
+Стратегия привязана к движку своим диалектом (поле `dialect`, см. [«Диалект lua»](#диалект-lua)):
+
+- `desync` (по умолчанию) — типизированные действия `actions.json`; такая стратегия собирается **только для winws**. Это все `flowseal-z1/*.json`.
+- `lua` — блоки `--payload` с вызовами `--lua-desync` winws2; такая стратегия собирается **только для winws2**.
+
+`Build` для другого движка возвращает ошибку («Strategy … has the dialect desync: it builds only for winws, not for winws2»), а список «Стратегия…» показывает только стратегии выбранного движка. Перевода z1 → winws2 больше нет: у zapret2 свои механизмы (range, payload, обработка пустых ACK), и стратегию для winws2 пишут сразу на его языке.
+
+Игры — исключение: у игры всегда диалект `desync`, и один JSON игры даёт два argv, для winws и для winws2. Для игр обещание такое: **поля JSON значат одно и то же** на обоих движках; одинаковых пакетов в сети мы не обещаем. Поэтому игру проверяют тестами на том движке, который выбран.
 
 Windows 7 Go-версия не поддерживает (нужна Windows 10+ с WebView2), поэтому особого WinDivert для Windows 7 в `bin/` нет: оба exe используют один и тот же `WinDivert.dll` / `WinDivert64.sys`.
 
@@ -54,8 +61,9 @@ Windows 7 Go-версия не поддерживает (нужна Windows 10+ 
 
 ```text
 strategies/
-  catalog.json        { "id", "title", "spec": 2, "active": {...}, "files": {...} }
+  catalog.json        { "id", "title", "spec": 2, "active": {...}, "files": {...}, "lua": {...} }
   fakes/*.bin          fake и паттерны (cat:fakes/<файл>)
+  lua/*.lua            свои Lua-файлы для winws2, каждый с pin в catalog.json lua
   lists.json  targets.json  actions.json   кирпичи: общие для всех стратегий каталога
   flowseal-z1/<имя>.json  порты .bat из Flowseal/zapret-discord-youtube
   zapman/<имя>.json    свои стратегии (папки пока нет: она появится с первой своей стратегией)
@@ -71,11 +79,11 @@ JSON Schema в `strategies/schema/` генерируется из структу
 
 | Файл | Что внутри |
 |---|---|
-| `catalog.json` | `id` (имя из `a-z`, `0-9`, `-`), `title`, `spec` = 2. `active` — `{ "<ИМЯ>": "cat:fakes/<файл>" }`: дефолт для каждого `active:<ИМЯ>` (значение должно быть путём `cat:`). `files` — `{ "<путь через />": "<sha256 hex>" }` для каждого файла каталога, кроме `catalog.json` и `schema/`; генерируется |
+| `catalog.json` | `id` (имя из `a-z`, `0-9`, `-`), `title`, `spec` = 2. `active` — `{ "<ИМЯ>": "cat:fakes/<файл>" }`: дефолт для каждого `active:<ИМЯ>` (значение должно быть путём `cat:`). `files` — `{ "<путь через />": "<sha256 hex>" }` для каждого файла каталога, кроме `catalog.json` и `schema/`; генерируется. `lua` — `{ "<имя>.lua": "<sha256 hex>" }`: pin каждого файла `lua/`, который вызывает стратегия; пишется руками (см. [«Lua-файлы каталога»](#lua-файлы-каталога)) |
 | `lists.json` | именованные наборы списков: `hostlist`, `hostlistExclude`, `ipset`, `ipsetExclude` (пути `lists:`, `user:`, `cat:`) |
-| `targets.json` | именованные цели: `tcp`, `udp`, `l3`, `l7`, `lists` (имена наборов с `hostlist` / `ipset`), `exclude` (наборы с `*Exclude`), `domains`, `excludeDomains`, `anyProtocol`, `payload` |
+| `targets.json` | именованные цели: `tcp`, `udp`, `l3`, `l7`, `lists` (имена наборов с `hostlist` / `ipset`), `exclude` (наборы с `*Exclude`), `domains`, `excludeDomains`, `anyProtocol` |
 | `actions.json` | именованные действия: `desync` и поля атаки из таблиц ниже; `cutoff` — число N (то же, что `nN`) или `"none"` |
-| `flowseal-z1/<имя>.json`, `zapman/<имя>.json` | стратегия: `"spec": 2`, версия (`upstream` + `rev` или `version`, см. [«Версии»](#версии-стратегий-и-игр)), `about`, `rules[]` — пары `{ "target", "action" }` |
+| `flowseal-z1/<имя>.json`, `zapman/<имя>.json` | стратегия: `"spec": 2`, версия (`upstream` + `rev` или `version`, см. [«Версии»](#версии-стратегий-и-игр)), `about`, `dialect` (`desync` или `lua`), `rules[]` — пары `{ "target", "action" }` (`desync`) или `{ "target", "lua" }` (`lua`); у `lua` ещё `globals` |
 | `games/<id>.json` | игровой модуль: `id` (= имя файла), `title`, `about`, `version`, `order`, `updater`, `options`, свои `lists` (у набора может быть `when`), `rules[]` |
 
 `about` игры — объект `{ "ru": "…", "en": "…" }`: текст под названием игры в окне «Игры». В argv он не попадает, поэтому его правка не меняет `version`.
@@ -144,14 +152,77 @@ go generate ./internal/spec
 Несколько частей argv выводятся автоматически, и руками их не задают:
 
 - **`wf`** — объединение портов всех целей стратегии и включённых игр, без повторов, по возрастанию первого порта. Последним идёт `$gameFilter` — порты Game Filter: `12`, если фильтр для этого протокола выключен, иначе `gameFilterTcp` / `gameFilterUdp` из `user/config.json`. winws получает `--wf-tcp=` / `--wf-udp=`, winws2 — `--wf-tcp-out=` / `--wf-udp-out=`.
-- **`payload` для winws2** выводится из `l7` и `anyProtocol`: например, `tls` + `http` дают две группы, `discord` — `discord_ip_discovery,stun`. Явный `payload` пишут, только когда вывод не подходит.
+- **`payload` для winws2** у правил игр выводится из `l7` и `anyProtocol`: например, `tls` + `http` дают две группы, `discord` — `discord_ip_discovery,stun`. Поля `payload` у цели нет. У стратегии `lua` `--payload` пишут сами блоки (см. [«Диалект lua»](#диалект-lua)).
 - **Игры** идут **до** правил стратегии: их цели уже, чем общие правила на тех же портах, и иначе общее правило перехватило бы игровой трафик. Между собой игры идут по `order`, затем по `id`. Сейчас: `sky` (10), `photon` (30).
 
-Lua для winws2 — только стоковые `bin/lua/zapret-lib.lua` и `bin/lua/zapret-antidpi.lua` из релиза zapret2. Своих `.lua` генератор не подключает, а Lua-атаки не переводятся в флаги winws: обе стороны генератора описывают одни и те же атаки стоковыми средствами каждого движка.
+Lua для winws2 — стоковые `bin/lua/zapret-lib.lua` и `bin/lua/zapret-antidpi.lua` из релиза zapret2 и закреплённые файлы `strategies/lua/` (только те, что вызывает стратегия, см. [«Lua-файлы каталога»](#lua-файлы-каталога)). Lua-вызовы не переводятся в флаги winws, а флаги winws — в Lua.
+
+### Диалект lua
+
+Стратегия с `"dialect": "lua"` описывает argv winws2 прямо: каждое правило — цель (`target`, как в `desync`) и список блоков `lua`. Блок — это фильтры winws2 на стороне C и вызовы `--lua-desync` по порядку:
+
+```json
+{ "spec": 2, "version": 1, "dialect": "lua",
+  "globals": { "ipcacheHostname": true, "ipcacheLifetime": 86400 },
+  "rules": [
+    { "target": "quic-general", "lua": [
+      { "payload": ["quic_initial"], "calls": [
+        { "fn": "fake", "args": { "blob": "cat:fakes/quic_initial_www_google_com.bin", "repeats": 6 } } ] } ] },
+    { "target": "web-general", "lua": [
+      { "payload": ["tls_client_hello"], "outRange": "-n3", "calls": [
+        { "fn": "multisplit", "args": { "pos": "1,midsld" } } ] },
+      { "payload": ["http_req"], "calls": [
+        { "fn": "multidisorder", "args": { "pos": "1,host+1", "payload": ["http_req"] } } ] } ] } ] }
+```
+
+| Поле блока | argv winws2 |
+|---|---|
+| `payload` | `--payload=<имена через запятую>`. Пустой `payload` можно только у первого блока правила: тогда работает дефолт winws2. Имена — из `protocol.c` zapret2 (`all`, `known`, `unknown`, `empty`, `tls_client_hello`, `http_req`, `quic_initial`, `stun`, …) |
+| `outRange`, `inRange` | `--out-range=` / `--in-range=`: `a`, `x`, `<метка>`, `<метка>-<метка>` или `-<метка>`; метка — `n`, `s`, `b` или `d` и число. winws2 держит фильтр до следующего флага с тем же именем, поэтому блок без `outRange` берёт range блока перед ним. Формы с `<` нет |
+| `calls` | `--lua-desync=<fn>:<арг>=<значение>:…` на каждый вызов, аргументы по имени |
+
+**Каждый блок `--payload` — фильтр на стороне C.** Вызовы блока получают только пакеты этого фильтра, поэтому Lua-аргумент `payload=` пишут, только когда без него нельзя: Lua-функция берёт свой дефолт `known`, и блок `--payload=all` без `payload=all` у вызова не тронет неизвестные пакеты.
+
+Функции и аргументы — закрытые таблицы (`luaFns` в [`internal/spec/lua.go`](../internal/spec/lua.go)): неизвестная функция, неизвестный аргумент или значение не того типа — ошибка загрузки, а не «передать как есть». У каждого аргумента тип: целое с границами, флаг (`true` — только имя), значение из списка, список имён payload, позиции split, домен, `tls_mod`, blob.
+
+| Функция | Аргументы |
+|---|---|
+| общие для всех | `payload` (список имён), `dir` (`any`, `in`, `out`) |
+| отправка: `fake`, `multisplit`, `multidisorder`, `fakedsplit`, `hostfakesplit`, `syndata`, `send` | `repeats` (1–100), `ip_id` (`none`, `rnd`, `seq`, `zero`), `ip_ttl`, `ip6_ttl` (1–255), `tcp_seq`, `tcp_ack`, `tcp_ts` (int32), `tcp_ts_up`, `tcp_md5` (флаги) |
+| `fake` | `blob` (обязателен), `optional`, `tls_mod` |
+| `multisplit`, `multidisorder` | `pos`, `seqovl` (0–65535), `seqovl_pattern` |
+| `fakedsplit` | `pos`, `pattern` |
+| `hostfakesplit` | `host` (домен) |
+| `syndata` | `blob`, `tls_mod` |
+| `tls_client_hello_clone` | `blob` (имя нового blob, обязателен), `sni_del`, `sni_first`, `sni_last` |
+| `udplen` | `min`, `max` (0–65535), `increment` (−65535…65535), `pattern` |
+| `quic_upgrade` | нет; функция из `strategies/lua/quic-upgrade.lua` |
+
+Ссылки на blob (`blob`, `pattern`, `seqovl_pattern`):
+
+| Ссылка | argv winws2 |
+|---|---|
+| `cat:<файл>`, `active:<ИМЯ>`, `0x<hex>` | `--blob=<имя>:…` в строке Lua-init, как у `desync` |
+| `builtin:<имя>` | встроенный blob winws2: `fake_default_tls`, `fake_default_http`, `fake_default_quic` |
+| `clone:<имя>` | blob, который сделал `tls_client_hello_clone` с тем же `blob` раньше в этом правиле; только в `blob` |
+
+`globals` — глобальные флаги winws2, только у `lua`: `ipcacheHostname` (`--ipcache-hostname=1`) и `ipcacheLifetime` (секунды, 1–31536000, `--ipcache-lifetime=`). Они идут отдельной строкой argv после `--wf-*-out` и до `--lua-init`. Пустой `globals` — ошибка. `luaexec` и `--lua-init=<код>` запрещены: своего Lua-кода в JSON нет, только вызовы функций из таблицы.
+
+Игра всегда `desync`: блоки `lua` в игре — ошибка загрузки (схема игры их пропускает, но загрузка нет).
+
+#### Lua-файлы каталога
+
+Функция, которой нет в стоковых `bin/lua/*.lua`, лежит в файле `strategies/lua/<имя>.lua` (имя — `a-z`, `0-9`, `-`). В `luaFns` у неё указан этот файл. Каждый такой файл закреплён в `catalog.json`:
+
+```json
+"lua": { "quic-upgrade.lua": "<sha256 hex>" }
+```
+
+SHA256 считается после замены CRLF на LF (`.gitattributes`: `strategies/lua/*.lua` — `eol=lf`), поэтому checkout с CRLF даёт тот же pin. Pin пишут руками, а не `go generate`: смена файла — осознанное решение, а не побочный эффект. Загрузка каталога сверяет каждый pin с файлом; стратегия, которая вызывает функцию файла без pin, — ошибка. Сборка для winws2 сверяет SHA256 ещё раз (файл мог поменяться после загрузки) и пишет `--lua-init=@"<каталог>\lua\<имя>.lua"` после стоковых файлов — только для файлов, которые стратегия вызывает. Нет файла или другой SHA256 — ошибка, не запуск.
 
 ### Проверка JSON при сборке
 
-Проверка одна для обоих движков: стратегия, которая собирается для winws, соберётся и для winws2, и наоборот. Имена `desync`, `fooling`, `l7`, `cutoff` и префиксы путей сравниваются с учётом регистра (`fake`, не `FAKE`). `engine` — ровно `winws` или `winws2`.
+Проверка одна для обоих движков, но стратегия собирается только для движка своего диалекта. Имена `desync`, `fooling`, `l7`, `cutoff` и префиксы путей сравниваются с учётом регистра (`fake`, не `FAKE`). `engine` — ровно `winws` или `winws2`.
 
 Сборка возвращает ошибку, если:
 
@@ -172,7 +243,7 @@ Lua для winws2 — только стоковые `bin/lua/zapret-lib.lua` и 
 | `ipId` | `A-Z a-z 0-9 _` |
 | `hostfakesplitMod` | `A-Z a-z 0-9 _ . , = + -` |
 | `splitPos` | `A-Z a-z 0-9 _ . , + -` |
-| `payload`, `luaPayload` | имена из `A-Z a-z 0-9 _` через запятую |
+| `luaPayload` | имена из `A-Z a-z 0-9 _` через запятую |
 | `l3` | `ipv4`, `ipv6` или оба через запятую |
 | `tcp`, `udp`, `wf.*` | `N`, `N-M`, `$gf.Tcp`, `$gf.Udp` |
 | `domains`, `excludeDomains`, `hostlistDomains`, `hostlistExcludeDomains` | `A-Z a-z 0-9 _ . -` |
@@ -181,11 +252,11 @@ Lua для winws2 — только стоковые `bin/lua/zapret-lib.lua` и 
 
 Вторая преграда — `CheckArgv` (`internal/spec/argv_check.go`). `BuildV01` вызывает её на готовых строках, а `engine.Layout.Build` — ещё раз на полном тексте с `--chdir`; там же пути exe и `bin` не могут содержать кавычку или управляющий символ. `CheckArgv` делит строку на элементы по пробелам вне кавычек и требует:
 
-- каждый элемент начинается с `--` и это известный флаг движка; флаги Lua (`--lua-init`, `--lua-desync`, `--blob`, `--payload`, `--out-range`, `--chdir`) — только у winws2;
+- каждый элемент начинается с `--` и это известный флаг движка; флаги Lua (`--lua-init`, `--lua-desync`, `--blob`, `--payload`, `--out-range`, `--in-range`, `--chdir`, `--ipcache-hostname`, `--ipcache-lifetime`) — только у winws2;
 - вне кавычек только `A-Z a-z 0-9 _ . , : = + ~ ! @ % -` (`%` — для `%GameFilterTCP%` у `dev/import-flowseal`);
 - путь в кавычках — один, в конце элемента, после `=` или `@`, не пустой и не кончается на `\` (`\"` в CommandLineToArgvW экранирует кавычку);
-- `--lua-init` — только `@"<bin>\lua\zapret-lib.lua"` и `@"<bin>\lua\zapret-antidpi.lua"`;
-- функция `--lua-desync` — только атака из `v01Attacks`;
+- `--lua-init` — только `@"<bin>\lua\zapret-lib.lua"`, `@"<bin>\lua\zapret-antidpi.lua"` и `@"<каталог>\lua\<имя>.lua"` для файлов с pin в `catalog.json` (список даёт `Strategy.BuildPaths`, его вызывают `spec.Build` и `engine.Layout.Build`);
+- функция `--lua-desync` — только функция из `luaFns`;
 - нигде нет `luaexec`.
 
 Плохой элемент не выбрасывается молча: сборка падает с ошибкой.
@@ -194,12 +265,13 @@ Lua для winws2 — только стоковые `bin/lua/zapret-lib.lua` и 
 
 ### Цель и действие (поля профиля)
 
+Это поля диалекта `desync`. Стратегия `desync` собирается только для winws; столбец winws2 действует для правил игр.
+
 `desync` — одно из: `fake`, `multisplit`, `multidisorder`, `hostfakesplit`, `fakedsplit`, `syndata`.
 
 | Поле | winws | winws2 |
 |---|---|---|
 | `tcp` / `udp` / `l3` / `l7` | `--filter-tcp=` / `--filter-udp=` / `--filter-l3=` / `--filter-l7=` | то же |
-| `payload` | не пишется (фильтр из `l7`) | `--payload=` |
 | `luaPayload` | не пишется | `payload=` на каждой Lua-атаке. Без `luaPayload` Lua-атака берёт фильтр `known`, поэтому одного `--payload=all` недостаточно; в группе `all` генератор сам пишет `payload=all` (см. `anyProtocol`). У `fake` заменяет фильтры слотов (см. [Fake](#fake)) |
 | `hostlist` | `--hostlist=` | то же |
 | `hostlistExclude` | `--hostlist-exclude=` | то же |
@@ -209,7 +281,7 @@ Lua для winws2 — только стоковые `bin/lua/zapret-lib.lua` и 
 | `ipsetExclude` | `--ipset-exclude=` | то же |
 | `desync` | `--dpi-desync=` | `--lua-desync=<атака>:…` на каждую атаку |
 | `repeats` | `--dpi-desync-repeats=` | `repeats=` у Lua-атак (кроме `multisplit` / `multidisorder`) |
-| `anyProtocol` | `--dpi-desync-any-protocol=1` | `--payload=all`, если нет явного `payload`. В группе `all` без `luaPayload` каждая Lua-атака, кроме `syndata`, получает `payload=all`, как в Game Filter Flowseal z2; у `fake` — фильтры слотов (см. [Fake](#fake)) |
+| `anyProtocol` | `--dpi-desync-any-protocol=1` | `--payload=all`. В группе `all` без `luaPayload` каждая Lua-атака, кроме `syndata`, получает `payload=all`, как в Game Filter Flowseal z2; у `fake` — фильтры слотов (см. [Fake](#fake)) |
 | `cutoff` | `nN` → `--dpi-desync-cutoff=nN` | `nN` → `--out-range=-nN`; без `cutoff` при TCP/QUIC → `--out-range=-d10` |
 | `cutoff: "none"` | cutoff не пишется | `--out-range` не пишется: обработка продолжается после TLS-handshake |
 | `ttl` | `--dpi-desync-ttl=` | `ip_ttl=` на атаках, которые принимают fooling; число 1–255 |
@@ -248,7 +320,7 @@ Lua для winws2 — только стоковые `bin/lua/zapret-lib.lua` и 
 | `fake.tls` / `http` / … | `--dpi-desync-fake-tls=` (и аналоги) | `--blob=name:@file` или `name:0xHEX`, затем `blob=` в `--lua-desync=fake` |
 | значение `!` | как в JSON (встроенный hello zapret) | `cat:fakes/tls_clienthello_www_google_com.bin` — этот файл должен быть в каждом каталоге |
 | TLS-профиль с `fake` в `desync`, слота `tls` нет | zapret берёт встроенный hello | ошибка сборки: у группы нет blob. Неявного hello у winws2 нет, пишите `"tls": ["!"]` |
-| `payload: "all"` / `anyProtocol`, слота `tls` нет | zapret берёт встроенный hello для TLS | TLS hello не подставляется |
+| `anyProtocol` (группа `all`), слота `tls` нет | zapret берёт встроенный hello для TLS | TLS hello не подставляется |
 | группа из нескольких слотов (`all`, `discord,stun`), нет `luaPayload` | fake выбирается по типу пакета: TCP — `http` / `tls` / `unknown`, UDP — `quic` / `discord` / `stun` / `unknownUdp` | у каждого слота свой `payload=` у `fake`: `tls` → `tls_client_hello`, `http` → `http_req`, `quic` → `quic_initial`, `discord` → `discord_ip_discovery`, `stun` → `stun`, `unknown` → `~empty,http_req,tls_client_hello`, `unknownUdp` → `~empty,quic_initial,wireguard_initiation,dht,discord_ip_discovery,stun`. В группе `all` слот `unknownUdp` без других UDP-слотов получает `payload=all`, как UDP fake в Game Filter Flowseal z2. Один ref в нескольких слотах — один вызов с фильтрами через запятую. Слоты другого L4 (UDP-слот в TCP-профиле) не пишутся. `unknown` / `unknownUdp` в профиле одновременно с `tcp` и `udp` — ошибка сборки |
 | hex `0x00000000` | как есть | имя blob `hex_00000000` (имя blob не может начинаться с `0x`) |
 | порядок | `fake-tls` **до** `fake-tls-mod` | `tls_mod` — только на последнем ref слота `tls` в группе `tls_client_hello` или с фильтром `tls_client_hello`; этот вызов не сливается с другими слотами. На `!` из `unknown` и других слотов `tls_mod` нет |
@@ -352,7 +424,7 @@ Golden-файлы — эталонный argv каждой стратегии: `
 
 `-update` перезаписывает только golden-файлы и `internal/spec/testdata/edge.*.txt` (редкие случаи из `testdata/edge.json`, `TestEdge`). Проверки, которые от golden не зависят, продолжают работать и с `-update`:
 
-- `TestGolden` на каждом argv проверяет правила движков: в winws нет `--lua-desync`, а `fake-tls` идёт до `fake-tls-mod`; в winws2 нет `--dpi-desync`, `--blob=` только `name:value`, имя blob не начинается с `0x`, нет `blob=empty`, у `fake` с `tls_mod` есть `blob=`; ни у одного движка в argv не остаётся неразрешённого префикса (`bin:`, `cat:`, …), нет `luaexec`, `--lua-init` — только `@"<bin>\lua\<имя>.lua"`, а функция `--lua-desync` — только атака из `v01Attacks`;
+- `TestGolden` на каждом argv проверяет правила движков: в winws нет `--lua-desync`, а `fake-tls` идёт до `fake-tls-mod`; в winws2 нет `--dpi-desync`, `--blob=` только `name:value`, имя blob не начинается с `0x`, нет `blob=empty`, у `fake` с `tls_mod` есть `blob=`; ни у одного движка в argv не остаётся неразрешённого префикса (`bin:`, `cat:`, …), нет `luaexec`, `--lua-init` — только `@"<bin>\lua\<имя>.lua"` или закреплённый файл `@"<каталог>\lua\<имя>.lua"`, а функция `--lua-desync` — только функция из `luaFns`;
 - `TestInjectionRejected` — значения с инъекцией аргументов отклоняются при загрузке каталога; `TestCraftedArgv` собирает такие значения в обход загрузки и проверяет, что правила golden и `CheckArgv` их ловят, а `BuildV01` падает; `TestCheckArgv` — сама проверка argv;
 - `TestGames` — свойства игровых профилей (см. [«Игровые модули»](#игровые-модули));
 - `TestCatalogFiles`, `TestCatalogSelfContained`, `TestSchemaFiles` — каталог и схема.
@@ -401,22 +473,22 @@ go run ./dev/import-flowseal [-git .] [-ref upstream/zapret1] [-dir strategies] 
 
 На теге `1.10.4` (и на ветке `flowseal/processed`) все 22 файла дают `same`; тег `1.10.4` проверяет `TestImport` (он пропускается, если нет git или этого тега).
 
-#### Две добавки для winws2
+#### Две добавки к `.bat`
 
-В `.bat` нет двух вещей, которые нужны winws2, и импорт выводит их сам ([`derive.go`](../dev/import-flowseal/derive.go)) и пишет в правила. Обе добавки попадают и в argv winws (кроме `payload` цели — он только для winws2), поэтому при сравнении они добавляются и к argv `.bat`: `same` остаётся `same`, любое другое различие видно как обычно. Работу winws они не меняют: без `--dpi-desync-any-protocol` winws и так обрабатывает в этих профилях только payload из таблицы ниже.
+В `.bat` нет двух вещей, и импорт выводит их сам ([`derive.go`](../dev/import-flowseal/derive.go)) и пишет в правила. Раньше они были нужны для перевода z1 → winws2; теперь стратегии `flowseal-z1/` собираются только для winws, но добавки остаются, чтобы файлы каталога и golden не менялись. Обе попадают в argv winws, поэтому при сравнении они добавляются и к argv `.bat`: `same` остаётся `same`, любое другое различие видно как обычно. Работу winws они не меняют: без `--dpi-desync-any-protocol` winws и так обрабатывает в этих профилях только payload из таблицы ниже.
 
-`--filter-l7` или `payload` выводится, только если в профиле `.bat` нет ни `--filter-l7`, ни `--dpi-desync-any-protocol`. Должна подойти ровно одна строка таблицы, иначе — ошибка с именем `.bat` и номером профиля:
+`--filter-l7` выводится, только если в профиле `.bat` нет ни `--filter-l7`, ни `--dpi-desync-any-protocol`. Должна подойти ровно одна строка таблицы, иначе — ошибка с именем `.bat` и номером профиля:
 
-| Фильтр | Порты | `fake.http` | `--filter-l7` | `payload` (winws2) |
-|---|---|---|---|---|
-| только `--filter-udp` | `443` | — | `quic` | — |
-| только `--filter-tcp` | из `443, 2053, 2083, 2087, 2096, 8443` | нет | `tls` | — |
-| только `--filter-tcp` | из тех же и `80`, есть `80` | нет | — | `tls_client_hello,http_req` |
-| только `--filter-tcp` | из тех же и `80`, есть `80` | есть | `tls,http` | — |
+| Фильтр | Порты | `fake.http` | `--filter-l7` |
+|---|---|---|---|
+| только `--filter-udp` | `443` | — | `quic` |
+| только `--filter-tcp` | из `443, 2053, 2083, 2087, 2096, 8443` | нет | `tls` |
+| только `--filter-tcp` | из тех же и `80`, есть `80` | нет | — |
+| только `--filter-tcp` | из тех же и `80`, есть `80` | есть | `tls,http` |
 
-Профиль с портом `80` без `fake.http` получает не `--filter-l7`, а только `payload`: winws обрабатывает в нём и HTTP, а `--filter-l7=tls` убрал бы HTTP из профиля. Так argv winws совпадает с `.bat`, а winws2 получает `--payload=tls_client_hello,http_req` — как в `general*.bat` zapret2 у Flowseal (`upstream/main`). Это цели `web-general` и `web-ipset` в `targets.json`.
+Профиль с портом `80` без `fake.http` не получает ничего: winws обрабатывает в нём и HTTP, а `--filter-l7=tls` убрал бы HTTP из профиля. Так argv winws совпадает с `.bat`. Это цели `web-general` и `web-ipset` в `targets.json`.
 
-`--dpi-desync-fake-tls=!` (встроенный hello) добавляется, если в профиле есть `--dpi-desync-fake-tls-mod`, но нет `--dpi-desync-fake-tls` и нет `--dpi-desync-any-protocol`: winws берёт этот hello неявно, а у winws2 неявного TLS fake нет. Профили Game Filter с `any-protocol` hello не получают — иначе он ушёл бы на все payload.
+`--dpi-desync-fake-tls=!` (встроенный hello) добавляется, если в профиле есть `--dpi-desync-fake-tls-mod`, но нет `--dpi-desync-fake-tls` и нет `--dpi-desync-any-protocol`: winws берёт этот hello неявно, а у winws2 неявного TLS fake нет (это тоже наследие перевода). Профили Game Filter с `any-protocol` hello не получают — иначе он ушёл бы на все payload.
 
 ## Частые задачи с каталогом
 
