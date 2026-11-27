@@ -16,7 +16,7 @@ func LoadCatalogInfo(dir string) ([]StrategyInfo, []GameInfo, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	names, err := cat.StrategyNames()
+	names, err := cat.StrategyKeys()
 	if err != nil {
 		return nil, nil, err
 	}

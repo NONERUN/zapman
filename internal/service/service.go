@@ -9,8 +9,8 @@
 // The service keeps a record of the installed strategy in values of its
 // registry key (HKLM\SYSTEM\CurrentControlSet\Services\zapret):
 //
-//	zapman         REG_SZ        strategy name (the PowerShell version also writes it)
-//	zapmanVersion  REG_SZ        strategy version, for example "Flowseal 1.10.4 r3"
+//	zapman         REG_SZ        strategy key <origin>/<name> (the PowerShell version writes a name)
+//	zapmanVersion  REG_SZ        strategy version, for example "Flowseal z1 1.10.4 r3"
 //	zapmanGames    REG_MULTI_SZ  games with versions, for example "sky 2"
 //	zapmanHash     REG_SZ        SHA256 (hex) of the ImagePath
 //
@@ -204,7 +204,7 @@ type Plan struct {
 // PlanFor gives the plan for a build.
 func PlanFor(b *engine.Build) Plan {
 	return Plan{
-		Strategy:  b.Strategy.Name,
+		Strategy:  b.Strategy.Key(),
 		Version:   b.Strategy.Version(),
 		Games:     b.GameVersions(),
 		ImagePath: b.CommandLine(),

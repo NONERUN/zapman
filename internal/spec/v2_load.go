@@ -29,25 +29,30 @@ type Origin string
 
 // The origins of strategies.
 const (
-	// OriginFlowseal is a port of a .bat file of Flowseal/zapret-discord-youtube.
-	OriginFlowseal Origin = "flowseal"
+	// OriginFlowsealZ1 is a port of a zapret1 (winws) .bat file of
+	// Flowseal/zapret-discord-youtube.
+	OriginFlowsealZ1 Origin = "flowseal-z1"
 	// OriginZapman is a strategy of zapman.
 	OriginZapman Origin = "zapman"
 )
 
 // Origins are the strategy folders of a catalog, in search order.
-var Origins = []Origin{OriginFlowseal, OriginZapman}
+var Origins = []Origin{OriginFlowsealZ1, OriginZapman}
 
-// Title gives the origin name for people: Flowseal or Zapman.
+// Title gives the origin name for people: Flowseal z1 or Zapman.
 func (o Origin) Title() string {
 	switch o {
-	case OriginFlowseal:
-		return "Flowseal"
+	case OriginFlowsealZ1:
+		return "Flowseal z1"
 	case OriginZapman:
 		return "Zapman"
 	}
 	return string(o)
 }
+
+// Upstream tells if the strategies of the origin are ports of upstream
+// files. These strategies have upstream and rev, not version.
+func (o Origin) Upstream() bool { return o == OriginFlowsealZ1 }
 
 // Catalog is a loaded catalog folder: the catalog.json data, the named
 // bundles, targets and actions, and the game modules. Strategies refer to
@@ -240,55 +245,65 @@ func checkRootFiles(dir string) error {
 		case CatalogFile, ListsFile, TargetsFile, ActionsFile:
 			continue
 		}
-		return fmt.Errorf("%s: unknown file in the catalog root. Put a strategy in %s/ or %s/.", filepath.Base(f), OriginFlowseal, OriginZapman)
+		return fmt.Errorf("%s: unknown file in the catalog root. Put a strategy in %s/ or %s/.", filepath.Base(f), OriginFlowsealZ1, OriginZapman)
 	}
 	return nil
 }
 
-// strategyFiles gives the strategy files of the catalog by name. A name in
-// two origin folders is an error.
-func (c *Catalog) strategyFiles() (map[string]Origin, error) {
-	out := map[string]Origin{}
+// StrategyKey gives the key of the strategy name in the origin folder:
+// <origin>/<name>, for example "flowseal-z1/general (ALT3)".
+func StrategyKey(o Origin, name string) string { return string(o) + "/" + name }
+
+// SplitStrategyKey gives the origin and the name of a strategy key. The key
+// must be <origin>/<name> with a known origin and a name that is not empty.
+func SplitStrategyKey(key string) (Origin, string, error) {
+	o, name, ok := strings.Cut(key, "/")
+	if !ok || isBlank(name) || strings.Contains(name, "/") {
+		return "", "", fmt.Errorf("strategy %q must be <origin>/<name>, for example %s", key, StrategyKey(OriginFlowsealZ1, "general"))
+	}
+	if !slices.Contains(Origins, Origin(o)) {
+		return "", "", fmt.Errorf("strategy %q: unknown origin %q", key, o)
+	}
+	return Origin(o), name, nil
+}
+
+// Key gives the key of the strategy: <origin>/<name>. The key identifies
+// the strategy in the config, in the service and in the tests. A name must
+// be unique only in its origin folder.
+func (s *Strategy) Key() string { return StrategyKey(s.origin, s.Name) }
+
+// StrategyKeys gives the keys of the strategy files in all origin folders,
+// sorted.
+func (c *Catalog) StrategyKeys() ([]string, error) {
+	var out []string
 	for _, o := range Origins {
 		files, err := filepath.Glob(filepath.Join(c.Dir, string(o), "*.json"))
 		if err != nil {
 			return nil, err
 		}
 		for _, f := range files {
-			name := strings.TrimSuffix(filepath.Base(f), ".json")
-			if prev, ok := out[name]; ok {
-				return nil, fmt.Errorf("strategy %q is in %s/ and in %s/", name, prev, o)
-			}
-			out[name] = o
+			out = append(out, StrategyKey(o, strings.TrimSuffix(filepath.Base(f), ".json")))
 		}
 	}
+	slices.Sort(out)
 	return out, nil
 }
 
-// StrategyNames gives the names of the strategy files in all origin
-// folders, sorted.
-func (c *Catalog) StrategyNames() ([]string, error) {
-	files, err := c.strategyFiles()
-	if err != nil {
-		return nil, err
-	}
-	return sortedKeys(files), nil
-}
-
-// Strategy reads the strategy file <origin>/<name>.json of the catalog.
-func (c *Catalog) Strategy(name string) (*Strategy, error) {
-	if isBlank(name) {
+// Strategy reads the strategy file of the key <origin>/<name>: the file
+// <origin>/<name>.json of the catalog.
+func (c *Catalog) Strategy(key string) (*Strategy, error) {
+	if isBlank(key) {
 		return nil, errors.New("Strategy name is empty.")
 	}
-	files, err := c.strategyFiles()
+	o, name, err := SplitStrategyKey(key)
 	if err != nil {
 		return nil, err
 	}
-	o, ok := files[name]
-	if !ok {
-		return nil, fmt.Errorf("strategy %q not found in %s", name, c.Dir)
+	path := filepath.Join(c.Dir, string(o), name+".json")
+	if st, err := os.Stat(path); err != nil || st.IsDir() {
+		return nil, fmt.Errorf("strategy %q not found in %s", key, c.Dir)
 	}
-	data, err := readJSON(filepath.Join(c.Dir, string(o), name+".json"))
+	data, err := readJSON(path)
 	if err != nil {
 		return nil, err
 	}

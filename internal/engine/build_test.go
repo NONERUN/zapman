@@ -12,7 +12,7 @@ import (
 	"github.com/NONERUN/zapman/internal/spec"
 )
 
-const testStrategy = "general (ALT11)"
+const testStrategy = "flowseal-z1/general (ALT11)"
 
 func TestBuild(t *testing.T) {
 	l := testLayout(t)
@@ -30,7 +30,7 @@ func TestBuild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Exe != filepath.Join(l.Bin, "winws.exe") || b.Bin != l.Bin || b.Strategy.Name != testStrategy {
+	if b.Exe != filepath.Join(l.Bin, "winws.exe") || b.Bin != l.Bin || b.Strategy.Key() != testStrategy {
 		t.Fatalf("got %+v", b)
 	}
 	if got := b.GameVersions(); !reflect.DeepEqual(got, []string{

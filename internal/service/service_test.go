@@ -213,7 +213,7 @@ const exe = `"C:\Program Files\zapman\bin\winws.exe"`
 
 func testPlan() Plan {
 	return Plan{
-		Strategy:  "general (ALT11)",
+		Strategy:  "flowseal-z1/general (ALT11)",
 		Version:   "Flowseal 1.10.4 r3",
 		Games:     []string{"sky 2"},
 		ImagePath: exe + ` --wf-tcp=80,443 --filter-tcp=443 --dpi-desync=fake`,
@@ -632,7 +632,7 @@ func TestPlanFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, err := cat.Strategy("general (ALT11)")
+	st, err := cat.Strategy("flowseal-z1/general (ALT11)")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -642,7 +642,7 @@ func TestPlanFor(t *testing.T) {
 	}
 	b := &engine.Build{Strategy: st, Games: []*spec.Game{sky}, Engine: spec.Winws, Exe: `C:\z\bin\winws.exe`, Bin: `C:\z\bin`, Lines: []string{"--wf-tcp=80"}}
 	p := PlanFor(b)
-	want := Plan{Strategy: st.Name, Version: st.Version(), Games: b.GameVersions(), ImagePath: `"C:\z\bin\winws.exe" --wf-tcp=80`}
+	want := Plan{Strategy: st.Key(), Version: st.Version(), Games: b.GameVersions(), ImagePath: `"C:\z\bin\winws.exe" --wf-tcp=80`}
 	if !reflect.DeepEqual(p, want) {
 		t.Fatalf("got %+v", p)
 	}

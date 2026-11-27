@@ -1,4 +1,4 @@
-// Command import-flowseal makes the flowseal/ strategy files from the
+// Command import-flowseal makes the flowseal-z1/ strategy files from the
 // general*.bat files of Flowseal/zapret-discord-youtube.
 //
 // It reads the .bat files of an upstream ref from git (no checkout). For
@@ -20,7 +20,7 @@
 //	removed  the strategy file has no .bat file in the ref
 //	error    the .bat file cannot be mapped
 //
-// With -write it writes the new rules to flowseal/<name>.json for each
+// With -write it writes the new rules to flowseal-z1/<name>.json for each
 // changed and new file, with the upstream tag of the .bat file and rev 1.
 // The about text stays. A file with the status same does not change. A
 // removed file stays. Then run go generate ./internal/spec for the hashes
@@ -29,7 +29,7 @@
 // The exit code is 1 on an error and 2 when a status is not same and the
 // file is not written (or is removed).
 //
-//	go run ./dev/import-flowseal [-git .] [-ref upstream/main] [-dir strategies] [-write]
+//	go run ./dev/import-flowseal [-git .] [-ref upstream/zapret1] [-dir strategies] [-write]
 package main
 
 import (
@@ -50,7 +50,7 @@ import (
 // options are the command line options.
 type options struct {
 	Git   string // git folder with the upstream ref
-	Ref   string // upstream ref with the .bat files
+	Ref   string // upstream ref with the .bat files; empty: the ref of the origin
 	Dir   string // catalog folder
 	Write bool   // write the changed and new files
 }
@@ -103,7 +103,7 @@ var rtGameFilter = spec.GameFilter{TCP: gfTCPVar, UDP: gfUDPVar}
 func main() {
 	var o options
 	flag.StringVar(&o.Git, "git", ".", "git folder with the upstream ref")
-	flag.StringVar(&o.Ref, "ref", upstream.DefaultRef, "upstream ref or tag with the .bat files")
+	flag.StringVar(&o.Ref, "ref", "", "upstream ref or tag with the .bat files; empty: the upstream branch of flowseal-z1 (upstream/zapret1)")
 	flag.StringVar(&o.Dir, "dir", "strategies", "catalog folder")
 	flag.BoolVar(&o.Write, "write", false, "write the changed and new strategy files")
 	flag.Parse()
@@ -132,6 +132,13 @@ func exitCode(res []result) int {
 
 // run imports the .bat files of the ref and writes the report to w.
 func run(o options, w io.Writer) ([]result, error) {
+	if o.Ref == "" {
+		ref, err := upstream.Ref(spec.OriginFlowsealZ1)
+		if err != nil {
+			return nil, err
+		}
+		o.Ref = ref
+	}
 	repo := upstream.Repo{Dir: o.Git, Ref: o.Ref}
 	cat, err := spec.LoadCatalog(o.Dir, "")
 	if err != nil {
@@ -144,13 +151,18 @@ func run(o options, w io.Writer) ([]result, error) {
 	if len(names) == 0 {
 		return nil, fmt.Errorf("no general*.bat files in %s", repo.Ref)
 	}
-	files, err := cat.StrategyNames()
+	keys, err := cat.StrategyKeys()
 	if err != nil {
 		return nil, err
 	}
+	// files are the names of the strategies in the origin folder.
+	var files []string
 	have := map[string]bool{}
-	for _, n := range files {
-		have[n] = true
+	for _, k := range keys {
+		if n, ok := strings.CutPrefix(k, string(spec.OriginFlowsealZ1)+"/"); ok {
+			files = append(files, n)
+			have[n] = true
+		}
 	}
 	m := newMapper(cat)
 	var res []result
@@ -164,13 +176,7 @@ func run(o options, w io.Writer) ([]result, error) {
 		if bats[name] {
 			continue
 		}
-		st, err := cat.Strategy(name)
-		switch {
-		case err != nil:
-			res = append(res, result{Name: name, Status: statusError, Err: err})
-		case st.Origin() == spec.OriginFlowseal:
-			res = append(res, result{Name: name, Status: statusRemoved})
-		}
+		res = append(res, result{Name: name, Status: statusRemoved})
 	}
 	report(w, res)
 	if o.Write {
@@ -209,20 +215,18 @@ func importBat(repo upstream.Repo, cat *spec.Catalog, m *mapper, have map[string
 	sf := spec.StrategyFile{Schema: "../schema/strategy.json", Spec: spec.Version, Rev: 1, Rules: rules}
 	var old *spec.Strategy
 	if have[name] {
-		old, err = cat.Strategy(name)
+		old, err = cat.Strategy(spec.StrategyKey(spec.OriginFlowsealZ1, name))
 	}
 	switch {
 	case err != nil:
 		return fail(err)
 	case old == nil:
 		r.Status = statusNew
-	case old.Origin() != spec.OriginFlowseal:
-		return fail(fmt.Errorf("the strategy is in %s/, not in %s/", old.Origin(), spec.OriginFlowseal))
 	default:
 		sf.About = old.About
 		ours, err := buildArgv(cat, old)
 		if err != nil {
-			return fail(fmt.Errorf("build of %s/%s.json: %w", spec.OriginFlowseal, name, err))
+			return fail(fmt.Errorf("build of %s/%s.json: %w", spec.OriginFlowsealZ1, name, err))
 		}
 		r.Diff = diffArgv(ours, want)
 		r.Status = statusChanged
@@ -245,7 +249,7 @@ func importBat(repo upstream.Repo, cat *spec.Catalog, m *mapper, have map[string
 		return fail(err)
 	}
 	file := jsonfmt.Pretty(string(text))
-	st, err := cat.ParseStrategy(name, spec.OriginFlowseal, file)
+	st, err := cat.ParseStrategy(name, spec.OriginFlowsealZ1, file)
 	if err != nil {
 		return fail(fmt.Errorf("new file: %w", err))
 	}
@@ -258,7 +262,7 @@ func importBat(repo upstream.Repo, cat *spec.Catalog, m *mapper, have map[string
 	}
 
 	if o.Write && r.Status != statusSame {
-		path := filepath.Join(o.Dir, string(spec.OriginFlowseal), name+".json")
+		path := filepath.Join(o.Dir, string(spec.OriginFlowsealZ1), name+".json")
 		if err := os.WriteFile(path, file, 0o644); err != nil {
 			return fail(err)
 		}
@@ -319,7 +323,7 @@ func report(w io.Writer, res []result) {
 		case r.Err != nil:
 			fmt.Fprintf(w, "\n%s.bat: error: %v\n", r.Name, r.Err)
 		case len(r.Diff) > 0:
-			fmt.Fprintf(w, "\n%s.bat: ours (%s/%s.json) against Flowseal:\n", r.Name, spec.OriginFlowseal, r.Name)
+			fmt.Fprintf(w, "\n%s.bat: ours (%s/%s.json) against Flowseal:\n", r.Name, spec.OriginFlowsealZ1, r.Name)
 			for _, d := range r.Diff {
 				fmt.Fprintf(w, "\t%s\n", d)
 			}

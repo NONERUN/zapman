@@ -120,9 +120,9 @@ PR [#18202 «Переход на zapret2»](https://github.com/Flowseal/zapret-d
 | `--dpi-desync-fakedsplit-pattern=0x00` | `fakedsplit:pattern=0x00` | так же |
 | `--dpi-desync-cutoff=n4` | `--out-range=-n4` | так же (`-nN`, см. [`dev.md`](../dev.md#почему-cutoff-на-winws2--nn)) |
 | `--ip-id=zero` | `:ip_id=zero` | так же |
-| `--dpi-desync-any-protocol=1` | `--payload=all` и `payload=all` у split / fake | `--payload=all`, но у split / fakedsplit нет `payload=all`; у UDP fake — список payload вместо `all` |
-| `--dpi-desync-fake-unknown-udp=` | `fake:blob=ACTIVE_GAME:payload=all` | `fake:payload=~empty,quic_initial,…:blob=ACTIVE_GAME_UDP` |
-| без `--filter-l7` на портах 80, 443 | `--payload=tls_client_hello,http_req` | `--filter-l7=tls` и только `tls_client_hello` (general, ALT2, ALT5, ALT6, ALT7, ALT9) |
+| `--dpi-desync-any-protocol=1` | `--payload=all` и `payload=all` у split / fake | так же (было: у split / fakedsplit нет `payload=all`, у UDP fake — список payload вместо `all`) |
+| `--dpi-desync-fake-unknown-udp=` | `fake:blob=ACTIVE_GAME:payload=all` | `fake:payload=all:blob=ACTIVE_GAME_UDP`, если других UDP-слотов fake нет |
+| без `--filter-l7` на портах 80, 443 | `--payload=tls_client_hello,http_req` | так же (было `--filter-l7=tls` и только `tls_client_hello` в general, ALT2, ALT5, ALT6, ALT7, ALT9) |
 | `--dpi-desync-hostfakesplit-mod=altorder=N` (`nofake1`/`nofake2`) | нет аналога, выкинуто | этих стратегий у нас нет |
 | повтор `--hostlist-exclude`/`--ipset-exclude` в каждом профиле | `--template` + `--import` | повтор в каждом профиле |
 | `%BIN%`, `%LISTS%` (абсолютные) | `--chdir` и относительные пути (служба) | `--chdir="<bin>"` и абсолютные пути |
@@ -131,12 +131,12 @@ PR [#18202 «Переход на zapret2»](https://github.com/Flowseal/zapret-d
 
 ## Что это значит для zapman
 
-Мы сравнили слитые `.bat` с нашим argv winws2 (golden `testdata/golden/winws2/`). Все 22 стратегии совпадают по смыслу, кроме пунктов ниже. Ни один пункт пока не перенесён: стратегии и код в этом изменении не трогаются.
+Мы сравнили слитые `.bat` с нашим argv winws2 (golden `testdata/golden/winws2/`). Все 22 стратегии совпадают по смыслу, кроме пунктов ниже. Перенесённые пункты помечены **Перенесено**.
 
 ### Расхождения argv
 
-1. **HTTP не режется на порту 80.** В general, ALT2, ALT5, ALT6, ALT7, ALT9 у нас `--filter-l7=tls` и `--payload=tls_client_hello`; у upstream — `tls_client_hello,http_req`. Причина — строка таблицы `derive.go` («порт 80 без `fake.http` → `tls`», [«Две добавки для winws2»](../dev.md#две-добавки-для-winws2)). Golden показывает тот же `--filter-l7=tls` и в argv winws, хотя `.bat` zapret1 фильтра не имел и его `multisplit` резал и HTTP. Так что HTTP теряется на обоих движках.
-2. **Game Filter: нет `payload=all` у split.** У нас `--payload=all` на профиле, но у `multisplit`/`fakedsplit` нет `payload=all`, а Lua по умолчанию берёт `known`. Значит, неизвестный TCP игры не режется. UDP fake у нас — на списке payload (`~empty,quic_initial,…`), у upstream — на `all`.
+1. **HTTP не режется на порту 80.** В general, ALT2, ALT5, ALT6, ALT7, ALT9 у нас `--filter-l7=tls` и `--payload=tls_client_hello`; у upstream — `tls_client_hello,http_req`. Причина — строка таблицы `derive.go` («порт 80 без `fake.http` → `tls`», [«Две добавки для winws2»](../dev.md#две-добавки-для-winws2)). Golden показывает тот же `--filter-l7=tls` и в argv winws, хотя `.bat` zapret1 фильтра не имел и его `multisplit` резал и HTTP. Так что HTTP теряется на обоих движках. **Перенесено**: цели `web-general` и `web-ipset` — без `--filter-l7`, на winws2 `--payload=tls_client_hello,http_req`.
+2. **Game Filter: нет `payload=all` у split.** У нас `--payload=all` на профиле, но у `multisplit`/`fakedsplit` нет `payload=all`, а Lua по умолчанию берёт `known`. Значит, неизвестный TCP игры не режется. UDP fake у нас — на списке payload (`~empty,quic_initial,…`), у upstream — на `all`. **Перенесено**: в группе `all` каждая Lua-атака, кроме `syndata`, получает `payload=all`; UDP fake из одного слота `unknownUdp` — тоже `all`.
 3. **Game Filter TCP: нет отдельных блоков TLS / HTTP / unknown** в ALT, ALT2, ALT3, ALT8, FAKE TLS AUTO*. У нас fake с фильтрами payload по слотам и один общий split.
 4. **`seqovl=664` при шаблоне sferum (661)** в ALT11, ALT12, EXP. Это унаследовано от ветки `zapret1`; в PR исправлено.
 5. **Нет `tcp_ts_up`** у badseq-fake в ALT4, ALT8, SIMPLE FAKE ALT, FAKE TLS AUTO ALT.
@@ -146,17 +146,17 @@ PR [#18202 «Переход на zapret2»](https://github.com/Flowseal/zapret-d
 
 ### Рекомендации
 
-**JSON стратегий** (`strategies/flowseal/*.json`, каждая правка — `rev` + 1 и новые golden):
+**JSON стратегий** (`strategies/flowseal-z1/*.json`, каждая правка — `rev` + 1 и новые golden):
 
-- Вернуть HTTP на порт 80 для general, ALT2, ALT5, ALT6, ALT7, ALT9: на winws2 `--payload=tls_client_hello,http_req` (или `--filter-l7=tls,http`), на winws — без `--filter-l7`, как в `.bat`.
+- Вернуть HTTP на порт 80 для general, ALT2, ALT5, ALT6, ALT7, ALT9: на winws2 `--payload=tls_client_hello,http_req` (или `--filter-l7=tls,http`), на winws — без `--filter-l7`, как в `.bat`. **Перенесено**.
 - ALT11, ALT12, EXP: `seqovl` 661 для шаблона sferum.
-- Game Filter у ALT, ALT2, ALT3, ALT8, FAKE TLS AUTO*: перейти на три блока payload, как в upstream, или хотя бы добавить `payload=all` атому split.
+- Game Filter у ALT, ALT2, ALT3, ALT8, FAKE TLS AUTO*: перейти на три блока payload, как в upstream, или хотя бы добавить `payload=all` атому split. `payload=all` у split **перенесено**; три блока — нет.
 
 **Генератор `internal/spec`:**
 
 - `fooling: badseq` на winws2 → добавлять `tcp_ts_up` (поведение nfqws1, см. руководство zapret2).
 - Fooling только на атомах fake, не на `multidisorder`/`multisplit`/`fakedsplit`, если в `.bat` fooling был общим. Так делал winws.
-- `anyProtocol` → `payload=all` и у split-атома, и у UDP fake (`unknownUdp`), а не список payload.
+- `anyProtocol` → `payload=all` и у split-атома, и у UDP fake (`unknownUdp`), а не список payload. **Перенесено**.
 - Проверка при сборке: `seqovl` ≤ размера `seqovl_pattern` (лучше — равен), ошибка с именем стратегии. Размеры: sferum 661, max_ru 664, 4pda 284, google 681.
 
 **Fake:** на winws2 переводить `!` в стандартный blob `fake_default_tls` (без `--blob=`, он есть в winws2) вместо файла Google. Добавить новые fake upstream `2f2d3c1`: `quic_initial_www_google_com_2/3`, `tls_clienthello_www_google_com_2/3`.
@@ -192,4 +192,4 @@ PR [#18202 «Переход на zapret2»](https://github.com/Flowseal/zapret-d
 - [`f6e7223`](https://github.com/Flowseal/zapret-discord-youtube/commit/f6e722372173005b658ee9f9df0a1f05083428c8) «strategies update»: новые ALT14 и FAKE TLS AUTO ALT4; изменены ALT, ALT4, ALT5, ALT11, ALT13, FAKE TLS AUTO*; строка в `list-general.txt`; новый `lua/quic-upgrade.lua` (не стоковый — нужен отдельный разбор).
 - [`bf16828`](https://github.com/Flowseal/zapret-discord-youtube/commit/bf168284d61aca3ed4e4b4146399b3673c43c6cb): pre-release, тег `2.0.0-rc`.
 
-Тег `upstream` у `flowseal/*.json` (сейчас 1.10.x) после первого релиза 2.x надо будет считать уже по `.bat` zapret2; `dev/upstream-versions` при этом работает как раньше.
+Тег `upstream` у `flowseal-z1/*.json` (сейчас 1.10.x) после первого релиза 2.x надо будет считать уже по `.bat` zapret2; `dev/upstream-versions` при этом работает как раньше.

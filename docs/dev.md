@@ -57,13 +57,13 @@ strategies/
   catalog.json        { "id", "title", "spec": 2, "active": {...}, "files": {...} }
   fakes/*.bin          fake и паттерны (cat:fakes/<файл>)
   lists.json  targets.json  actions.json   кирпичи: общие для всех стратегий каталога
-  flowseal/<имя>.json  порты .bat из Flowseal/zapret-discord-youtube
+  flowseal-z1/<имя>.json  порты .bat из Flowseal/zapret-discord-youtube
   zapman/<имя>.json    свои стратегии (папки пока нет: она появится с первой своей стратегией)
   games/<id>.json      игровые модули
   schema/              JSON Schema (генерируется)
 ```
 
-Происхождение стратегии (`Origin()`: `flowseal` или `zapman`) определяется папкой, а не полем JSON. Имя стратегии — имя файла без `.json`. Поэтому одно имя в двух папках — ошибка загрузки (непонятно, какую стратегию выбрал пользователь), и любой другой `*.json` в корне каталога, кроме `catalog.json` и кирпичей, тоже ошибка: стратегия должна лежать в папке своего происхождения.
+Происхождение стратегии (`Origin()`: `flowseal-z1` или `zapman`) определяется папкой, а не полем JSON. Имя стратегии — имя файла без `.json`, а ключ стратегии — `<происхождение>/<имя>`, например `flowseal-z1/general (ALT3)` (`Strategy.Key()`, `Catalog.StrategyKeys()`, `Catalog.Strategy(key)`). Ключом стратегия называется везде: `strategy` в `user/config.json`, значение `zapman` в ключе службы, тесты стратегий, GUI, golden-файлы. Поэтому имя должно быть уникальным только внутри своей папки: `flowseal-z1/general` и `zapman/general` — разные стратегии. Ключ без `/`, с неизвестным происхождением или с вторым `/` — ошибка. Любой другой `*.json` в корне каталога, кроме `catalog.json` и кирпичей, тоже ошибка: стратегия должна лежать в папке своего происхождения.
 
 JSON Schema в `strategies/schema/` генерируется из структур Go (см. [«Что запускать после правки каталога»](#что-запускать-после-правки-каталога)); у каждого файла каталога есть `$schema` с относительным путём к схеме, поэтому редактор подсказывает поля.
 
@@ -75,7 +75,7 @@ JSON Schema в `strategies/schema/` генерируется из структу
 | `lists.json` | именованные наборы списков: `hostlist`, `hostlistExclude`, `ipset`, `ipsetExclude` (пути `lists:`, `user:`, `cat:`) |
 | `targets.json` | именованные цели: `tcp`, `udp`, `l3`, `l7`, `lists` (имена наборов с `hostlist` / `ipset`), `exclude` (наборы с `*Exclude`), `domains`, `excludeDomains`, `anyProtocol`, `payload` |
 | `actions.json` | именованные действия: `desync` и поля атаки из таблиц ниже; `cutoff` — число N (то же, что `nN`) или `"none"` |
-| `flowseal/<имя>.json`, `zapman/<имя>.json` | стратегия: `"spec": 2`, версия (`upstream` + `rev` или `version`, см. [«Версии»](#версии-стратегий-и-игр)), `about`, `rules[]` — пары `{ "target", "action" }` |
+| `flowseal-z1/<имя>.json`, `zapman/<имя>.json` | стратегия: `"spec": 2`, версия (`upstream` + `rev` или `version`, см. [«Версии»](#версии-стратегий-и-игр)), `about`, `rules[]` — пары `{ "target", "action" }` |
 | `games/<id>.json` | игровой модуль: `id` (= имя файла), `title`, `about`, `version`, `order`, `updater`, `options`, свои `lists` (у набора может быть `when`), `rules[]` |
 
 `about` игры — объект `{ "ru": "…", "en": "…" }`: текст под названием игры в окне «Игры». В argv он не попадает, поэтому его правка не меняет `version`.
@@ -200,7 +200,7 @@ Lua для winws2 — только стоковые `bin/lua/zapret-lib.lua` и 
 |---|---|---|
 | `tcp` / `udp` / `l3` / `l7` | `--filter-tcp=` / `--filter-udp=` / `--filter-l3=` / `--filter-l7=` | то же |
 | `payload` | не пишется (фильтр из `l7`) | `--payload=` |
-| `luaPayload` | не пишется | `payload=` на каждой Lua-атаке. Для неизвестных игровых пакетов нужен `all`: одного `--payload=all` недостаточно. У `fake` заменяет фильтры слотов (см. [Fake](#fake)) |
+| `luaPayload` | не пишется | `payload=` на каждой Lua-атаке. Без `luaPayload` Lua-атака берёт фильтр `known`, поэтому одного `--payload=all` недостаточно; в группе `all` генератор сам пишет `payload=all` (см. `anyProtocol`). У `fake` заменяет фильтры слотов (см. [Fake](#fake)) |
 | `hostlist` | `--hostlist=` | то же |
 | `hostlistExclude` | `--hostlist-exclude=` | то же |
 | `hostlistDomains` | `--hostlist-domains=` | то же |
@@ -209,7 +209,7 @@ Lua для winws2 — только стоковые `bin/lua/zapret-lib.lua` и 
 | `ipsetExclude` | `--ipset-exclude=` | то же |
 | `desync` | `--dpi-desync=` | `--lua-desync=<атака>:…` на каждую атаку |
 | `repeats` | `--dpi-desync-repeats=` | `repeats=` у Lua-атак (кроме `multisplit` / `multidisorder`) |
-| `anyProtocol` | `--dpi-desync-any-protocol=1` | `--payload=all`, если нет явного `payload` |
+| `anyProtocol` | `--dpi-desync-any-protocol=1` | `--payload=all`, если нет явного `payload`. В группе `all` без `luaPayload` каждая Lua-атака, кроме `syndata`, получает `payload=all`, как в Game Filter Flowseal z2; у `fake` — фильтры слотов (см. [Fake](#fake)) |
 | `cutoff` | `nN` → `--dpi-desync-cutoff=nN` | `nN` → `--out-range=-nN`; без `cutoff` при TCP/QUIC → `--out-range=-d10` |
 | `cutoff: "none"` | cutoff не пишется | `--out-range` не пишется: обработка продолжается после TLS-handshake |
 | `ttl` | `--dpi-desync-ttl=` | `ip_ttl=` на атаках, которые принимают fooling; число 1–255 |
@@ -249,7 +249,7 @@ Lua для winws2 — только стоковые `bin/lua/zapret-lib.lua` и 
 | значение `!` | как в JSON (встроенный hello zapret) | `cat:fakes/tls_clienthello_www_google_com.bin` — этот файл должен быть в каждом каталоге |
 | TLS-профиль с `fake` в `desync`, слота `tls` нет | zapret берёт встроенный hello | ошибка сборки: у группы нет blob. Неявного hello у winws2 нет, пишите `"tls": ["!"]` |
 | `payload: "all"` / `anyProtocol`, слота `tls` нет | zapret берёт встроенный hello для TLS | TLS hello не подставляется |
-| группа из нескольких слотов (`all`, `discord,stun`), нет `luaPayload` | fake выбирается по типу пакета: TCP — `http` / `tls` / `unknown`, UDP — `quic` / `discord` / `stun` / `unknownUdp` | у каждого слота свой `payload=` у `fake`: `tls` → `tls_client_hello`, `http` → `http_req`, `quic` → `quic_initial`, `discord` → `discord_ip_discovery`, `stun` → `stun`, `unknown` → `~empty,http_req,tls_client_hello`, `unknownUdp` → `~empty,quic_initial,wireguard_initiation,dht,discord_ip_discovery,stun`. Один ref в нескольких слотах — один вызов с фильтрами через запятую. Слоты другого L4 (UDP-слот в TCP-профиле) не пишутся. `unknown` / `unknownUdp` в профиле одновременно с `tcp` и `udp` — ошибка сборки |
+| группа из нескольких слотов (`all`, `discord,stun`), нет `luaPayload` | fake выбирается по типу пакета: TCP — `http` / `tls` / `unknown`, UDP — `quic` / `discord` / `stun` / `unknownUdp` | у каждого слота свой `payload=` у `fake`: `tls` → `tls_client_hello`, `http` → `http_req`, `quic` → `quic_initial`, `discord` → `discord_ip_discovery`, `stun` → `stun`, `unknown` → `~empty,http_req,tls_client_hello`, `unknownUdp` → `~empty,quic_initial,wireguard_initiation,dht,discord_ip_discovery,stun`. В группе `all` слот `unknownUdp` без других UDP-слотов получает `payload=all`, как UDP fake в Game Filter Flowseal z2. Один ref в нескольких слотах — один вызов с фильтрами через запятую. Слоты другого L4 (UDP-слот в TCP-профиле) не пишутся. `unknown` / `unknownUdp` в профиле одновременно с `tcp` и `udp` — ошибка сборки |
 | hex `0x00000000` | как есть | имя blob `hex_00000000` (имя blob не может начинаться с `0x`) |
 | порядок | `fake-tls` **до** `fake-tls-mod` | `tls_mod` — только на последнем ref слота `tls` в группе `tls_client_hello` или с фильтром `tls_client_hello`; этот вызов не сливается с другими слотами. На `!` из `unknown` и других слотов `tls_mod` нет |
 
@@ -318,11 +318,11 @@ Lua для winws2 — только стоковые `bin/lua/zapret-lib.lua` и 
 Берутся только публичные адреса: IPv4 → `/32`, IPv6 → `/128`; частные, loopback, link-local, multicast и `0.0.0.0/8` отбрасываются. Файл списка дописывается атомарно, строки и комментарии пользователя остаются, перевод строк (CRLF / LF) — как в файле. Добавленные адреса и ошибки (одна и та же — один раз) пишутся в журнал главного окна. Сети обновление не использует. Код — [`internal/tools/logips`](../internal/tools/logips/), запуск — `Backend.RunUpdater` в `internal/app`.
 ## Версии стратегий и игр
 
-Версия отвечает на вопрос «чей это argv и с какой правки». В Go: `Strategy.Version()` / `Game.Version()` — строка для людей (`Flowseal 1.10.4 r2`, `Zapman 3`), `Origin()` — `flowseal` или `zapman` (у игр всегда `zapman`). Версия видна в GUI и записывается в ключ службы, чтобы zapman понимал, что служба устарела.
+Версия отвечает на вопрос «чей это argv и с какой правки». В Go: `Strategy.Version()` / `Game.Version()` — строка для людей (`Flowseal z1 1.10.4 r2`, `Zapman 3`), `Origin()` — `flowseal-z1` или `zapman` (у игр всегда `zapman`). Версия видна в GUI и записывается в ключ службы, чтобы zapman понимал, что служба устарела.
 
 | Где | Поля | Смысл |
 |---|---|---|
-| `flowseal/` | `upstream` и `rev` (оба обязательны; `version` здесь запрещён) | `upstream` — первый по дате тег Flowseal, в котором есть последний коммит upstream, менявший `<имя>.bat`. `rev` — 1 + число наших изменений argv после этого тега; с новым тегом `upstream` `rev` снова 1 |
+| `flowseal-z1/` | `upstream` и `rev` (оба обязательны; `version` здесь запрещён) | `upstream` — первый по дате тег Flowseal, в котором есть последний коммит upstream, менявший `<имя>.bat`. `rev` — 1 + число наших изменений argv после этого тега; с новым тегом `upstream` `rev` снова 1 |
 | `zapman/` | `version` (обязателен; `upstream` / `rev` запрещены) | целое ≥ 1, +1 при каждом изменении argv |
 | `games/` | `version` (обязателен) | целое ≥ 1, +1 при каждом изменении argv модуля |
 
@@ -332,9 +332,9 @@ Lua для winws2 — только стоковые `bin/lua/zapret-lib.lua` и 
 
 ### Тесты генератора
 
-Golden-файлы — эталонный argv каждой стратегии: `testdata/golden/<движок>/<gf-off|gf-all>/<имя>.txt`. `gf-off` — Game Filter выключен (порты `12`), `gf-all` — `1024-65535` для TCP и UDP. Стратегии собираются без игр; `general (ALT11)` дополнительно собирается со всеми играми под именем `general (ALT11)+games` (опции по умолчанию) и `general (ALT11)+games+options` (все опции включены). Пути в golden — фиксированные (`C:\zapman\…`), active-fake — дефолты каталога. Переменная `ZAPMAN_SPEC_ROOT` позволяет прогнать тест на другом дереве с `strategies/`, `bin/` и `testdata/golden/`.
+Golden-файлы — эталонный argv каждой стратегии: `testdata/golden/<движок>/<gf-off|gf-all>/<происхождение>/<имя>.txt` (путь — ключ стратегии). `gf-off` — Game Filter выключен (порты `12`), `gf-all` — `1024-65535` для TCP и UDP. Стратегии собираются без игр; `flowseal-z1/general (ALT11)` дополнительно собирается со всеми играми под именем `general (ALT11)+games` (опции по умолчанию) и `general (ALT11)+games+options` (все опции включены). Пути в golden — фиксированные (`C:\zapman\…`), active-fake — дефолты каталога. Переменная `ZAPMAN_SPEC_ROOT` позволяет прогнать тест на другом дереве с `strategies/`, `bin/` и `testdata/golden/`.
 
-Первая строка golden-файла — версия: `# version: flowseal 1.10.4 r2` или `# version: zapman 3`; у `general (ALT11)+games` после стратегии перечислены игры в порядке сборки со значениями опций (`; sky 3; photon 3 ipset=off`). Эта строка — страж: если argv изменился, а версия та же, `TestGolden` падает с `argv changed: bump rev/version`. Любое другое расхождение (или golden без строки версии) — тоже ошибка с подсказкой.
+Первая строка golden-файла — версия: `# version: flowseal z1 1.10.4 r2` или `# version: zapman 3`; у `general (ALT11)+games` после стратегии перечислены игры в порядке сборки со значениями опций (`; sky 3; photon 3 ipset=off`). Эта строка — страж: если argv изменился, а версия та же, `TestGolden` падает с `argv changed: bump rev/version`. Любое другое расхождение (или golden без строки версии) — тоже ошибка с подсказкой.
 
 Как менять argv стратегии:
 
@@ -359,24 +359,24 @@ Golden-файлы — эталонный argv каждой стратегии: `
 
 ## Синхронизация с Flowseal
 
-Стратегии в `flowseal/` — переносы `general*.bat` из [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube). Для работы с ними нужен remote `upstream` с этим репозиторием и `git fetch upstream`. Обе программы читают `.bat` из git (`git show`), без checkout.
+Стратегии в `flowseal-z1/` — переносы `general*.bat` из [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube). Для работы с ними нужен remote `upstream` с этим репозиторием и `git fetch upstream`. Обе программы читают `.bat` из git (`git show`), без checkout. Ветка upstream берётся по происхождению: для `flowseal-z1/` — `upstream/zapret1` (таблица `refs` в [`dev/internal/upstream`](../dev/internal/upstream/upstream.go)). `-ref` задаёт другую ветку или тег.
 
 Разборы изменений upstream — в [`docs/flowseal/`](flowseal/). С PR [#18202](https://github.com/Flowseal/zapret-discord-youtube/pull/18202) ветка `main` Flowseal перешла на zapret2 (`winws2`, `--lua-desync`), а `.bat` zapret1 остались в ветке `upstream/zapret1`. Что поменялось и что из этого перенести к нам — [`zapret2-migration.md`](flowseal/zapret2-migration.md).
 
 ### Какие стратегии отстали: `dev/upstream-versions`
 
 ```text
-go run ./dev/upstream-versions [-git .] [-ref upstream/main] [-dir strategies] [-write]
+go run ./dev/upstream-versions [-git .] [-ref upstream/zapret1] [-dir strategies] [-write]
 ```
 
-Для каждого `flowseal/<имя>.json` программа находит последний коммит `-ref`, менявший `<имя>.bat`, и первый по дате тег upstream, в котором он есть. Учитываются только теги из `-ref` (`--merged`); наши теги `v*` не считаются. Она печатает таблицу: имя, тег в файле, вычисленный тег и статус — `ok`, `outdated`, `no .bat upstream` или `no tag yet`. Если есть статус не `ok`, код выхода 2.
+Для каждого `flowseal-z1/<имя>.json` программа находит последний коммит `-ref`, менявший `<имя>.bat`, и первый по дате тег upstream, в котором он есть. Учитываются только теги из `-ref` (`--merged`); наши теги `v*` не считаются. Она печатает таблицу: имя, тег в файле, вычисленный тег и статус — `ok`, `outdated`, `no .bat upstream` или `no tag yet`. Если есть статус не `ok`, код выхода 2.
 
 `-write` ставит вычисленный `upstream` и `rev: 1` только там, где тег сменился. Сами изменения `.bat` после этого нужно перенести в JSON (следующая программа) и обновить golden.
 
 ### Перенос `.bat` в JSON: `dev/import-flowseal`
 
 ```text
-go run ./dev/import-flowseal [-git .] [-ref upstream/main] [-dir strategies] [-write]
+go run ./dev/import-flowseal [-git .] [-ref upstream/zapret1] [-dir strategies] [-write]
 ```
 
 Программа читает `general*.bat` из `-ref`: склеивает строки с `^`, раскрывает `set "X=…"`, заменяет `%GameFilterTCP%` / `%GameFilterUDP%` на `$gameFilter` и режет профили по `--new`. Каждый профиль она переводит обратно в правило — по сути это таблица генератора winws, прочитанная справа налево:
@@ -391,27 +391,30 @@ go run ./dev/import-flowseal [-git .] [-ref upstream/main] [-dir strategies] [-w
 
 | Статус | Значение |
 |---|---|
-| `same` | argv текущего `flowseal/<имя>.json` совпадает с `.bat` |
+| `same` | argv текущего `flowseal-z1/<имя>.json` совпадает с `.bat` |
 | `changed` | argv другой; ниже печатаются строки различий «ours / Flowseal» |
 | `new` | `.bat` есть, файла стратегии нет |
 | `removed` | файл стратегии есть, `.bat` нет; файл не удаляется |
 | `error` | `.bat` не удалось перевести |
 
-Код выхода: 1 при ошибке; 2, если есть статус не `same` и файл не записан, или есть `removed`; иначе 0. `-write` пишет `flowseal/<имя>.json` для `changed` и `new`: `upstream` — тег `.bat`, `rev: 1`, `about` сохраняется. Файлы со статусом `same` не трогаются (остаются байт в байт). После записи — `go generate ./internal/spec` и golden.
+Код выхода: 1 при ошибке; 2, если есть статус не `same` и файл не записан, или есть `removed`; иначе 0. `-write` пишет `flowseal-z1/<имя>.json` для `changed` и `new`: `upstream` — тег `.bat`, `rev: 1`, `about` сохраняется. Файлы со статусом `same` не трогаются (остаются байт в байт). После записи — `go generate ./internal/spec` и golden.
 
 На теге `1.10.4` (и на ветке `flowseal/processed`) все 22 файла дают `same`; тег `1.10.4` проверяет `TestImport` (он пропускается, если нет git или этого тега).
 
 #### Две добавки для winws2
 
-В `.bat` нет двух вещей, которые нужны winws2, и импорт выводит их сам ([`derive.go`](../dev/import-flowseal/derive.go)) и пишет в правила. При сравнении они добавляются и к argv `.bat`, поэтому `same` остаётся `same`; любое другое различие видно как обычно. На argv winws эти добавки не влияют.
+В `.bat` нет двух вещей, которые нужны winws2, и импорт выводит их сам ([`derive.go`](../dev/import-flowseal/derive.go)) и пишет в правила. Обе добавки попадают и в argv winws (кроме `payload` цели — он только для winws2), поэтому при сравнении они добавляются и к argv `.bat`: `same` остаётся `same`, любое другое различие видно как обычно. Работу winws они не меняют: без `--dpi-desync-any-protocol` winws и так обрабатывает в этих профилях только payload из таблицы ниже.
 
-`--filter-l7` выводится, только если в профиле `.bat` нет ни `--filter-l7`, ни `--dpi-desync-any-protocol`. Должна подойти ровно одна строка таблицы, иначе — ошибка с именем `.bat` и номером профиля:
+`--filter-l7` или `payload` выводится, только если в профиле `.bat` нет ни `--filter-l7`, ни `--dpi-desync-any-protocol`. Должна подойти ровно одна строка таблицы, иначе — ошибка с именем `.bat` и номером профиля:
 
-| Фильтр | Порты | `fake.http` | `--filter-l7` |
-|---|---|---|---|
-| только `--filter-udp` | `443` | — | `quic` |
-| только `--filter-tcp` | из `80, 443, 2053, 2083, 2087, 2096, 8443` | нет | `tls` |
-| только `--filter-tcp` | те же, есть `80` | есть | `tls,http` |
+| Фильтр | Порты | `fake.http` | `--filter-l7` | `payload` (winws2) |
+|---|---|---|---|---|
+| только `--filter-udp` | `443` | — | `quic` | — |
+| только `--filter-tcp` | из `443, 2053, 2083, 2087, 2096, 8443` | нет | `tls` | — |
+| только `--filter-tcp` | из тех же и `80`, есть `80` | нет | — | `tls_client_hello,http_req` |
+| только `--filter-tcp` | из тех же и `80`, есть `80` | есть | `tls,http` | — |
+
+Профиль с портом `80` без `fake.http` получает не `--filter-l7`, а только `payload`: winws обрабатывает в нём и HTTP, а `--filter-l7=tls` убрал бы HTTP из профиля. Так argv winws совпадает с `.bat`, а winws2 получает `--payload=tls_client_hello,http_req` — как в `general*.bat` zapret2 у Flowseal (`upstream/main`). Это цели `web-general` и `web-ipset` в `targets.json`.
 
 `--dpi-desync-fake-tls=!` (встроенный hello) добавляется, если в профиле есть `--dpi-desync-fake-tls-mod`, но нет `--dpi-desync-fake-tls` и нет `--dpi-desync-any-protocol`: winws берёт этот hello неявно, а у winws2 неявного TLS fake нет. Профили Game Filter с `any-protocol` hello не получают — иначе он ушёл бы на все payload.
 
@@ -441,7 +444,7 @@ go run ./dev/import-flowseal [-git .] [-ref upstream/main] [-dir strategies] [-w
 |---|---|---|
 | `language` | `ru`, `en`, `""` (язык Windows) | `""` |
 | `engine` | `winws`, `winws2` | `winws` |
-| `strategy` | имя стратегии каталога; `""` — не выбрана | `""` |
+| `strategy` | ключ стратегии каталога `<происхождение>/<имя>`, например `flowseal-z1/general`; `""` — не выбрана. Ровно один `/`, части не пустые, без `\:*?"<>|` и пробелов по краям | `""` |
 | `games` | ID включённых игровых модулей (`sky`, `photon`) | `[]` |
 | `gameOptions` | опции игр, отличные от `default`: `{ "<игра>": { "<опция>": bool } }`; проверяется только синтаксис имён, наличие игры и опции в каталоге проверяет `engine.Games` (см. [«Опции игр»](#опции-игр)) | нет поля |
 | `gameFilter` | `disabled`, `all`, `tcp`, `udp` | `disabled` |
@@ -488,8 +491,8 @@ go run ./dev/import-flowseal [-git .] [-ref upstream/main] [-dir strategies] [-w
 
 | Значение | Тип | Что |
 |---|---|---|
-| `zapman` | REG_SZ | имя стратегии (его же пишет PowerShell-версия) |
-| `zapmanVersion` | REG_SZ | `Strategy.Version()`, например `Flowseal 1.10.4 r3` |
+| `zapman` | REG_SZ | ключ стратегии `<происхождение>/<имя>` (PowerShell-версия пишет сюда имя) |
+| `zapmanVersion` | REG_SZ | `Strategy.Version()`, например `Flowseal z1 1.10.4 r3` |
 | `zapmanGames` | REG_MULTI_SZ | включённые игры с версиями и значениями опций, например `sky 3`, `photon 3 ipset=off` |
 | `zapmanHash` | REG_SZ | SHA256 (hex) ImagePath |
 
@@ -515,7 +518,7 @@ go run ./dev/import-flowseal [-git .] [-ref upstream/main] [-dir strategies] [-w
 - `netreset` — `Reset`: `netsh winsock reset`, `netsh int ip reset all`, `netsh winhttp reset proxy`, `ipconfig /flushdns` с логом как у PowerShell-версии; если шаг не удался, остальные всё равно выполняются, а итог — `ErrFailed`. `Reboot` — `shutdown /r /f /t 0`.
 - `web` — `Client`: `LatestRelease` (последний опубликованный релиз: тег и SHA256 его `zapman-<тег>.zip` из поля `digest`, если GitHub его даёт; лимит 8 с), `DownloadRelease` (этот zip в память по адресу `releases/download/<тег>/zapman-<тег>.zip`, с прогрессом, лимит 10 мин и 256 МБ; при SHA256 — сверка), `DownloadIPSet` (в `user/ipset-all.txt`, атомарно, с прогрессом), `CheckHosts` (первая и последняя строка шаблона Flowseal в системном hosts), `OpenHosts` (Notepad).
 - `diag` — `Checker.Report`: те же 18 проверок, что в PowerShell-версии (ID, тексты, порядок); `Checker.Do` — действия `remove-services`, `remove-windivert`, `discord-cache`. Система — интерфейс `System` (`NewSystem()` — настоящая).
-- `stratest` — тесты стратегий без службы (аналог `Invoke-ZapmanStrategyTestsCore`). `New(layout, catalog, config)` — настоящий `Tester`; запуск — `Run(ctx, Request, Sink)`. До тестов проверяются права администратора, `curl.exe` (сначала PATH, затем System32) и то, что служба `zapret` не установлена. Для каждой стратегии: стоп всех `winws` / `winws2`, TCP timestamps, `Layout.Build` + `Runner.Run` (готовность — окно старта 2 с), тесты, стоп. Стандартные тесты — 17 целей: curl HTTP / TLS1.2 / TLS1.3 и ping (ICMP, IPv4). DPI-тесты — набор TCP 16-20 из [hyperion-cs/dpi-checkers](https://github.com/hyperion-cs/dpi-checkers) (`MONITOR_HOST` — одна своя цель без загрузки набора). Лучшая стратегия — та, у которой больше `OK`, при равенстве — больше удачных ping (как в PowerShell-версии; лучшей может оказаться и стратегия с 0 `OK`). Результат пишется в `test-results/test_results_<дата>.txt` (UTF-8 с BOM, CRLF). Режим IPSet и возврат службы и движка, что работали до тестов, — забота вызывающего (`internal/app`, `RunTests`).
+- `stratest` — тесты стратегий без службы (аналог `Invoke-ZapmanStrategyTestsCore`). `New(layout, catalog, config)` — настоящий `Tester`; запуск — `Run(ctx, Request, Sink)`. До тестов проверяются права администратора, `curl.exe` (сначала PATH, затем System32) и то, что служба `zapret` не установлена. Для каждой стратегии: стоп всех `winws` / `winws2`, TCP timestamps, `Layout.Build` + `Runner.Run` (готовность — окно старта 2 с), тесты, стоп. Стандартные тесты — 18 целей: curl HTTP / TLS1.2 / TLS1.3 и ping (ICMP, IPv4). Цель с `http://` (`DiscordHTTP80`, профили TCP 80) проверяется только HTTP; TLS1.2 и TLS1.3 у неё — `n/a`, в аналитике они не считаются. DPI-тесты — набор TCP 16-20 из [hyperion-cs/dpi-checkers](https://github.com/hyperion-cs/dpi-checkers) (`MONITOR_HOST` — одна своя цель без загрузки набора). Лучшая стратегия — та, у которой больше `OK`, при равенстве — больше удачных ping (как в PowerShell-версии; лучшей может оказаться и стратегия с 0 `OK`). Результат пишется в `test-results/test_results_<дата>.txt` (UTF-8 с BOM, CRLF). Режим IPSet и возврат службы и движка, что работали до тестов, — забота вызывающего (`internal/app`, `RunTests`).
 
 Проверять эти инструменты вживую на Windows удобно маленькими программами в `.local/` (папка в `.gitignore`, в репозитории их нет): без прав администратора — версия, hosts, отчёт диагностики, ping; из консоли администратора — тесты стратегий (служба `zapret` должна быть удалена). Проще всего — запустить сам `zapman.exe` (см. ниже).
 

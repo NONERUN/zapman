@@ -1,7 +1,7 @@
 // Command upstream-versions compares the upstream tag of each Flowseal
 // strategy with the upstream repository.
 //
-// For each strategies/flowseal/<name>.json it finds the last commit of the
+// For each strategies/flowseal-z1/<name>.json it finds the last commit of the
 // ref that changes <name>.bat, and the first upstream tag (by creator date)
 // that has this commit. It writes a table: name, file tag, computed tag,
 // status. Status is ok, outdated, no .bat upstream or no tag yet.
@@ -10,7 +10,7 @@
 // file where the tag is different. Then do the sync of the strategy with
 // the .bat file of that tag.
 //
-//	go run ./dev/upstream-versions [-git dir] [-ref upstream/main] [-dir strategies] [-write]
+//	go run ./dev/upstream-versions [-git dir] [-ref upstream/zapret1] [-dir strategies] [-write]
 package main
 
 import (
@@ -32,7 +32,7 @@ import (
 
 type options struct {
 	Git   string // git folder with the upstream ref
-	Ref   string // upstream ref
+	Ref   string // upstream ref; empty: the ref of the origin
 	Dir   string // catalog folder
 	Write bool   // write the computed tags
 }
@@ -40,7 +40,7 @@ type options struct {
 func main() {
 	var o options
 	flag.StringVar(&o.Git, "git", ".", "git folder with the upstream ref")
-	flag.StringVar(&o.Ref, "ref", upstream.DefaultRef, "upstream ref")
+	flag.StringVar(&o.Ref, "ref", "", "upstream ref or tag; empty: the upstream branch of flowseal-z1 (upstream/zapret1)")
 	flag.StringVar(&o.Dir, "dir", "strategies", "catalog folder")
 	flag.BoolVar(&o.Write, "write", false, "set upstream to the computed tag and rev to 1 where the tag changed")
 	flag.Parse()
@@ -101,16 +101,23 @@ func run(o options, w io.Writer) (int, error) {
 	return bad, nil
 }
 
-// scan reads the flowseal/ strategies and finds their upstream tags.
+// scan reads the flowseal-z1/ strategies and finds their upstream tags.
 func scan(o options) ([]row, error) {
-	files, err := filepath.Glob(filepath.Join(o.Dir, string(spec.OriginFlowseal), "*.json"))
+	files, err := filepath.Glob(filepath.Join(o.Dir, string(spec.OriginFlowsealZ1), "*.json"))
 	if err != nil {
 		return nil, err
 	}
 	if len(files) == 0 {
-		return nil, fmt.Errorf("no strategies in %s", filepath.Join(o.Dir, string(spec.OriginFlowseal)))
+		return nil, fmt.Errorf("no strategies in %s", filepath.Join(o.Dir, string(spec.OriginFlowsealZ1)))
 	}
 	sort.Strings(files)
+	if o.Ref == "" {
+		ref, err := upstream.Ref(spec.OriginFlowsealZ1)
+		if err != nil {
+			return nil, err
+		}
+		o.Ref = ref
+	}
 	repo := upstream.Repo{Dir: o.Git, Ref: o.Ref}
 	var rows []row
 	for _, f := range files {

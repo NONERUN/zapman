@@ -7,7 +7,7 @@
 //
 // The golden files in testdata/golden hold the argv of each strategy. The
 // first line is the version of the strategy and of its games
-// ("# version: flowseal 1.10.4 r2"). The Go builder owns them: after a
+// ("# version: flowseal z1 1.10.4 r2"). The Go builder owns them: after a
 // change of the output, increase rev or version of each changed strategy or
 // game, run go test ./internal/spec -run "Golden|Edge" -update and examine
 // the diff. When the argv changes and the version line does not change,

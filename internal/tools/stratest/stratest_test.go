@@ -155,7 +155,7 @@ func TestStandard(t *testing.T) {
 		"[OK] curl.exe found",
 		"Engine: winws",
 		"Test type: standard",
-		"[INFO] Targets: 17",
+		"[INFO] Targets: 18",
 		"                 Mode: STANDARD",
 		"                 Total configs:  3",
 		"  [1/3] good",
@@ -165,11 +165,12 @@ func TestStandard(t *testing.T) {
 		"  > winws.exe stopped at start with code 0x00000001.\nLast output: bad",
 		"  DiscordMain              HTTP:OK    TLS1.2:OK    TLS1.3:UNSUP | Ping: 24 ms",
 		"  DiscordMain              HTTP:OK    TLS1.2:SSL   TLS1.3:UNSUP | Ping: 24 ms",
+		"  DiscordHTTP80            HTTP:OK    TLS1.2:n/a   TLS1.3:n/a   | Ping: 24 ms",
 		"  Quad9DNS9999             Ping: Timeout",
 		"All tests finished.",
 		"=== ANALYTICS ===",
-		"good : HTTP OK:  24, ERR:   0, UNSUP:  12, Ping OK:  16, Fail:   1",
-		"bad  : HTTP OK:  12, ERR:  12, UNSUP:  12, Ping OK:  16, Fail:   1",
+		"good : HTTP OK:  25, ERR:   0, UNSUP:  12, Ping OK:  17, Fail:   1",
+		"bad  : HTTP OK:  13, ERR:  12, UNSUP:  12, Ping OK:  17, Fail:   1",
 		"Best config: good",
 	} {
 		s.has(t, l)
@@ -178,18 +179,21 @@ func TestStandard(t *testing.T) {
 		t.Fatalf("results %+v", s.results)
 	}
 	g := s.results[0]
-	if g.Kind != "standard" || len(g.Targets) != 17 {
+	if g.Kind != "standard" || len(g.Targets) != 18 {
 		t.Fatalf("good %+v", g)
 	}
 	if want := (Target{Name: "DiscordMain", HTTP: "OK", TLS12: "OK", TLS13: "UNSUP", Ping: "24 ms"}); g.Targets[0] != want {
 		t.Errorf("target 0 %+v", g.Targets[0])
 	}
-	if want := (Target{Name: "Quad9DNS9999", Ping: "Timeout"}); g.Targets[16] != want {
-		t.Errorf("target 16 %+v", g.Targets[16])
+	if want := (Target{Name: "DiscordHTTP80", HTTP: "OK", TLS12: "n/a", TLS13: "n/a", Ping: "24 ms"}); g.Targets[12] != want {
+		t.Errorf("target 12 %+v", g.Targets[12])
+	}
+	if want := (Target{Name: "Quad9DNS9999", Ping: "Timeout"}); g.Targets[17] != want {
+		t.Errorf("target 17 %+v", g.Targets[17])
 	}
 	want := Summary{Type: Standard, Best: "good", Rows: []SumRow{
-		{Name: "good", OK: 24, Unsup: 12, PingOK: 16, PingFail: 1},
-		{Name: "bad", OK: 12, Err: 12, Unsup: 12, PingOK: 16, PingFail: 1},
+		{Name: "good", OK: 25, Unsup: 12, PingOK: 17, PingFail: 1},
+		{Name: "bad", OK: 13, Err: 12, Unsup: 12, PingOK: 17, PingFail: 1},
 	}}
 	if s.sum == nil || s.sum.Best != want.Best || !slices.Equal(s.sum.Rows, want.Rows) {
 		t.Errorf("summary %+v", s.sum)
@@ -208,7 +212,7 @@ func TestStandard(t *testing.T) {
 		"\uFEFFConfig: good (Type: standard)\r\n  DiscordMain : HTTP:OK    TLS1.2:OK    TLS1.3:UNSUP | Ping: 24 ms\r\n",
 		"Config: broken (Type: fail)\r\n  winws.exe stopped at start with code 0x00000001.\r\n  Last output: bad\r\n\r\n",
 		"  Quad9DNS9999 :  | Ping: Timeout\r\n",
-		"=== ANALYTICS ===\r\ngood : HTTP OK:  24",
+		"=== ANALYTICS ===\r\ngood : HTTP OK:  25",
 		"Best strategy: good\r\n",
 	} {
 		if !strings.Contains(text, sub) {
@@ -397,7 +401,7 @@ func TestClassify(t *testing.T) {
 
 func TestTargets(t *testing.T) {
 	ts := StdTargets()
-	if len(ts) != 17 {
+	if len(ts) != 18 {
 		t.Fatalf("%d targets", len(ts))
 	}
 	if ts[0] != (StdTarget{Name: "DiscordMain", URL: "https://discord.com", PingHost: "discord.com"}) {

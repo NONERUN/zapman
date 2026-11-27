@@ -1,6 +1,6 @@
 # Заметки о Flowseal
 
-Здесь — разборы изменений в [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube), из которого взяты стратегии `strategies/flowseal/`: что поменялось upstream, кто и почему это предложил, что из этого стоит перенести в zapman.
+Здесь — разборы изменений в [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube), из которого взяты стратегии `strategies/flowseal-z1/`: что поменялось upstream, кто и почему это предложил, что из этого стоит перенести в zapman.
 
 Это заметки для разработчика, а не описание того, как работает zapman сейчас. Как работает — [`docs/dev.md`](../dev.md), синхронизация с upstream — [«Синхронизация с Flowseal»](../dev.md#синхронизация-с-flowseal). Папки нет в архиве релиза (как и `docs/dev.md`).
 

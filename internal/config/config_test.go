@@ -54,7 +54,7 @@ func TestLoadPowerShell(t *testing.T) {
 
 func TestLoadFieldErrors(t *testing.T) {
 	path := filepath.Join(t.TempDir(), FileName)
-	data := `{"engine":"winws3","gameFilter":true,"language":"de","games":["sky","sky"],"gameOptions":{"photon":{"Ipset":true}},"strategy":"a/b","trayWatch":"yes","autoUpdateCheck":false}`
+	data := `{"engine":"winws3","gameFilter":true,"language":"de","games":["sky","sky"],"gameOptions":{"photon":{"Ipset":true}},"strategy":"a/b/c","trayWatch":"yes","autoUpdateCheck":false}`
 	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -85,6 +85,19 @@ func TestLoadFieldErrors(t *testing.T) {
 	}
 }
 
+func TestCheckStrategy(t *testing.T) {
+	for _, s := range []string{"", "flowseal-z1/general", "zapman/general (ALT11 Photon)"} {
+		if err := checkStrategy(&Config{Strategy: s}); err != nil {
+			t.Errorf("%q: %v", s, err)
+		}
+	}
+	for _, s := range []string{"general", "/general", "flowseal-z1/", "a/b/c", `a\b`, "a/b:c", " a/b", "a/b ", "a /b", "a/ b"} {
+		if err := checkStrategy(&Config{Strategy: s}); err == nil {
+			t.Errorf("%q: no error", s)
+		}
+	}
+}
+
 func TestLoadNotJSON(t *testing.T) {
 	path := filepath.Join(t.TempDir(), FileName)
 	if err := os.WriteFile(path, []byte("{"), 0o644); err != nil {
@@ -112,7 +125,7 @@ func TestSaveRoundTrip(t *testing.T) {
 	c.SetGame("photon", true)
 	c.SetGame("sky", false)
 	c.SetGame("akey", true)
-	c.Strategy = "general (ALT11)"
+	c.Strategy = "flowseal-z1/general (ALT11)"
 	c.GameOptions = map[string]map[string]bool{"photon": {"ipset": true}}
 	if err := Save(path, &c); err != nil {
 		t.Fatal(err)
@@ -124,7 +137,7 @@ func TestSaveRoundTrip(t *testing.T) {
 	want := `{
   "language": "",
   "engine": "winws2",
-  "strategy": "general (ALT11)",
+  "strategy": "flowseal-z1/general (ALT11)",
   "games": [
     "akey",
     "photon"

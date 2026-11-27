@@ -39,11 +39,13 @@ var goldenCases = []struct {
 	{"gf-all", GameFilter{TCP: "1024-65535", UDP: "1024-65535"}},
 }
 
-// gamesGolden is the golden name of ALT11 with all games and the default
+// gamesBase is the strategy that TestGolden also builds with games.
+// gamesGolden is the golden key of ALT11 with all games and the default
 // option values. gamesOptionsGolden has all options on.
 const (
-	gamesGolden        = "general (ALT11)+games"
-	gamesOptionsGolden = "general (ALT11)+games+options"
+	gamesBase          = "flowseal-z1/general (ALT11)"
+	gamesGolden        = gamesBase + "+games"
+	gamesOptionsGolden = gamesBase + "+games+options"
 )
 
 // allOptionsOn gives copies of the games with all options on.
@@ -65,8 +67,8 @@ func allOptionsOn(t *testing.T, games []*Game) []*Game {
 }
 
 // TestGolden compares the argv of each strategy in strategies/ with
-// testdata/golden. The strategies are built without games. "general
-// (ALT11)" is also built with all games, as gamesGolden and
+// testdata/golden/<engine>/<case>/<origin>/<name>.txt. The strategies are
+// built without games. gamesBase is also built with all games, as gamesGolden and
 // gamesOptionsGolden. ZAPMAN_SPEC_ROOT
 // can point to another tree with strategies/, bin/ and testdata/golden/.
 func TestGolden(t *testing.T) {
@@ -78,7 +80,7 @@ func TestGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	names, err := cat.StrategyNames()
+	names, err := cat.StrategyKeys()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +100,7 @@ func TestGolden(t *testing.T) {
 			continue
 		}
 		all = append(all, goldenStrategy{name, st, nil})
-		if name == "general (ALT11)" {
+		if name == gamesBase {
 			all = append(all, goldenStrategy{gamesGolden, st, cat.Games},
 				goldenStrategy{gamesOptionsGolden, st, allOptionsOn(t, cat.Games)})
 		}
@@ -107,7 +109,7 @@ func TestGolden(t *testing.T) {
 	for _, s := range all {
 		for _, eng := range []Engine{Winws, Winws2} {
 			for _, c := range goldenCases {
-				golden := filepath.Join(root, "testdata", "golden", string(eng), c.name, s.name+".txt")
+				golden := filepath.Join(root, "testdata", "golden", string(eng), c.name, filepath.FromSlash(s.name)+".txt")
 				lines, err := Build(s.st, s.games, eng, goldenPaths, c.gf)
 				if err != nil {
 					t.Errorf("%s %s %s: %v", s.name, eng, c.name, err)
@@ -149,7 +151,7 @@ var errBump = errors.New("argv changed: bump rev/version")
 
 // goldenHeader gives the first line of a golden file: the version of the
 // strategy and of each game, for example
-// "# version: flowseal 1.10.4 r3; sky 3; photon 3 ipset=off".
+// "# version: flowseal z1 1.10.4 r3; sky 3; photon 3 ipset=off".
 func goldenHeader(st *Strategy, games []*Game) string {
 	h := versionPrefix + strings.ToLower(st.Version())
 	for _, g := range games {
@@ -195,8 +197,8 @@ func checkGolden(got, want string) error {
 
 func TestCheckGolden(t *testing.T) {
 	const (
-		v1 = versionPrefix + "flowseal 1.10.4 r1\n"
-		v2 = versionPrefix + "flowseal 1.10.4 r2\n"
+		v1 = versionPrefix + "flowseal z1 1.10.4 r1\n"
+		v2 = versionPrefix + "flowseal z1 1.10.4 r2\n"
 		a  = "--wf-udp=443\n--filter-udp=443\n"
 		b  = "--wf-udp=443\n--filter-udp=444\n"
 	)

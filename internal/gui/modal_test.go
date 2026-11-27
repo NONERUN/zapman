@@ -113,7 +113,7 @@ func TestModalPaths(t *testing.T) {
 		{name: "strategy install error, then close", prepare: func(e *flowEnv) {
 			e.f.FailNext("Install", errSample)
 			e.sh.on(WinStrategy, func() {
-				e.a.StrategyInstall("general", string(spec.Winws))
+				e.a.StrategyInstall("flowseal-z1/general", string(spec.Winws))
 				e.later(func() {
 					e.oneError()
 					e.sh.userClose(e.a, WinStrategy)
@@ -123,7 +123,7 @@ func TestModalPaths(t *testing.T) {
 		{name: "strategy run error, then close", prepare: func(e *flowEnv) {
 			e.f.FailNext("Run", errSample)
 			e.sh.on(WinStrategy, func() {
-				e.a.StrategyRun("general", string(spec.Winws))
+				e.a.StrategyRun("flowseal-z1/general", string(spec.Winws))
 				e.later(func() {
 					e.oneError()
 					e.sh.userClose(e.a, WinStrategy)
@@ -177,7 +177,7 @@ func TestModalPaths(t *testing.T) {
 		{name: "tests suspend error", svc: true, prepare: func(e *flowEnv) {
 			e.f.FailNext("SuspendService", errSample)
 			e.sh.on(WinStrategy, func() { e.a.StrategyTests(string(spec.Winws)) })
-			e.sh.on(WinTestsSetup, func() { e.a.TestsStart("standard", []string{"general"}) })
+			e.sh.on(WinTestsSetup, func() { e.a.TestsStart("standard", []string{"flowseal-z1/general"}) })
 			e.sh.on(WinTests, func() {
 				e.t.Error("the tests window opened after the suspend failed")
 				e.later(func() {
@@ -189,7 +189,7 @@ func TestModalPaths(t *testing.T) {
 		{name: "tests error, then close", prepare: func(e *flowEnv) {
 			e.f.FailNext("RunTests", errSample)
 			e.sh.on(WinStrategy, func() { e.a.StrategyTests(string(spec.Winws)) })
-			e.sh.on(WinTestsSetup, func() { e.a.TestsStart("standard", []string{"general"}) })
+			e.sh.on(WinTestsSetup, func() { e.a.TestsStart("standard", []string{"flowseal-z1/general"}) })
 			e.sh.on(WinTests, func() {
 				e.later(func() {
 					eventually(e.t, func() bool { return e.a.TestsView().Done })
@@ -200,7 +200,7 @@ func TestModalPaths(t *testing.T) {
 		{name: "tests close while they run", prepare: func(e *flowEnv) {
 			e.f.Delay = time.Hour
 			e.sh.on(WinStrategy, func() { e.a.StrategyTests(string(spec.Winws)) })
-			e.sh.on(WinTestsSetup, func() { e.a.TestsStart("dpi", []string{"general"}) })
+			e.sh.on(WinTestsSetup, func() { e.a.TestsStart("dpi", []string{"flowseal-z1/general"}) })
 			e.sh.on(WinTests, func() {
 				e.later(func() {
 					if e.sh.userClose(e.a, WinTests) {
@@ -214,7 +214,7 @@ func TestModalPaths(t *testing.T) {
 		{name: "tests restore error", svc: true, prepare: func(e *flowEnv) {
 			e.f.FailNext("RestoreService", errSample)
 			e.sh.on(WinStrategy, func() { e.a.StrategyTests(string(spec.Winws)) })
-			e.sh.on(WinTestsSetup, func() { e.a.TestsStart("standard", []string{"general"}) })
+			e.sh.on(WinTestsSetup, func() { e.a.TestsStart("standard", []string{"flowseal-z1/general"}) })
 			e.sh.on(WinTests, func() {
 				e.later(func() {
 					eventually(e.t, func() bool { return e.a.TestsView().Done })

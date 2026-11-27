@@ -12,11 +12,11 @@ const tagPattern = `^[0-9A-Za-z][0-9A-Za-z._-]*$`
 var tagRe = regexp.MustCompile(tagPattern)
 
 // checkVersion checks the version fields of a strategy for its origin. A
-// flowseal/ strategy has upstream and rev. A zapman/ strategy has version.
+// strategy of an upstream origin (flowseal-z1/) has upstream and rev. A
+// zapman/ strategy has version.
 func (s *Strategy) checkVersion() error {
 	f := &s.StrategyFile
-	switch s.origin {
-	case OriginFlowseal:
+	if s.origin.Upstream() {
 		if f.Version != 0 {
 			return fmt.Errorf("%s: version is for %s/ strategies. Use upstream and rev.", s.file, OriginZapman)
 		}
@@ -26,21 +26,21 @@ func (s *Strategy) checkVersion() error {
 		if f.Rev < 1 {
 			return fmt.Errorf("%s: rev must be 1 or more", s.file)
 		}
-	case OriginZapman:
-		if f.Upstream != "" || f.Rev != 0 {
-			return fmt.Errorf("%s: upstream and rev are for %s/ strategies. Use version.", s.file, OriginFlowseal)
-		}
-		if f.Version < 1 {
-			return fmt.Errorf("%s: version must be 1 or more", s.file)
-		}
+		return nil
+	}
+	if f.Upstream != "" || f.Rev != 0 {
+		return fmt.Errorf("%s: upstream and rev are for %s/ strategies. Use version.", s.file, OriginFlowsealZ1)
+	}
+	if f.Version < 1 {
+		return fmt.Errorf("%s: version must be 1 or more", s.file)
 	}
 	return nil
 }
 
 // Version gives the origin and the version of the strategy for people:
-// "Flowseal 1.10.4 r2" or "Zapman 3".
+// "Flowseal z1 1.10.4 r2" or "Zapman 3".
 func (s *Strategy) Version() string {
-	if s.origin == OriginFlowseal {
+	if s.origin.Upstream() {
 		return fmt.Sprintf("%s %s r%d", s.origin.Title(), s.Upstream, s.Rev)
 	}
 	return s.origin.Title() + " " + strconv.Itoa(s.StrategyFile.Version)
