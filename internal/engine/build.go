@@ -60,6 +60,16 @@ func (l Layout) Build(cat *spec.Catalog, cfg *config.Config) (*Build, error) {
 		return nil, err
 	}
 	b := &Build{Strategy: st, Games: games, Engine: cfg.Engine, Exe: exe, Bin: l.Bin, Lines: lines}
+	if err := checkPath("exe", exe); err != nil {
+		return nil, err
+	}
+	if err := checkPath("bin", l.Bin); err != nil {
+		return nil, err
+	}
+	// spec.Build checks the lines; this checks the full text with --chdir.
+	if err := spec.CheckArgv(cfg.Engine, p, []string{b.Args()}); err != nil {
+		return nil, err
+	}
 	if err := checkLength(b.CommandLine()); err != nil {
 		return nil, err
 	}
@@ -93,6 +103,16 @@ func Games(cat *spec.Catalog, cfg *config.Config) ([]*spec.Game, error) {
 		games = append(games, g)
 	}
 	return games, nil
+}
+
+// checkPath gives an error when the path has a quote or a control
+// character. The command line puts the path in quotes, and such a path can
+// end the quotes and add engine args.
+func checkPath(name, path string) error {
+	if strings.ContainsFunc(path, func(r rune) bool { return r == '"' || r < 0x20 || r == 0x7f }) {
+		return fmt.Errorf("the %s path has a quote or a control character: %q", name, path)
+	}
+	return nil
 }
 
 // checkLength gives an error when the command line is longer than

@@ -18,10 +18,10 @@ const GameFilterPort = "$gameFilter"
 // Target.Lists holds hostlist and ipset refs. A bundle in Target.Exclude
 // holds hostlistExclude and ipsetExclude refs.
 type Bundle struct {
-	Hostlist        []string `json:"hostlist,omitempty" doc:"--hostlist= refs (lists:, user: or bin: path)"`
-	HostlistExclude []string `json:"hostlistExclude,omitempty" doc:"--hostlist-exclude= refs"`
-	Ipset           []string `json:"ipset,omitempty" doc:"--ipset= refs"`
-	IpsetExclude    []string `json:"ipsetExclude,omitempty" doc:"--ipset-exclude= refs"`
+	Hostlist        []string `json:"hostlist,omitempty" doc:"--hostlist= refs (lists:, user: or bin: path)" schema:"pattern=fileref"`
+	HostlistExclude []string `json:"hostlistExclude,omitempty" doc:"--hostlist-exclude= refs" schema:"pattern=fileref"`
+	Ipset           []string `json:"ipset,omitempty" doc:"--ipset= refs" schema:"pattern=fileref"`
+	IpsetExclude    []string `json:"ipsetExclude,omitempty" doc:"--ipset-exclude= refs" schema:"pattern=fileref"`
 }
 
 // GameBundle is a bundle of a game module. When is the name of a game
@@ -48,14 +48,14 @@ const MaxGameOptions = 4
 type Target struct {
 	TCP            []string `json:"tcp,omitempty" doc:"TCP ports: N or N-M; $gameFilter is the Game Filter ports" schema:"pattern=port"`
 	UDP            []string `json:"udp,omitempty" doc:"UDP ports: N or N-M; $gameFilter is the Game Filter ports" schema:"pattern=port"`
-	L3             string   `json:"l3,omitempty" doc:"--filter-l3= (ipv4 or ipv6)"`
+	L3             string   `json:"l3,omitempty" doc:"--filter-l3= (ipv4 or ipv6)" schema:"pattern=l3"`
 	L7             []string `json:"l7,omitempty" doc:"--filter-l7= names" schema:"items=l7"`
 	Lists          []string `json:"lists,omitempty" doc:"bundle names with hostlist / ipset refs" schema:"pattern=name"`
 	Exclude        []string `json:"exclude,omitempty" doc:"bundle names with hostlistExclude / ipsetExclude refs" schema:"pattern=name"`
-	Domains        []string `json:"domains,omitempty" doc:"--hostlist-domains="`
-	ExcludeDomains []string `json:"excludeDomains,omitempty" doc:"--hostlist-exclude-domains="`
+	Domains        []string `json:"domains,omitempty" doc:"--hostlist-domains=" schema:"pattern=domain"`
+	ExcludeDomains []string `json:"excludeDomains,omitempty" doc:"--hostlist-exclude-domains=" schema:"pattern=domain"`
 	AnyProtocol    bool     `json:"anyProtocol,omitempty" doc:"winws --dpi-desync-any-protocol=1; winws2 --payload=all"`
-	Payload        string   `json:"payload,omitempty" doc:"winws2 --payload= group; only when the group from l7 / anyProtocol is not correct"`
+	Payload        string   `json:"payload,omitempty" doc:"winws2 --payload= group; only when the group from l7 / anyProtocol is not correct" schema:"pattern=payload"`
 }
 
 // Action is a desync preset (strategies/actions.json).
@@ -64,29 +64,29 @@ type Action struct {
 	Repeats           *int     `json:"repeats,omitempty" doc:"--dpi-desync-repeats= / repeats="`
 	TTL               *int     `json:"ttl,omitempty" doc:"--dpi-desync-ttl= / ip_ttl=" schema:"min=1,max=255"`
 	Cutoff            *Cutoff  `json:"cutoff,omitempty" doc:"number of packets (winws nN) or \"none\""`
-	SplitPos          string   `json:"splitPos,omitempty" doc:"--dpi-desync-split-pos= / pos="`
+	SplitPos          string   `json:"splitPos,omitempty" doc:"--dpi-desync-split-pos= / pos=" schema:"pattern=splitpos"`
 	Seqovl            *int     `json:"seqovl,omitempty" doc:"--dpi-desync-split-seqovl= / seqovl="`
-	SeqovlPattern     string   `json:"seqovlPattern,omitempty" doc:"bin:, lists: or user: file"`
+	SeqovlPattern     string   `json:"seqovlPattern,omitempty" doc:"bin:, lists: or user: file" schema:"pattern=fileref"`
 	Fooling           []string `json:"fooling,omitempty" doc:"fooling names" schema:"items=fooling"`
 	BadseqIncrement   *int     `json:"badseqIncrement,omitempty" doc:"--dpi-desync-badseq-increment= / tcp_seq="`
-	IPID              string   `json:"ipId,omitempty" doc:"--ip-id= / ip_id="`
-	HostfakesplitMod  string   `json:"hostfakesplitMod,omitempty" doc:"--dpi-desync-hostfakesplit-mod="`
-	FakedsplitPattern string   `json:"fakedsplitPattern,omitempty" doc:"--dpi-desync-fakedsplit-pattern= (0x<hex> or file)"`
-	TLSMod            string   `json:"tlsMod,omitempty" doc:"--dpi-desync-fake-tls-mod= / tls_mod="`
-	LuaPayload        string   `json:"luaPayload,omitempty" doc:"winws2 payload= on each Lua attack"`
+	IPID              string   `json:"ipId,omitempty" doc:"--ip-id= / ip_id=" schema:"pattern=ipid"`
+	HostfakesplitMod  string   `json:"hostfakesplitMod,omitempty" doc:"--dpi-desync-hostfakesplit-mod=" schema:"pattern=hfsmod"`
+	FakedsplitPattern string   `json:"fakedsplitPattern,omitempty" doc:"--dpi-desync-fakedsplit-pattern= (0x<hex> or file)" schema:"pattern=hexref"`
+	TLSMod            string   `json:"tlsMod,omitempty" doc:"--dpi-desync-fake-tls-mod= / tls_mod=" schema:"pattern=tlsmod"`
+	LuaPayload        string   `json:"luaPayload,omitempty" doc:"winws2 payload= on each Lua attack" schema:"pattern=payload"`
 	Fake              *Fakes   `json:"fake,omitempty" doc:"fake payloads per slot"`
 }
 
 // Fakes holds the fake refs per slot. A slot that is not in the JSON is not
 // set. A set slot must have refs.
 type Fakes struct {
-	QUIC       []string `json:"quic,omitempty" doc:"--dpi-desync-fake-quic="`
-	TLS        []string `json:"tls,omitempty" doc:"--dpi-desync-fake-tls=; ! is the stock hello"`
-	HTTP       []string `json:"http,omitempty" doc:"--dpi-desync-fake-http="`
-	Discord    []string `json:"discord,omitempty" doc:"--dpi-desync-fake-discord="`
-	STUN       []string `json:"stun,omitempty" doc:"--dpi-desync-fake-stun="`
-	Unknown    []string `json:"unknown,omitempty" doc:"--dpi-desync-fake-unknown="`
-	UnknownUDP []string `json:"unknownUdp,omitempty" doc:"--dpi-desync-fake-unknown-udp="`
+	QUIC       []string `json:"quic,omitempty" doc:"--dpi-desync-fake-quic=" schema:"pattern=fake"`
+	TLS        []string `json:"tls,omitempty" doc:"--dpi-desync-fake-tls=; ! is the stock hello" schema:"pattern=fake"`
+	HTTP       []string `json:"http,omitempty" doc:"--dpi-desync-fake-http=" schema:"pattern=fake"`
+	Discord    []string `json:"discord,omitempty" doc:"--dpi-desync-fake-discord=" schema:"pattern=fake"`
+	STUN       []string `json:"stun,omitempty" doc:"--dpi-desync-fake-stun=" schema:"pattern=fake"`
+	Unknown    []string `json:"unknown,omitempty" doc:"--dpi-desync-fake-unknown=" schema:"pattern=fake"`
+	UnknownUDP []string `json:"unknownUdp,omitempty" doc:"--dpi-desync-fake-unknown-udp=" schema:"pattern=fake"`
 }
 
 // Cutoff is the cutoff of an action: a number of packets or none. The

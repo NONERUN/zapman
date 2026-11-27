@@ -92,6 +92,17 @@ var schemaPatterns = map[string]string{
 	"lang": "^(en|ru)$",
 	// text is a text that is not blank.
 	"text": `\S`,
+	// The free strings that go into the argv (chars.go).
+	"tlsmod":   tlsModPattern,
+	"ipid":     ipIDPattern,
+	"hfsmod":   hostfakesplitModPattern,
+	"splitpos": splitPosPattern,
+	"payload":  payloadPattern,
+	"l3":       l3Pattern,
+	"domain":   domainPattern,
+	"fileref":  fileRefPattern,
+	"fake":     fakePattern,
+	"hexref":   hexOrRefPattern,
 }
 
 // schemaEnums are the value lists for the enum and items struct tags.

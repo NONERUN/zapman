@@ -64,10 +64,18 @@ func BuildV01(s *V01Spec, engine Engine, p Paths, gf GameFilter) ([]string, erro
 	if err := checkActive(s, p); err != nil {
 		return nil, err
 	}
+	build := buildWinws2
 	if engine == Winws {
-		return buildWinws(s, p, gf)
+		build = buildWinws
 	}
-	return buildWinws2(s, p, gf)
+	lines, err := build(s, p, gf)
+	if err != nil {
+		return nil, err
+	}
+	if err := CheckArgv(engine, p, lines); err != nil {
+		return nil, err
+	}
+	return lines, nil
 }
 
 // winws badseq defaults (nfq/params.h): when the increment flags are not
