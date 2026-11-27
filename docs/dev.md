@@ -333,6 +333,8 @@ Golden-файлы — эталонный argv каждой стратегии: `
 
 Стратегии в `flowseal/` — переносы `general*.bat` из [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube). Для работы с ними нужен remote `upstream` с этим репозиторием и `git fetch upstream`. Обе программы читают `.bat` из git (`git show`), без checkout.
 
+Разборы изменений upstream — в [`docs/flowseal/`](flowseal/). С PR [#18202](https://github.com/Flowseal/zapret-discord-youtube/pull/18202) ветка `main` Flowseal перешла на zapret2 (`winws2`, `--lua-desync`), а `.bat` zapret1 остались в ветке `upstream/zapret1`. Что поменялось и что из этого перенести к нам — [`zapret2-migration.md`](flowseal/zapret2-migration.md).
+
 ### Какие стратегии отстали: `dev/upstream-versions`
 
 ```text
@@ -584,7 +586,7 @@ go generate ./cmd/zapman
 
 `zapman.exe`, `bin/`, `strategies/`, `lists/`, `docs/`, `README.md`, `LICENSE.txt`, `CHANGELOG.md`, `assets/app.LICENSE.txt` (лицензия иконки; сама иконка — внутри exe) и `manifest-<тег>.json` (ниже).
 
-Этого файла (`docs/dev.md`) в архиве нет: workflow удаляет его после копирования `docs/`, потому что он нужен разработчикам, а не пользователям. `README.md` ссылается на него по адресу на GitHub. Поэтому в файлах, которые попадают в архив (`README.md`, `docs/usage.md`, `docs/troubleshooting.md`, `docs/ui/`), ссылки на `dev.md` должны быть полными адресами GitHub, а не относительными.
+Этого файла (`docs/dev.md`) и папки [`docs/flowseal/`](flowseal/) в архиве нет: workflow удаляет их после копирования `docs/`, потому что они нужны разработчикам, а не пользователям. `README.md` ссылается на него по адресу на GitHub. Поэтому в файлах, которые попадают в архив (`README.md`, `docs/usage.md`, `docs/troubleshooting.md`, `docs/ui/`), ссылки на `dev.md` должны быть полными адресами GitHub, а не относительными.
 
 `.service/` в архив не нужен: «Скачать ipset» и «Сверить hosts» берут эти файлы с GitHub (ветка `main`). `user/` и `test-results/` exe создаёт сам.
 
@@ -597,7 +599,7 @@ go run ./dev/dist -tag v0.2.0 -ref v0.2.0
 go run ./dev/dist -install C:\zapman   # и обновить рабочую папку до этой сборки (UAC)
 ```
 
-[`dev/dist`](../dev/dist/) повторяет шаги workflow над закоммиченными файлами (`git archive`, а не рабочая папка): версия exe через go-winres (только для тега `vX.Y.Z`), `go build` с теми же флагами, те же файлы без `docs/dev.md`, манифест. Тесты, rar и tar.gz он не делает. Список файлов архива записан в двух местах — в `release.yml` и в `dev/dist/main.go`; меняя один, поменяйте и другой.
+[`dev/dist`](../dev/dist/) повторяет шаги workflow над закоммиченными файлами (`git archive`, а не рабочая папка): версия exe через go-winres (только для тега `vX.Y.Z`), `go build` с теми же флагами, те же файлы без `docs/dev.md` и `docs/flowseal/`, манифест. Тесты, rar и tar.gz он не делает. Список файлов архива записан в двух местах — в `release.yml` и в `dev/dist/main.go`; меняя один, поменяйте и другой.
 
 `-install <папка>` делает то же, что кнопка обновления GUI. Сначала, ещё без прав администратора, папка проверяется `update.CheckRoot`: в ней `zapman.exe`, или она пустая, или её нет (тогда это новая рабочая папка). Потом Windows PowerShell с правами администратора (запрос UAC от имени PowerShell):
 
