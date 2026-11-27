@@ -27,14 +27,14 @@ func TestFakeInstallRunStop(t *testing.T) {
 		t.Fatal("StartService with no service: no error")
 	}
 
-	if err := f.Install(ctx, "general", spec.Winws2); err != nil {
+	if err := f.Install(ctx, "flowseal-z1/general", spec.Winws2); err != nil {
 		t.Fatal(err)
 	}
 	st, _ = f.Status(ctx)
-	if st.Service != ServiceRunning || st.Installed != "general" || st.Running != "general" || st.BypassName != "winws2.exe" {
+	if st.Service != ServiceRunning || st.Installed != "flowseal-z1/general" || st.Running != "flowseal-z1/general" || st.BypassName != "winws2.exe" {
 		t.Fatalf("after Install: %+v", st)
 	}
-	if s, _ := f.LoadSettings(ctx); s.Engine != spec.Winws2 || s.Strategy != "general" {
+	if s, _ := f.LoadSettings(ctx); s.Engine != spec.Winws2 || s.Strategy != "flowseal-z1/general" {
 		t.Fatalf("settings after Install: %+v", s)
 	}
 
@@ -48,15 +48,15 @@ func TestFakeInstallRunStop(t *testing.T) {
 	if err := f.StartService(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ = f.Status(ctx); !st.Live() || st.Running != "general" {
+	if st, _ = f.Status(ctx); !st.Live() || st.Running != "flowseal-z1/general" {
 		t.Fatalf("after StartService: %+v", st)
 	}
 
-	if err := f.Run(ctx, "general (ALT)", spec.Winws); err != nil {
+	if err := f.Run(ctx, "flowseal-z1/general (ALT)", spec.Winws); err != nil {
 		t.Fatal(err)
 	}
 	st, _ = f.Status(ctx)
-	if st.Service != ServiceStopped || st.Running != "general (ALT)" || st.Installed != "general" {
+	if st.Service != ServiceStopped || st.Running != "flowseal-z1/general (ALT)" || st.Installed != "flowseal-z1/general" {
 		t.Fatalf("after Run: %+v", st)
 	}
 
@@ -75,14 +75,14 @@ func TestFakeInstallRunStop(t *testing.T) {
 func TestFakeEngineErrors(t *testing.T) {
 	f := NewFake()
 	var me *MsgError
-	if err := f.Run(ctx, "general (ALT2)", spec.Winws2); !errors.As(err, &me) || me.Key != "EngineNoFlags" {
+	if err := f.Run(ctx, "flowseal-z1/general (ALT2)", spec.Winws2); !errors.As(err, &me) || me.Key != "EngineNoFlags" {
 		t.Fatalf("Run with no winws2 flags: %v", err)
 	}
 	f.Update(func(d *FakeData) { d.EngineMissing = map[spec.Engine]bool{spec.Winws2: true} })
 	if err := f.CheckEngine(ctx, spec.Winws2); !errors.As(err, &me) || me.Key != "EngineNoWinws2" {
 		t.Fatalf("CheckEngine: %v", err)
 	}
-	if err := f.Install(ctx, "general", spec.Winws2); err == nil {
+	if err := f.Install(ctx, "flowseal-z1/general", spec.Winws2); err == nil {
 		t.Fatal("Install with no engine files: no error")
 	}
 	if err := f.Install(ctx, "nothing", spec.Winws); err == nil {
@@ -114,7 +114,7 @@ func TestFakeSuspendRestore(t *testing.T) {
 	if err := f.RestoreService(ctx, snap); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Install(ctx, "general", spec.Winws); err != nil {
+	if err := f.Install(ctx, "flowseal-z1/general", spec.Winws); err != nil {
 		t.Fatal(err)
 	}
 	if snap, err = f.SuspendService(ctx); err != nil {
@@ -126,7 +126,7 @@ func TestFakeSuspendRestore(t *testing.T) {
 	if err := f.RestoreService(ctx, snap); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := f.Status(ctx); st.Service != ServiceRunning || st.Installed != "general" {
+	if st, _ := f.Status(ctx); st.Service != ServiceRunning || st.Installed != "flowseal-z1/general" {
 		t.Fatalf("after Restore: %+v", st)
 	}
 }
@@ -224,7 +224,7 @@ func TestFakeForeignEngines(t *testing.T) {
 	if got, _ := f.ForeignEngines(ctx); len(got) != 1 {
 		t.Fatalf("foreign = %v", got)
 	}
-	if err := f.Run(ctx, "general", "winws"); err != nil {
+	if err := f.Run(ctx, "flowseal-z1/general", "winws"); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := f.ForeignEngines(ctx); len(got) != 0 {
@@ -302,7 +302,7 @@ func TestFakeDiagTCPTimestamps(t *testing.T) {
 	if it := tcp(); it.Status != DiagFail {
 		t.Fatalf("before the start: %+v", it)
 	}
-	if err := f.Run(ctx, "general", spec.Winws); err != nil {
+	if err := f.Run(ctx, "flowseal-z1/general", spec.Winws); err != nil {
 		t.Fatal(err)
 	}
 	if it := tcp(); it.Status != DiagOK || it.Text != "TCP timestamps are enabled" {

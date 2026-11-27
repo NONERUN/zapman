@@ -85,7 +85,7 @@ func TestActiveRefs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, err := c.Strategy("s")
+	st, err := c.Strategy("flowseal-z1/s")
 	if err != nil {
 		t.Fatal(err)
 	}

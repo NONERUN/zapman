@@ -208,7 +208,7 @@ type allEngine struct {
 	cat *spec.Catalog
 }
 
-func (a allEngine) Names(spec.Engine) ([]string, error) { return a.cat.StrategyNames() }
+func (a allEngine) Names(spec.Engine) ([]string, error) { return a.cat.StrategyKeys() }
 
 func TestSupportedEngine(t *testing.T) {
 	e := newEnv(t)
@@ -236,7 +236,7 @@ func TestSupportedEngine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	all, _ := cat.StrategyNames()
+	all, _ := cat.StrategyKeys()
 	for _, eng := range []spec.Engine{spec.Winws, spec.Winws2} {
 		got, err := supportedEngine{Engine: allEngine{cat: cat}, cat: cat}.Names(eng)
 		if err != nil {
@@ -251,7 +251,7 @@ func TestSupportedEngine(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Errorf("%s: got %q, want %q", eng, got, want)
 		}
-		if has := slices.Contains(got, "general (ALT)"); has != (eng == spec.Winws) {
+		if has := slices.Contains(got, "flowseal-z1/general (ALT)"); has != (eng == spec.Winws) {
 			t.Errorf("%s: general (ALT) in the list is %v; %d of %d strategies", eng, has, len(got), len(all))
 		}
 	}

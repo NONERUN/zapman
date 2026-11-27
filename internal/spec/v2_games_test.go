@@ -18,7 +18,7 @@ func TestGames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, err := cat.Strategy("general (ALT11)")
+	st, err := cat.Strategy("flowseal-z1/general (ALT11)")
 	if err != nil {
 		t.Fatal(err)
 	}

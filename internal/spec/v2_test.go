@@ -62,7 +62,7 @@ func TestV2Build(t *testing.T) {
 	if g := c.Games[0]; g.Origin() != OriginZapman || g.Version() != "Zapman 1" {
 		t.Errorf("game a: origin %s, version %q", g.Origin(), g.Version())
 	}
-	st, err := c.Strategy("s")
+	st, err := c.Strategy("flowseal-z1/s")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ func TestV2Errors(t *testing.T) {
 			dir := v2Tree(t, c.files)
 			cat, err := LoadCatalog(dir, "")
 			if err == nil {
-				_, err = cat.Strategy("s")
+				err = readStrategies(cat)
 			}
 			if err == nil {
 				t.Fatal("no error")
@@ -230,13 +230,13 @@ func TestV2Bin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Strategy("s"); err != nil {
+	if _, err := c.Strategy("flowseal-z1/s"); err != nil {
 		t.Error(err)
 	}
 }
 
 func TestV2Layout(t *testing.T) {
-	dir := v2Tree(t, map[string]string{"flowseal-z1/a.json": okStrategy, "zapman/b.json": zapStrategy})
+	dir := v2Tree(t, map[string]string{"flowseal-z1/a.json": okStrategy, "flowseal-z1/b.json": okStrategy, "zapman/b.json": zapStrategy})
 	c, err := LoadCatalog(dir, "")
 	if err != nil {
 		t.Fatal(err)
@@ -244,11 +244,11 @@ func TestV2Layout(t *testing.T) {
 	if c.ID != "stock" || c.Title != "Zapman" {
 		t.Errorf("catalog info: %+v", c.CatalogInfo)
 	}
-	names, err := c.StrategyNames()
+	names, err := c.StrategyKeys()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(names, ",") != "a,b" {
+	if strings.Join(names, ",") != "flowseal-z1/a,flowseal-z1/b,zapman/b" {
 		t.Errorf("names: %v", names)
 	}
 	for _, w := range []struct {
@@ -256,22 +256,31 @@ func TestV2Layout(t *testing.T) {
 		origin  Origin
 		version string
 	}{
-		{"a", OriginFlowsealZ1, "Flowseal z1 1.10.4 r1"},
-		{"b", OriginZapman, "Zapman 3"},
+		{"flowseal-z1/a", OriginFlowsealZ1, "Flowseal z1 1.10.4 r1"},
+		{"flowseal-z1/b", OriginFlowsealZ1, "Flowseal z1 1.10.4 r1"},
+		{"zapman/b", OriginZapman, "Zapman 3"},
 	} {
 		st, err := c.Strategy(w.name)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if st.Origin() != w.origin {
-			t.Errorf("%s: origin %s, want %s", w.name, st.Origin(), w.origin)
+		if st.Key() != w.name || st.Origin() != w.origin {
+			t.Errorf("%s: key %s, origin %s, want %s", w.name, st.Key(), st.Origin(), w.origin)
 		}
 		if st.Version() != w.version {
 			t.Errorf("%s: version %q, want %q", w.name, st.Version(), w.version)
 		}
 	}
-	if _, err := c.Strategy("c"); err == nil || !strings.Contains(err.Error(), `strategy "c" not found`) {
-		t.Errorf("missing strategy: %v", err)
+	for key, want := range map[string]string{
+		"zapman/a":        `strategy "zapman/a" not found`,
+		"a":               `strategy "a" must be <origin>/<name>`,
+		"flowseal-z1/":    `must be <origin>/<name>`,
+		"flowseal-z1/a/b": `must be <origin>/<name>`,
+		"flowseal/a":      `strategy "flowseal/a": unknown origin "flowseal"`,
+	} {
+		if _, err := c.Strategy(key); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: error %v, want %q", key, err, want)
+		}
 	}
 	if err := os.Remove(filepath.Join(dir, CatalogFile)); err != nil {
 		t.Fatal(err)
@@ -290,7 +299,6 @@ func TestV2Layout(t *testing.T) {
 		{"catalog title", map[string]string{CatalogFile: `{"id":"stock","title":" ","spec":2}`}, "catalog.json: title is empty"},
 		{"catalog field", map[string]string{CatalogFile: `{"id":"stock","title":"Z","spec":2,"x":1}`}, `unknown field "x"`},
 		{"strategy in root", map[string]string{"s.json": okStrategy}, "s.json: unknown file in the catalog root"},
-		{"name in two folders", map[string]string{"flowseal-z1/s.json": okStrategy, "zapman/s.json": zapStrategy}, `strategy "s" is in flowseal-z1/ and in zapman/`},
 		{"flowseal no upstream", map[string]string{"flowseal-z1/s.json": withVersion(`"rev":1`)}, `upstream must be an upstream tag`},
 		{"flowseal bad upstream", map[string]string{"flowseal-z1/s.json": withVersion(`"upstream":"v 1","rev":1`)}, `upstream must be an upstream tag`},
 		{"flowseal no rev", map[string]string{"flowseal-z1/s.json": withVersion(`"upstream":"1.10.4"`)}, "flowseal-z1/s.json: rev must be 1 or more"},
@@ -305,7 +313,7 @@ func TestV2Layout(t *testing.T) {
 			dir := v2Tree(t, c.files)
 			cat, err := LoadCatalog(dir, "")
 			if err == nil {
-				_, err = cat.Strategy("s")
+				err = readStrategies(cat)
 			}
 			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
 				t.Errorf("error %v, want %q", err, c.wantErr)
@@ -327,4 +335,19 @@ func TestPortLess(t *testing.T) {
 	if got := strings.Join(udp, ","); got != "443,5000,5000-8000,5055-5058,50000-50100" {
 		t.Errorf("udp: %s", got)
 	}
+}
+
+// readStrategies reads all strategies of the catalog and gives the first
+// error.
+func readStrategies(cat *Catalog) error {
+	keys, err := cat.StrategyKeys()
+	if err != nil {
+		return err
+	}
+	for _, k := range keys {
+		if _, err := cat.Strategy(k); err != nil {
+			return err
+		}
+	}
+	return nil
 }

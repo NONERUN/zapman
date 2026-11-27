@@ -86,10 +86,10 @@ func NewFake() *Fake {
 		IPSet:  IPSetLoaded,
 		Status: Status{BypassName: ExeName(spec.Winws), DivertSys: true},
 		Strategies: []StrategyInfo{
-			{Name: "general", Engines: []spec.Engine{spec.Winws, spec.Winws2}},
-			{Name: "general (ALT)", Engines: []spec.Engine{spec.Winws, spec.Winws2}},
-			{Name: "general (ALT2)", Engines: []spec.Engine{spec.Winws}},
-			{Name: "general (FAKE TLS AUTO)", Engines: []spec.Engine{spec.Winws, spec.Winws2}},
+			{Name: "flowseal-z1/general", Engines: []spec.Engine{spec.Winws, spec.Winws2}},
+			{Name: "flowseal-z1/general (ALT)", Engines: []spec.Engine{spec.Winws, spec.Winws2}},
+			{Name: "flowseal-z1/general (ALT2)", Engines: []spec.Engine{spec.Winws}},
+			{Name: "flowseal-z1/general (FAKE TLS AUTO)", Engines: []spec.Engine{spec.Winws, spec.Winws2}},
 		},
 		Games: []GameInfo{
 			{ID: "sky", Title: "Sky", About: map[string]string{"ru": "UDP игры", "en": "Game UDP"}, UserLists: []string{"ipset-sky.txt"}, Updater: "log-ips"},

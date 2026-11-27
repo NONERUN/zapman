@@ -190,15 +190,15 @@ func start(t *testing.T, setup func(f *backend.Fake)) (*App, *backend.Fake, *fak
 	return a, f, sh
 }
 
-// withService installs the "general" service and runs it.
+// withService installs the "flowseal-z1/general" service and runs it.
 func withService(f *backend.Fake) {
 	f.Update(func(d *backend.FakeData) {
-		d.Settings.Strategy = "general"
-		d.Status.Installed = "general"
+		d.Settings.Strategy = "flowseal-z1/general"
+		d.Status.Installed = "flowseal-z1/general"
 		d.Status.InstalledEngine = spec.Winws
 		d.Status.Service = backend.ServiceRunning
 		d.Status.BypassRunning = true
-		d.Status.Running = "general"
+		d.Status.Running = "flowseal-z1/general"
 		d.Status.BypassExes = []string{"winws.exe"}
 		d.Status.Divert = backend.ServiceRunning
 	})
@@ -258,25 +258,25 @@ func TestInstallFromStrategyDialog(t *testing.T) {
 		if v.Engine != string(spec.Winws) || !v.EngineOK || len(v.Items) != 4 || v.Selected != 0 {
 			t.Errorf("strategy view = %+v", v)
 		}
-		a.StrategyInstall("general (ALT)", string(spec.Winws2))
+		a.StrategyInstall("flowseal-z1/general (ALT)", string(spec.Winws2))
 	})
 	a.ClickStrategy()
 	a.wait()
 	d := f.Data()
-	if d.Status.Installed != "general (ALT)" || d.Settings.Engine != spec.Winws2 {
+	if d.Status.Installed != "flowseal-z1/general (ALT)" || d.Settings.Engine != spec.Winws2 {
 		t.Errorf("installed %q with %q", d.Status.Installed, d.Settings.Engine)
 	}
 	if got := sh.get(&sh.closed); !slices.Contains(got, WinStrategy) {
 		t.Errorf("the dialog did not close: %v", got)
 	}
-	if !strings.Contains(a.StatusText(), en("InstallDone", "general (ALT)")) {
+	if !strings.Contains(a.StatusText(), en("InstallDone", "flowseal-z1/general (ALT)")) {
 		t.Error("the journal has no InstallDone")
 	}
 	// The settings in memory have the strategy of Install: a later save
 	// must not lose it.
 	a.SetAutoUpdate(false)
 	a.wait()
-	if s := f.Data().Settings; s.Strategy != "general (ALT)" || s.AutoUpdateCheck {
+	if s := f.Data().Settings; s.Strategy != "flowseal-z1/general (ALT)" || s.AutoUpdateCheck {
 		t.Errorf("settings = %+v", s)
 	}
 	v := a.Main()
@@ -284,11 +284,11 @@ func TestInstallFromStrategyDialog(t *testing.T) {
 		t.Errorf("main view = %+v", v)
 	}
 	sv := a.StrategyView(string(spec.Winws2))
-	if sv.Items[sv.Selected].Name != "general (ALT)" || !strings.HasSuffix(sv.Items[sv.Selected].Label, en("StratMarkRun")) {
+	if sv.Items[sv.Selected].Name != "flowseal-z1/general (ALT)" || !strings.HasSuffix(sv.Items[sv.Selected].Label, en("StratMarkRun")) {
 		t.Errorf("selected item = %+v", sv.Items[sv.Selected])
 	}
 	if sv.Items[2].Supported {
-		t.Error("general (ALT2) is supported by winws2")
+		t.Error("flowseal-z1/general (ALT2) is supported by winws2")
 	}
 }
 
@@ -312,7 +312,7 @@ func TestActionErrorKeepsLastError(t *testing.T) {
 
 func TestRunAsksWhenLive(t *testing.T) {
 	a, f, sh := start(t, withService)
-	a.StrategyRun("general (ALT)", string(spec.Winws))
+	a.StrategyRun("flowseal-z1/general (ALT)", string(spec.Winws))
 	a.wait()
 	if slices.Contains(f.Calls(), "Run") {
 		t.Fatal("Run ran with the answer No")
@@ -321,9 +321,9 @@ func TestRunAsksWhenLive(t *testing.T) {
 		t.Errorf("asks = %q", got)
 	}
 	sh.answer(true)
-	a.StrategyRun("general (ALT)", string(spec.Winws))
+	a.StrategyRun("flowseal-z1/general (ALT)", string(spec.Winws))
 	a.wait()
-	if d := f.Data(); d.Status.Running != "general (ALT)" {
+	if d := f.Data(); d.Status.Running != "flowseal-z1/general (ALT)" {
 		t.Errorf("running = %q", d.Status.Running)
 	}
 }
@@ -342,10 +342,10 @@ func TestTestsFlowSuspendsService(t *testing.T) {
 	sh.on(WinStrategy, func() { a.StrategyTests(string(spec.Winws)) })
 	sh.on(WinTestsSetup, func() {
 		v := a.SetupView()
-		if !slices.Equal(v.Checked, []string{"general"}) || len(v.Names) != 4 {
+		if !slices.Equal(v.Checked, []string{"flowseal-z1/general"}) || len(v.Names) != 4 {
 			t.Errorf("setup view = %+v", v)
 		}
-		a.TestsStart("standard", []string{"general", "general (ALT)", "nope"})
+		a.TestsStart("standard", []string{"flowseal-z1/general", "flowseal-z1/general (ALT)", "nope"})
 	})
 	sh.on(WinTests, func() {
 		go func() {
@@ -364,13 +364,13 @@ func TestTestsFlowSuspendsService(t *testing.T) {
 	if len(v.Tabs) != 2 || v.Tabs[0].HasError || !v.Tabs[1].HasError {
 		t.Errorf("tabs = %+v", v.Tabs)
 	}
-	if v.Best != en("TestsBest", "general") || v.Status != en("TestsFinishedLog") || v.Value != 2 || v.Max != 2 {
+	if v.Best != en("TestsBest", "flowseal-z1/general") || v.Status != en("TestsFinishedLog") || v.Value != 2 || v.Max != 2 {
 		t.Errorf("view = %+v", v)
 	}
 	if !strings.Contains(v.Head, "Engine: winws.exe") {
 		t.Errorf("head = %q", v.Head)
 	}
-	if d := f.Data(); d.Status.Installed != "general" || d.Status.Service != backend.ServiceRunning {
+	if d := f.Data(); d.Status.Installed != "flowseal-z1/general" || d.Status.Service != backend.ServiceRunning {
 		t.Errorf("status after restore = %+v", d.Status)
 	}
 }
@@ -378,7 +378,7 @@ func TestTestsFlowSuspendsService(t *testing.T) {
 func TestTestsCloseCancels(t *testing.T) {
 	a, f, sh := start(t, nil)
 	f.Delay = time.Hour
-	sh.on(WinTestsSetup, func() { a.TestsStart("dpi", []string{"general"}) })
+	sh.on(WinTestsSetup, func() { a.TestsStart("dpi", []string{"flowseal-z1/general"}) })
 	sh.on(WinTests, func() {
 		go func() {
 			if Closing(a, WinTests) {
@@ -525,13 +525,13 @@ func TestGameFilterReinstalls(t *testing.T) {
 	if d.Settings.GameFilter != backend.GameFilterModes[2] {
 		t.Errorf("game filter = %q", d.Settings.GameFilter)
 	}
-	if got := sh.get(&sh.asks); !slices.Equal(got, []string{en("FilterNeedInstall", "general")}) {
+	if got := sh.get(&sh.asks); !slices.Equal(got, []string{en("FilterNeedInstall", "flowseal-z1/general")}) {
 		t.Errorf("asks = %q", got)
 	}
 	if got := sh.get(&sh.opened); len(got) != 0 {
 		t.Errorf("opened = %v", got)
 	}
-	if !slices.Contains(f.Calls(), "Install") || d.Status.Installed != "general" || d.Status.InstalledEngine != spec.Winws {
+	if !slices.Contains(f.Calls(), "Install") || d.Status.Installed != "flowseal-z1/general" || d.Status.InstalledEngine != spec.Winws {
 		t.Errorf("calls %v, installed %q with %q", f.Calls(), d.Status.Installed, d.Status.InstalledEngine)
 	}
 	if a.Main().GameFilter != 2 {
@@ -581,7 +581,7 @@ func TestGamesNoChange(t *testing.T) {
 	sh.answer(false)
 	a.ClickGames()
 	a.wait()
-	if got := sh.get(&sh.asks); !slices.Equal(got, []string{en("GamesNeedInstall", "general")}) {
+	if got := sh.get(&sh.asks); !slices.Equal(got, []string{en("GamesNeedInstall", "flowseal-z1/general")}) {
 		t.Errorf("asks = %q", got)
 	}
 	if slices.Contains(f.Calls(), "Install") {
@@ -917,7 +917,7 @@ func TestForeignEngineAsk(t *testing.T) {
 		f.Update(func(d *backend.FakeData) { d.Foreign = []string{"winws.exe (PID 7)"} })
 	}
 	a, f, sh := start(t, foreign)
-	a.StrategyRun("general", string(spec.Winws))
+	a.StrategyRun("flowseal-z1/general", string(spec.Winws))
 	a.wait()
 	if slices.Contains(f.Calls(), "Run") {
 		t.Fatal("Run ran with the answer No")
@@ -929,15 +929,15 @@ func TestForeignEngineAsk(t *testing.T) {
 	if !strings.Contains(a.StatusText(), en("EngineForeignKeep", "winws.exe (PID 7)")) {
 		t.Error("the journal has no EngineForeignKeep")
 	}
-	a.StrategyInstall("general", string(spec.Winws))
+	a.StrategyInstall("flowseal-z1/general", string(spec.Winws))
 	a.wait()
 	if slices.Contains(f.Calls(), "Install") {
 		t.Fatal("Install ran with the answer No")
 	}
 	sh.answer(true)
-	a.StrategyInstall("general", string(spec.Winws))
+	a.StrategyInstall("flowseal-z1/general", string(spec.Winws))
 	a.wait()
-	if d := f.Data(); d.Status.Installed != "general" || len(d.Foreign) != 0 {
+	if d := f.Data(); d.Status.Installed != "flowseal-z1/general" || len(d.Foreign) != 0 {
 		t.Errorf("installed %q, foreign %v", d.Status.Installed, d.Foreign)
 	}
 	if len(sh.get(&sh.errors)) != 0 {

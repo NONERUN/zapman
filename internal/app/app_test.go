@@ -25,7 +25,7 @@ import (
 
 const repoRoot = `..\..`
 
-const testStrategy = "general"
+const testStrategy = "flowseal-z1/general"
 
 // fakeHost is a service.Host in memory.
 type fakeHost struct {

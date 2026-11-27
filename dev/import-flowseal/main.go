@@ -144,13 +144,18 @@ func run(o options, w io.Writer) ([]result, error) {
 	if len(names) == 0 {
 		return nil, fmt.Errorf("no general*.bat files in %s", repo.Ref)
 	}
-	files, err := cat.StrategyNames()
+	keys, err := cat.StrategyKeys()
 	if err != nil {
 		return nil, err
 	}
+	// files are the names of the strategies in the origin folder.
+	var files []string
 	have := map[string]bool{}
-	for _, n := range files {
-		have[n] = true
+	for _, k := range keys {
+		if n, ok := strings.CutPrefix(k, string(spec.OriginFlowsealZ1)+"/"); ok {
+			files = append(files, n)
+			have[n] = true
+		}
 	}
 	m := newMapper(cat)
 	var res []result
@@ -164,13 +169,7 @@ func run(o options, w io.Writer) ([]result, error) {
 		if bats[name] {
 			continue
 		}
-		st, err := cat.Strategy(name)
-		switch {
-		case err != nil:
-			res = append(res, result{Name: name, Status: statusError, Err: err})
-		case st.Origin() == spec.OriginFlowsealZ1:
-			res = append(res, result{Name: name, Status: statusRemoved})
-		}
+		res = append(res, result{Name: name, Status: statusRemoved})
 	}
 	report(w, res)
 	if o.Write {
@@ -209,15 +208,13 @@ func importBat(repo upstream.Repo, cat *spec.Catalog, m *mapper, have map[string
 	sf := spec.StrategyFile{Schema: "../schema/strategy.json", Spec: spec.Version, Rev: 1, Rules: rules}
 	var old *spec.Strategy
 	if have[name] {
-		old, err = cat.Strategy(name)
+		old, err = cat.Strategy(spec.StrategyKey(spec.OriginFlowsealZ1, name))
 	}
 	switch {
 	case err != nil:
 		return fail(err)
 	case old == nil:
 		r.Status = statusNew
-	case old.Origin() != spec.OriginFlowsealZ1:
-		return fail(fmt.Errorf("the strategy is in %s/, not in %s/", old.Origin(), spec.OriginFlowsealZ1))
 	default:
 		sf.About = old.About
 		ours, err := buildArgv(cat, old)

@@ -32,7 +32,7 @@ func (l *LayoutEngine) Names(e spec.Engine) ([]string, error) {
 	if _, err := l.Layout.Exe(e); err != nil {
 		return nil, err
 	}
-	return l.Catalog.StrategyNames()
+	return l.Catalog.StrategyKeys()
 }
 
 // Start builds the strategy and runs it. The engine is ready when it runs

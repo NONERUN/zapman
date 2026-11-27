@@ -245,6 +245,8 @@ func (s Status) Live() bool { return s.BypassRunning || s.Service == ServiceRunn
 
 // StrategyInfo is a strategy of the catalog.
 type StrategyInfo struct {
+	// Name is the strategy key <origin>/<name>, for example
+	// "flowseal-z1/general (ALT3)".
 	Name string
 	// Engines are the engines that can build the strategy.
 	Engines []spec.Engine
