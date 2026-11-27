@@ -33,7 +33,6 @@ func TestInjectionRejected(t *testing.T) {
 		{"hostfakesplitMod lua arg", map[string]string{"flowseal-z1/s.json": rule(tcp, split("hostfakesplitMod", `"host=a.ru:blob=x"`))}, `hostfakesplitMod has a character that is not allowed`},
 		{"fakedsplitPattern raw", map[string]string{"flowseal-z1/s.json": rule(tcp, split("fakedsplitPattern", `"0x00 --lua-init=x"`))}, `fakedsplitPattern must be 0x<hex> or a`},
 		{"l3", map[string]string{"flowseal-z1/s.json": rule(`{"udp":["1"],"l3":"ipv4 --lua-init=x"}`, `"fake-game"`)}, `l3 must be ipv4, ipv6 or both`},
-		{"payload", map[string]string{"flowseal-z1/s.json": rule(`{"udp":["1"],"payload":"all --lua-init=x"}`, `"fake-game"`)}, `payload must contain comma-separated payload names`},
 		{"domain", map[string]string{"flowseal-z1/s.json": rule(`{"udp":["1"],"domains":["a.com --lua-init=x"]}`, `"fake-game"`)}, `domains has a character that is not allowed`},
 		{"exclude domain", map[string]string{"flowseal-z1/s.json": rule(`{"udp":["1"],"excludeDomains":["a.com\"x"]}`, `"fake-game"`)}, `excludeDomains has a character that is not allowed`},
 		{"fake ref quote", map[string]string{"flowseal-z1/s.json": rule(`"gf-udp"`, `{"desync":["fake"],"fake":{"unknownUdp":["bin:g.bin\"x"]}}`)}, `Fake value is not valid`},

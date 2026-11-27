@@ -162,6 +162,7 @@ func TestV2Errors(t *testing.T) {
 		{"empty name", map[string]string{"flowseal-z1/s.json": rule(`""`, `"fake-quic"`)}, "name is empty"},
 		{"inline target unknown field", map[string]string{"flowseal-z1/s.json": rule(`{"udp":["1"],"ipset":["user:x.txt"]}`, `"fake-quic"`)}, `unknown field "ipset"`},
 		{"inline action unknown field", map[string]string{"flowseal-z1/s.json": rule(`"gf-udp"`, `{"desync":["fake"],"payload":"all"}`)}, `unknown field "payload"`},
+		{"target payload", map[string]string{"flowseal-z1/s.json": rule(`{"udp":["1"],"payload":"all"}`, `"fake-game"`)}, `unknown field "payload"`},
 		{"bad port", map[string]string{"flowseal-z1/s.json": rule(`{"udp":["443,80"]}`, `"fake-game"`)}, `s.json: rules[1]: udp: port must be N, N-M or $gameFilter: "443,80"`},
 		{"bad range", map[string]string{"flowseal-z1/s.json": rule(`{"tcp":["90-80"]}`, `"fake-game"`)}, `tcp: port must be`},
 		{"old gf token", map[string]string{"flowseal-z1/s.json": rule(`{"tcp":["$gf.Tcp"]}`, `"fake-game"`)}, `tcp: port must be`},

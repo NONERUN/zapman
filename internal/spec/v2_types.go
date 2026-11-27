@@ -55,7 +55,6 @@ type Target struct {
 	Domains        []string `json:"domains,omitempty" doc:"--hostlist-domains=" schema:"pattern=domain"`
 	ExcludeDomains []string `json:"excludeDomains,omitempty" doc:"--hostlist-exclude-domains=" schema:"pattern=domain"`
 	AnyProtocol    bool     `json:"anyProtocol,omitempty" doc:"winws --dpi-desync-any-protocol=1; winws2 --payload=all"`
-	Payload        string   `json:"payload,omitempty" doc:"winws2 --payload= group; only when the group from l7 / anyProtocol is not correct" schema:"pattern=payload"`
 }
 
 // Action is a desync preset (strategies/actions.json).

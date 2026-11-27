@@ -695,7 +695,6 @@ func (c *Catalog) targetProfile(t *Target, local map[string]GameBundle) (V01Prof
 	p := V01Profile{
 		L3:                     t.L3,
 		L7:                     strings.Join(t.L7, ","),
-		Payload:                t.Payload,
 		AnyProtocol:            t.AnyProtocol,
 		HostlistDomains:        t.Domains,
 		HostlistExcludeDomains: t.ExcludeDomains,

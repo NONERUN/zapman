@@ -98,11 +98,6 @@
         "anyProtocol": {
           "description": "winws --dpi-desync-any-protocol=1; winws2 --payload=all",
           "type": "boolean"
-        },
-        "payload": {
-          "description": "winws2 --payload= group; only when the group from l7 / anyProtocol is not correct",
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_]+(,[A-Za-z0-9_]+)*$"
         }
       },
       "additionalProperties": false
