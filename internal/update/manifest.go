@@ -24,6 +24,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -66,7 +67,8 @@ func isManifestName(name string) bool {
 }
 
 // Make gives the manifest of the files in dir. It does not include the
-// manifests in the root of dir and the folders user and DownloadDir.
+// manifests in the root of dir and the folders user, DownloadDir and the
+// backup folder of Install.
 func Make(dir, version string) (*Manifest, error) {
 	if _, err := ManifestName(version); err != nil {
 		return nil, err
@@ -82,7 +84,7 @@ func Make(dir, version string) (*Manifest, error) {
 		}
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
-			if strings.EqualFold(rel, userDir) || strings.EqualFold(rel, DownloadDir) {
+			if strings.EqualFold(rel, userDir) || strings.EqualFold(rel, DownloadDir) || strings.EqualFold(rel, backupDir) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -136,8 +138,9 @@ func Load(p string) (*Manifest, error) {
 }
 
 // check finds the errors of a manifest: a bad version, a path that goes out
-// of the folder or into user or DownloadDir, a hash that is not SHA256, two paths that are
-// different only in case.
+// of the folder or into user, DownloadDir or the backup folder of Install, a
+// name with a dot or a space at the end, a hash that is not SHA256, two paths
+// that are different only in case.
 func (m *Manifest) check() error {
 	if _, err := ManifestName(m.Version); err != nil {
 		return err
@@ -159,15 +162,21 @@ func (m *Manifest) check() error {
 	return nil
 }
 
-// checkPath finds the errors of a path of a manifest.
+// checkPath finds the errors of a path of a manifest. Windows removes the
+// dots and spaces at the end of a name, so "a." is the file "a": such a
+// name is an error.
 func checkPath(p string) error {
 	switch {
 	case p == "" || strings.Contains(p, `\`) || path.Clean(p) != p || !filepath.IsLocal(filepath.FromSlash(p)):
 		return fmt.Errorf("bad path %q", p)
+	case slices.ContainsFunc(strings.Split(p, "/"), func(s string) bool { return strings.TrimRight(s, ". ") != s }):
+		return fmt.Errorf("bad path %q: a name ends with a dot or a space", p)
 	case strings.EqualFold(strings.SplitN(p, "/", 2)[0], userDir):
 		return fmt.Errorf("%s: a path in %s", p, userDir)
 	case strings.EqualFold(strings.SplitN(p, "/", 2)[0], DownloadDir):
 		return fmt.Errorf("%s: a path in %s", p, DownloadDir)
+	case strings.EqualFold(strings.SplitN(p, "/", 2)[0], backupDir):
+		return fmt.Errorf("%s: a path in %s", p, backupDir)
 	case isManifestName(p):
 		return fmt.Errorf("%s: a manifest in a manifest", p)
 	}
