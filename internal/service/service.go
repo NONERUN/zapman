@@ -148,11 +148,49 @@ type Config struct {
 	StartType uint32
 	// DelayedAutoStart is the "Automatic (Delayed Start)" type.
 	DelayedAutoStart bool
+	// ServiceType is a SERVICE_WIN32_* type. Zero is
+	// SERVICE_WIN32_OWN_PROCESS.
+	ServiceType uint32
+	// ErrorControl is a SERVICE_ERROR_* value.
+	ErrorControl uint32
+	// LoadOrderGroup is the load order group. Empty is no group.
+	LoadOrderGroup string
+	// Dependencies are the services and the groups ("+" and the group
+	// name) that must start before the service.
+	Dependencies []string
+	// StartName is the account of the service. Empty is LocalSystem. The
+	// password of an account is not kept: it cannot be read.
+	StartName string
+	// Recovery is what the SCM does when the service fails.
+	Recovery Recovery
+}
+
+// ErrorNormal is SERVICE_ERROR_NORMAL.
+const ErrorNormal uint32 = 1
+
+// Recovery is the failure actions of a service.
+type Recovery struct {
+	Actions []RecoveryAction
+	// ResetPeriod is the time in seconds without failures after which the
+	// SCM sets the failure count to zero.
+	ResetPeriod   uint32
+	RebootMessage string
+	Command       string
+	// NonCrash tells if the actions are also for a stop with an error
+	// code (FailureActionsOnNonCrashFailures).
+	NonCrash bool
+}
+
+// RecoveryAction is one failure action: an SC_ACTION_* type and the delay
+// in milliseconds before the action.
+type RecoveryAction struct {
+	Type  uint32
+	Delay uint32
 }
 
 // DefaultConfig is the configuration of the service that Install makes.
 func DefaultConfig() Config {
-	return Config{DisplayName: DisplayName, Description: Description, StartType: StartAuto}
+	return Config{DisplayName: DisplayName, Description: Description, StartType: StartAuto, ErrorControl: ErrorNormal}
 }
 
 // Host is the system for the Manager.

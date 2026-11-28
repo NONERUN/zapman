@@ -750,7 +750,7 @@ func TestSuspendRestoreForeign(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := e.h.svcs[service.Name]
-	if s == nil || s.cfg != cfg || !reflect.DeepEqual(s.rec, rec) || s.st.State != service.Stopped {
+	if s == nil || !reflect.DeepEqual(s.cfg, cfg) || !reflect.DeepEqual(s.rec, rec) || s.st.State != service.Stopped {
 		t.Fatalf("after restore: %+v", s)
 	}
 	if err := e.b.RestoreService(ctx, backend.ServiceSnapshot{Installed: true}); err == nil {

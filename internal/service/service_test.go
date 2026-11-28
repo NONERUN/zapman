@@ -239,7 +239,7 @@ func TestInstallNew(t *testing.T) {
 	if !reflect.DeepEqual(s.rec, want) {
 		t.Fatalf("record:\n got %+v\nwant %+v", s.rec, want)
 	}
-	if s.cfg != DefaultConfig() {
+	if !reflect.DeepEqual(s.cfg, DefaultConfig()) {
 		t.Errorf("config: %+v", s.cfg)
 	}
 	if want := []string{"kill", "create zapret", "write zapret", "start zapret"}; !reflect.DeepEqual(h.log, want) {
@@ -342,7 +342,11 @@ func TestInstallRestoreNone(t *testing.T) {
 
 // foreignConfig is the configuration of a service of an other program.
 func foreignConfig() Config {
-	return Config{DisplayName: "zapret DPI", Description: "made by service.bat", StartType: StartDemand, DelayedAutoStart: true}
+	return Config{
+		DisplayName: "zapret DPI", Description: "made by service.bat", StartType: StartDemand, DelayedAutoStart: true,
+		ErrorControl: ErrorNormal, Dependencies: []string{"WinDivert", "+NetworkProvider"}, StartName: `NT AUTHORITY\LocalService`,
+		Recovery: Recovery{Actions: []RecoveryAction{{Type: 1, Delay: 60000}}, ResetPeriod: 86400, NonCrash: true},
+	}
 }
 
 func TestInstallRestoreConfig(t *testing.T) {
@@ -355,7 +359,7 @@ func TestInstallRestoreConfig(t *testing.T) {
 		t.Fatal("no error")
 	}
 	s := h.services[Name]
-	if s == nil || s.cfg != foreignConfig() || s.rec.Legacy != "general.bat" || s.rec.ImagePath != exe+" --foreign" {
+	if s == nil || !reflect.DeepEqual(s.cfg, foreignConfig()) || s.rec.Legacy != "general.bat" || s.rec.ImagePath != exe+" --foreign" {
 		t.Fatalf("the old service is not back exactly: %+v", s)
 	}
 }
@@ -382,7 +386,7 @@ func TestSnapshotRestore(t *testing.T) {
 				t.Fatal(err)
 			}
 			s := h.services[Name]
-			if s == nil || s.cfg != foreignConfig() || !reflect.DeepEqual(s.rec, rec) || s.status.State != before {
+			if s == nil || !reflect.DeepEqual(s.cfg, foreignConfig()) || !reflect.DeepEqual(s.rec, rec) || s.status.State != before {
 				t.Fatalf("service: %+v", s)
 			}
 		})
