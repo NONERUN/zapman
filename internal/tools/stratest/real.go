@@ -79,15 +79,10 @@ func (s HostSystem) EnableTimestamps() error {
 	return m.EnableTCPTimestamps()
 }
 
-// FindCurl gives the path of curl.exe: from PATH, else from System32. It
-// gives "" when curl is missing.
+// FindCurl gives the path of curl.exe in System32. It gives "" when curl is
+// missing. It does not use PATH: the tests run curl with administrator
+// rights, and a folder of PATH can be writable for all users.
 func FindCurl() string {
-	if p, err := exec.LookPath("curl.exe"); err == nil {
-		if abs, err := filepath.Abs(p); err == nil {
-			return abs
-		}
-		return p
-	}
 	p := command.System32("curl.exe")
 	if _, err := exec.LookPath(p); err == nil {
 		return p

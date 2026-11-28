@@ -92,13 +92,16 @@ func Install(src, root string, freeBin FreeBin) (rep *Report, err error) {
 	}
 
 	tx := &txn{src: src, root: root, backup: backup}
-	if err := tx.apply(pl); err != nil {
+	// The new manifest is a step of the transaction too: after an error the
+	// folder has the old files and the old manifest.
+	terr := tx.apply(pl)
+	if terr == nil {
+		terr = tx.write(filepath.Base(curPath))
+	}
+	if err := terr; err != nil {
 		if rerr := tx.rollback(); rerr != nil {
 			return nil, errors.Join(err, fmt.Errorf("move the old files back: %w; they are in %s", rerr, backup))
 		}
-		return nil, err
-	}
-	if err := copyFile(curPath, filepath.Join(root, filepath.Base(curPath))); err != nil {
 		return nil, err
 	}
 	for _, p := range oldPaths {

@@ -302,6 +302,36 @@ func TestInstallRollback(t *testing.T) {
 	}
 }
 
+// TestInstallManifestRollback: when the new manifest is not written, the
+// old files come back.
+func TestInstallManifestRollback(t *testing.T) {
+	root, _ := release(t, "v1", v1)
+	src, _ := release(t, "v2", map[string]string{
+		"zapman.exe":    "exe2",
+		"bin/winws.exe": "winws2",
+	})
+	if err := os.MkdirAll(filepath.Join(root, "manifest-v2.json"+newSuffix, "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var f freeBin
+	if _, err := Install(src, root, f.fn); err == nil {
+		t.Fatal("Install gave no error")
+	}
+	for p, body := range v1 {
+		if got := read(t, filepath.Join(root, filepath.FromSlash(p))); got != body {
+			t.Errorf("%s = %q, want %q", p, got, body)
+		}
+	}
+	for _, p := range []string{OldExeName, backupDir, "manifest-v2.json"} {
+		if exists(filepath.Join(root, p)) {
+			t.Errorf("%s is in the folder after the rollback", p)
+		}
+	}
+	if !exists(filepath.Join(root, "manifest-v1.json")) {
+		t.Error("the old manifest is removed")
+	}
+}
+
 func TestInstallBadSource(t *testing.T) {
 	root, _ := release(t, "v1", v1)
 	src, _ := release(t, "v2", map[string]string{"zapman.exe": "exe2"})
