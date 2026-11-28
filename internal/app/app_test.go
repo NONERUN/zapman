@@ -38,6 +38,8 @@ type fakeHost struct {
 	calls    []string
 	// startErr is the error of Start of the zapret service.
 	startErr error
+	// deleteErr is the error of Delete of a service.
+	deleteErr map[string]error
 }
 
 type fakeSvc struct {
@@ -95,6 +97,9 @@ func (h *fakeHost) Delete(name string) error {
 		return fmt.Errorf("%s: %w", name, service.ErrNotInstalled)
 	}
 	h.call("Delete " + name)
+	if err := h.deleteErr[name]; err != nil {
+		return err
+	}
 	delete(h.svcs, name)
 	return nil
 }
@@ -712,6 +717,24 @@ func TestSuspendRestore(t *testing.T) {
 	st, _ := e.b.Status(ctx)
 	if st.Service != backend.ServiceRunning || st.Installed != testStrategy || st.BypassName != "winws.exe" {
 		t.Errorf("after restore: %+v", st)
+	}
+}
+
+// TestSuspendRemoveFails: Remove fails on a driver after the service is
+// gone. SuspendService makes the service again and gives the error.
+func TestSuspendRemoveFails(t *testing.T) {
+	e := newEnv(t)
+	if err := e.b.Install(ctx, testStrategy, spec.Winws); err != nil {
+		t.Fatal(err)
+	}
+	e.h.deleteErr = map[string]error{service.DriverServices[0]: errors.New("driver is locked")}
+	snap, err := e.b.SuspendService(ctx)
+	if err == nil || !strings.Contains(err.Error(), "driver is locked") || snap.Installed {
+		t.Fatalf("got %+v, %v", snap, err)
+	}
+	st, _ := e.b.Status(ctx)
+	if st.Service != backend.ServiceRunning || st.Installed != testStrategy {
+		t.Errorf("the service is not back: %+v", st)
 	}
 }
 
