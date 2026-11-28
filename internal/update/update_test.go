@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -90,6 +91,9 @@ func TestBadManifest(t *testing.T) {
 		"user":      {Version: "v1", Files: map[string]string{"User/a": sum}},
 		"download":  {Version: "v1", Files: map[string]string{".Update/zapman-v2/zapman.exe": sum}},
 		"manifest":  {Version: "v1", Files: map[string]string{"manifest-v0.json": sum}},
+		"backup":    {Version: "v1", Files: map[string]string{".update-backup/a": sum}},
+		"dot":       {Version: "v1", Files: map[string]string{"bin./a": sum}},
+		"space":     {Version: "v1", Files: map[string]string{"a ": sum}},
 		"hash":      {Version: "v1", Files: map[string]string{"a": "abc"}},
 		"upper":     {Version: "v1", Files: map[string]string{"a": "AB" + sum[2:]}},
 		"case":      {Version: "v1", Files: map[string]string{"a": sum, "A": sum}},
@@ -269,6 +273,25 @@ func TestInstallBinOfUser(t *testing.T) {
 	}
 }
 
+// TestInstallBinNoOldManifest: without old manifests, Install writes the
+// files of bin.
+func TestInstallBinNoOldManifest(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{"zapman.exe": "exe1", "bin/winws.exe": "old winws"})
+	src, _ := release(t, "v2", map[string]string{"zapman.exe": "exe2", "bin/winws.exe": "winws2"})
+	var f freeBin
+	r, err := Install(src, root, f.fn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Kept) != 0 || !r.Stopped {
+		t.Errorf("Kept = %v, Stopped %v; want none, true", r.Kept, r.Stopped)
+	}
+	if got := read(t, filepath.Join(root, "bin/winws.exe")); got != "winws2" {
+		t.Errorf("winws.exe = %q", got)
+	}
+}
+
 func TestInstallRollback(t *testing.T) {
 	root, _ := release(t, "v1", v1)
 	src, _ := release(t, "v2", map[string]string{
@@ -302,6 +325,36 @@ func TestInstallRollback(t *testing.T) {
 	}
 }
 
+// TestInstallManifestRollback: when the new manifest is not written, the
+// old files come back.
+func TestInstallManifestRollback(t *testing.T) {
+	root, _ := release(t, "v1", v1)
+	src, _ := release(t, "v2", map[string]string{
+		"zapman.exe":    "exe2",
+		"bin/winws.exe": "winws2",
+	})
+	if err := os.MkdirAll(filepath.Join(root, "manifest-v2.json"+newSuffix, "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var f freeBin
+	if _, err := Install(src, root, f.fn); err == nil {
+		t.Fatal("Install gave no error")
+	}
+	for p, body := range v1 {
+		if got := read(t, filepath.Join(root, filepath.FromSlash(p))); got != body {
+			t.Errorf("%s = %q, want %q", p, got, body)
+		}
+	}
+	for _, p := range []string{OldExeName, backupDir, "manifest-v2.json"} {
+		if exists(filepath.Join(root, p)) {
+			t.Errorf("%s is in the folder after the rollback", p)
+		}
+	}
+	if !exists(filepath.Join(root, "manifest-v1.json")) {
+		t.Error("the old manifest is removed")
+	}
+}
+
 func TestInstallBadSource(t *testing.T) {
 	root, _ := release(t, "v1", v1)
 	src, _ := release(t, "v2", map[string]string{"zapman.exe": "exe2"})
@@ -312,6 +365,31 @@ func TestInstallBadSource(t *testing.T) {
 	}
 	if got := read(t, filepath.Join(root, "zapman.exe")); got != "exe1" {
 		t.Errorf("zapman.exe = %q", got)
+	}
+}
+
+func TestInstallNoExe(t *testing.T) {
+	root, _ := release(t, "v1", v1)
+	src, _ := release(t, "v2", map[string]string{"bin/winws.exe": "winws2"})
+	var f freeBin
+	if _, err := Install(src, root, f.fn); err == nil {
+		t.Fatal("Install of a release without zapman.exe gave no error")
+	}
+	if got := read(t, filepath.Join(root, "bin/winws.exe")); got != "winws" {
+		t.Errorf("winws.exe = %q", got)
+	}
+}
+
+// TestLoadName: a manifest with the name of an other version is an error,
+// and the error has the file name.
+func TestLoadName(t *testing.T) {
+	dir, _ := release(t, "v1", map[string]string{"zapman.exe": "exe"})
+	p := filepath.Join(dir, "manifest-v2.json")
+	if err := os.Rename(filepath.Join(dir, "manifest-v1.json"), p); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(p); err == nil || !strings.Contains(err.Error(), "manifest-v2.json") {
+		t.Errorf("Load = %v, want an error with the file name", err)
 	}
 }
 
@@ -398,10 +476,10 @@ func TestInstallNestedSource(t *testing.T) {
 
 func TestInstallFreeBinFails(t *testing.T) {
 	root, _ := release(t, "v1", v1)
-	src, _ := release(t, "v2", map[string]string{"bin/winws.exe": "winws2"})
+	src, _ := release(t, "v2", map[string]string{"zapman.exe": "exe1", "bin/winws.exe": "winws2"})
 	_, err := Install(src, root, func() (func() error, error) { return nil, errors.New("no") })
-	if err == nil {
-		t.Fatal("Install gave no error")
+	if err == nil || !strings.Contains(err.Error(), "stop the engines") {
+		t.Fatalf("Install = %v, want the error of freeBin", err)
 	}
 	if got := read(t, filepath.Join(root, "bin/winws.exe")); got != "winws" {
 		t.Errorf("winws.exe = %q", got)

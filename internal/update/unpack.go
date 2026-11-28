@@ -119,8 +119,5 @@ func CheckRelease(src, version string) error {
 	if m.Version != version {
 		return fmt.Errorf("the release folder has the manifest of %s, not of %s", m.Version, version)
 	}
-	if _, ok := m.Files[ExeName]; !ok {
-		return fmt.Errorf("the release folder has no %s", ExeName)
-	}
 	return nil
 }

@@ -69,6 +69,8 @@ func inBin(p string) bool {
 // manifests. With writes, it gives the files of cur that root must get:
 // the missing files and the files with an other content. A file of bin
 // that is not the file of an old manifest is a file of the user: it stays.
+// Without old manifests nothing tells a file of the user from an old stock
+// file, so the files of bin are written.
 // The files of the old manifests that are not in cur are deleted, but only
 // when they have the content of an old manifest.
 func makePlan(root string, cur *Manifest, olds []*Manifest, writes bool) (*plan, error) {
