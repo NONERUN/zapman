@@ -624,6 +624,69 @@ func TestInstall(t *testing.T) {
 	}
 }
 
+// TestStatusOutdated: Status compares the service with the plan of its
+// strategy and engine and the settings of now.
+func TestStatusOutdated(t *testing.T) {
+	e := newEnv(t)
+	outdated := func() string {
+		t.Helper()
+		st, err := e.b.Status(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.Outdated
+	}
+	if err := e.b.Install(ctx, testStrategy, spec.Winws); err != nil {
+		t.Fatal(err)
+	}
+	if got := outdated(); got != "" {
+		t.Fatalf("new service: %q", got)
+	}
+	// The engine of the settings is for the next action: it does not make
+	// the service outdated.
+	s, _ := e.b.LoadSettings(ctx)
+	s.Engine = spec.Winws2
+	if err := e.b.SaveSettings(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	if got := outdated(); got != "" {
+		t.Errorf("other engine in the settings: %q", got)
+	}
+	s.GameFilter = backend.GameFilterAll
+	if err := e.b.SaveSettings(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	if got := outdated(); got != backend.OutdatedArgv {
+		t.Errorf("other Game Filter: %q", got)
+	}
+	s.GameFilter = backend.GameFilterDisabled
+	if err := e.b.SaveSettings(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	if got := outdated(); got != "" {
+		t.Errorf("Game Filter back: %q", got)
+	}
+	e.h.mu.Lock()
+	svc := e.h.svcs[service.Name]
+	svc.rec.ImagePath += " --new"
+	e.h.mu.Unlock()
+	if got := outdated(); got != backend.OutdatedEdited {
+		t.Errorf("edited ImagePath: %q", got)
+	}
+	e.h.mu.Lock()
+	svc.rec.Strategy = "flowseal-z1/no such strategy"
+	e.h.mu.Unlock()
+	if got := outdated(); got != backend.OutdatedBuild {
+		t.Errorf("unknown strategy: %q", got)
+	}
+	e.h.mu.Lock()
+	svc.rec.Strategy = ""
+	e.h.mu.Unlock()
+	if got := outdated(); got != "" {
+		t.Errorf("service of an other program: %q", got)
+	}
+}
+
 func TestSuspendRestore(t *testing.T) {
 	e := newEnv(t)
 	snap, err := e.b.SuspendService(ctx)

@@ -235,7 +235,29 @@ type Status struct {
 	Installed string
 	// InstalledEngine is the engine of the service, or empty.
 	InstalledEngine spec.Engine
+	// Outdated tells why the service does not run the command line that
+	// Install of its strategy and engine makes now, or is empty. The values
+	// are the Outdated* constants. A service of an other program is not
+	// outdated.
+	Outdated string
 }
+
+// The values of Status.Outdated.
+const (
+	// OutdatedVersion: the strategy, a game or an option has a new version,
+	// or the games are not the same.
+	OutdatedVersion = "version"
+	// OutdatedLegacy: the PowerShell version made the service.
+	OutdatedLegacy = "legacy"
+	// OutdatedEdited: an other program changed the command line.
+	OutdatedEdited = "edited"
+	// OutdatedArgv: the Game Filter, an active fake or the zapman folder
+	// changed.
+	OutdatedArgv = "argv"
+	// OutdatedBuild: the strategy of the service does not build now, for
+	// example it is not in the catalog.
+	OutdatedBuild = "build"
+)
 
 // HasService tells if the zapret service is installed.
 func (s Status) HasService() bool { return s.Service != ServiceNone }

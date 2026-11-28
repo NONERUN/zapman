@@ -643,6 +643,8 @@ go run ./dev/import-flowseal [-git .] [-origin flowseal-z1|flowseal-z2] [-ref R]
 | `edited` | ImagePath поменяли после установки |
 | `argv` | версии те же, но командная строка другая (движок, Game Filter, active-fake, папка) |
 
+`Status.Compare(want)` ставит `Reason` и `Outdated` уже прочитанной службе. GUI (`app.Backend.Status`, раз в 2 с) собирает план из стратегии и движка самой службы и текущих `user/config.json` и каталога (`EnsureUserFiles` не вызывается), поэтому `strategy` и смена движка в GUI не видны. Причина идёт в `backend.Status.Outdated`: `version`, `legacy`, `edited`, `argv` или `build` (стратегию службы сейчас не собрать: её нет в каталоге или она не собирается с настройками). Непустой `Outdated` — жёлтый баннер `BannerOutdated`, жёлтая иконка `AlertOutdated` и строка в окне «Статус и журнал».
+
 ### `internal/tools/...`
 
 Инструменты GUI: сеть, hosts, загрузки, диагностика, тесты стратегий. Типы `internal/gui/backend` они не импортируют (получился бы цикл импорта), поэтому у них свои типы с теми же полями. Программы, сеть, ping и система спрятаны за полями структур и `command.Func`, так что тесты обходятся без сети, прав администратора и процессов. Отмена `ctx` возвращает ошибку, для которой `errors.Is(err, context.Canceled)`.

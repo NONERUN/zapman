@@ -352,9 +352,17 @@ func (m *Manager) Status(want *Plan) (Status, error) {
 	st.Engine = EngineOf(rec.ImagePath)
 	got := HashImagePath(rec.ImagePath)
 	st.Edited = rec.Hash != "" && rec.Hash != got
-	if want == nil {
-		return st, nil
+	if want != nil {
+		st.Compare(want)
 	}
+	return st, nil
+}
+
+// Compare sets Reason and Outdated of an installed service: it compares
+// the service with the plan want.
+func (st *Status) Compare(want *Plan) {
+	rec := &st.Record
+	got := HashImagePath(rec.ImagePath)
 	switch {
 	case rec.Strategy == "":
 		st.Reason = ReasonForeign
@@ -372,7 +380,6 @@ func (m *Manager) Status(want *Plan) (Status, error) {
 		st.Reason = ReasonArgv
 	}
 	st.Outdated = st.Reason != ReasonNone
-	return st, nil
 }
 
 // Install replaces the service with the plan and starts it. The steps are
