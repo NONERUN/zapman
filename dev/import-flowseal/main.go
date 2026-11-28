@@ -29,7 +29,7 @@
 //
 // The status of a .bat file is:
 //
-//	same     the winws argv of the strategy file is the same as the .bat argv
+//	same     the argv of the strategy file is the same as the .bat argv
 //	changed  the argv is not the same; the lines show the differences
 //	new      no strategy file has the name
 //	removed  the strategy file has no .bat file in the ref
