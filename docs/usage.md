@@ -100,7 +100,7 @@
 
 Окна и трей — один процесс. Второй запуск того же `zapman.exe` показывает главное окно уже запущенного; второй запуск с `--tray` ничего не делает. Если запущен другой `zapman.exe` (новая сборка на месте старой или копия из другой папки), старый процесс закрывается и уступает место новому. winws и служба при этом продолжают работать: если служба поставлена из старого каталога, новый GUI покажет, что она устарела.
 
-**Fake...** — оба слота сразу (Discord UDP и Game UDP). Список — файлы `strategies/fakes/*.bin`. Выбранный файл копируется в `user/fakes/ACTIVE_DISCORD_UDP.bin` или `user/fakes/ACTIVE_GAME_UDP.bin`. Пока файла нет, окно показывает дефолт каталога (`quic_initial_rutube_ru.bin` / `quic_initial_4pda_to.bin`); запуск, установка службы и тесты создают файл из этого дефолта. Выбранный файл программа не перезаписывает. Движок читает их при старте: если служба стоит, GUI спрашивает, перезапустить ли её; без службы — Стоп, затем запуск из «Стратегия...».
+**Fake...** — оба слота сразу (Discord UDP и Game UDP). Список — файлы `strategies/fakes/*.bin`. Выбранный файл копируется в `user/fakes/ACTIVE_DISCORD_UDP.bin` или `user/fakes/ACTIVE_GAME_UDP.bin`. Пока файла нет, окно показывает дефолт каталога (`quic_initial_steamcommunity_com.bin` / `quic_initial_4pda_to.bin`); запуск, установка службы и тесты создают файл из этого дефолта. Выбранный файл программа не перезаписывает. Движок читает их при старте: если служба стоит, GUI спрашивает, перезапустить ли её; без службы — Стоп, затем запуск из «Стратегия...».
 
 ## Tools
 
@@ -172,7 +172,7 @@
 - `user/ipset-exclude-user.txt` — исключить IP и подсети.
 - `user/ipset-sky.txt` — свои IP Sky в дополнение к `lists/ipset-sky.txt` (модуль Sky).
 - `user/ipset-photon.txt` — свои подсети Photon в дополнение к `lists/ipset-photon.txt` (модуль Photon, опция списка). Файл создаётся и при выключенной опции.
-- `user/fakes/ACTIVE_DISCORD_UDP.bin`, `user/fakes/ACTIVE_GAME_UDP.bin` — активные fake (окно **Fake...**). Нет файла — копия дефолта из `active` в `strategies/catalog.json`: `quic_initial_rutube_ru.bin` и `quic_initial_4pda_to.bin`.
+- `user/fakes/ACTIVE_DISCORD_UDP.bin`, `user/fakes/ACTIVE_GAME_UDP.bin` — активные fake (окно **Fake...**). Нет файла — копия дефолта из `active` в `strategies/catalog.json`: `quic_initial_steamcommunity_com.bin` и `quic_initial_4pda_to.bin`.
 
 Пустой список подходит под всё, поэтому новый файл без начальной копии получает одну неиспользуемую строку.
 
