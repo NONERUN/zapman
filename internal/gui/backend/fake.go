@@ -412,6 +412,10 @@ func (f *Fake) StartService(context.Context) error {
 	if !st.HasService() {
 		return errors.New("the zapret service is not installed")
 	}
+	if st.Service != ServiceRunning {
+		// The start of a stopped service stops all engine processes.
+		f.d.Foreign = nil
+	}
 	f.startProcess(st.Installed, f.d.Settings.Engine)
 	st.Service = ServiceRunning
 	return nil

@@ -561,8 +561,14 @@ func TestStartStop(t *testing.T) {
 	if err := m.Stop(); err != nil || h.services[Name].status.State != Stopped {
 		t.Fatalf("stop: %v", err)
 	}
+	// An engine of an other program stops before the start.
+	h.engines = 1
+	h.log = nil
 	if err := m.Start(); err != nil || h.services[Name].status.State != Running {
 		t.Fatalf("start: %v", err)
+	}
+	if h.engines != 0 || len(h.log) == 0 || h.log[0] != "kill" {
+		t.Errorf("engines %d, log %v", h.engines, h.log)
 	}
 	// Start does not change the service.
 	if !reflect.DeepEqual(h.services[Name].rec, oldRecord()) {

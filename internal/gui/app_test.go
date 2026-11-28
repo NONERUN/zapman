@@ -1089,6 +1089,34 @@ func TestForeignEngineAsk(t *testing.T) {
 	}
 }
 
+// TestForeignEngineAskStart checks that Start asks about an engine of an
+// other program, as Run does: the start of the service stops it.
+func TestForeignEngineAskStart(t *testing.T) {
+	a, f, sh := start(t, func(f *backend.Fake) {
+		f.Update(func(d *backend.FakeData) {
+			d.Status.Installed = "flowseal-z1/general"
+			d.Status.InstalledEngine = spec.Winws
+			d.Status.Service = backend.ServiceStopped
+			d.Foreign = []string{"winws.exe (PID 7)"}
+		})
+	})
+	a.ClickStart()
+	a.wait()
+	if slices.Contains(f.Calls(), "StartService") {
+		t.Fatal("StartService ran with the answer No")
+	}
+	want := en("EngineForeignAsk", "winws.exe (PID 7)")
+	if got := sh.get(&sh.asks); !slices.Equal(got, []string{want}) {
+		t.Errorf("asks = %q", got)
+	}
+	sh.answer(true)
+	a.ClickStart()
+	a.wait()
+	if d := f.Data(); d.Status.Service != backend.ServiceRunning || len(d.Foreign) != 0 {
+		t.Errorf("service %v, foreign %v", d.Status.Service, d.Foreign)
+	}
+}
+
 func TestRunUpdaters(t *testing.T) {
 	a, f, _ := start(t, nil)
 	a.runUpdaters()

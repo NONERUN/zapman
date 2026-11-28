@@ -655,8 +655,10 @@ func (m *Manager) Remove() error {
 }
 
 // Start starts the installed service. A service that runs is not an
-// error. Start does not change the ImagePath: use Status to find an
-// outdated service.
+// error. Before the start it stops all engine processes, as Install does:
+// two engines on the same traffic do not work. The caller asks the user
+// about an engine of an other program first. Start does not change the
+// ImagePath: use Status to find an outdated service.
 func (m *Manager) Start() error {
 	if !m.Host.Elevated() {
 		return ErrNotElevated
@@ -667,6 +669,9 @@ func (m *Manager) Start() error {
 	}
 	if ss.State == Running {
 		return nil
+	}
+	if _, err := m.Host.KillEngines(); err != nil {
+		return fmt.Errorf("stop the engine processes: %w", err)
 	}
 	if err := m.EnableTCPTimestamps(); err != nil {
 		return err
