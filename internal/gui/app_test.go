@@ -330,6 +330,34 @@ func TestRunAsksWhenLive(t *testing.T) {
 	}
 }
 
+// TestRunFailKeepsSettings checks that a Run or an Install that fails, and
+// the tests, do not write the engine to the settings.
+func TestRunFailKeepsSettings(t *testing.T) {
+	a, f, sh := start(t, nil)
+	before := f.Data().Settings
+	f.FailNext("Run", errSample)
+	a.StrategyRun("zapman/lua", string(spec.Winws2))
+	a.wait()
+	f.FailNext("Install", errSample)
+	a.StrategyInstall("zapman/lua", string(spec.Winws2))
+	a.wait()
+	sh.on(WinStrategy, func() { a.StrategyTests(string(spec.Winws2)) })
+	sh.on(WinTestsSetup, func() {
+		if v := a.SetupView(); v.Engine != string(spec.Winws2) {
+			t.Errorf("setup engine = %q", v.Engine)
+		}
+		a.CloseDialog(WinTestsSetup)
+	})
+	a.ClickStrategy()
+	a.wait()
+	if calls := f.Calls(); slices.Contains(calls, "SaveSettings") {
+		t.Errorf("calls = %v", calls)
+	}
+	if got := f.Data().Settings; got.Engine != before.Engine || got.Strategy != before.Strategy {
+		t.Errorf("settings = %+v, want %+v", got, before)
+	}
+}
+
 func TestRunBadName(t *testing.T) {
 	a, f, sh := start(t, nil)
 	a.StrategyRun("nope", string(spec.Winws))
@@ -465,7 +493,7 @@ func TestTestsFlowKeepsService(t *testing.T) {
 	a.ClickStrategy()
 	a.wait()
 	calls := f.Calls()
-	want := []string{"SaveSettings", "RunTests"}
+	want := []string{"RunTests"}
 	if !slices.Equal(calls, want) {
 		t.Errorf("calls = %v, want %v", calls, want)
 	}

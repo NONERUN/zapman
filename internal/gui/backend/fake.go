@@ -462,6 +462,7 @@ func (f *Fake) Run(_ context.Context, name string, e spec.Engine) error {
 	f.stopProcess()
 	f.d.Foreign = nil
 	f.d.Settings.Engine = e
+	f.d.Settings.Strategy = name
 	f.startProcess(name, e)
 	return nil
 }

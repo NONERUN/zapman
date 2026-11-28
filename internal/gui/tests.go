@@ -58,9 +58,9 @@ type TestsView struct {
 }
 
 // testsFlow runs the tests, as Invoke-GuiTestsFromMain does: the setup
-// dialog and the tests window.
-func (a *App) testsFlow() {
-	choice, err := a.testsSetup()
+// dialog and the tests window. The tests use the engine e.
+func (a *App) testsFlow(e spec.Engine) {
+	choice, err := a.testsSetup(e)
 	if err != nil {
 		a.shell.Error(a.errText(err))
 		return
@@ -80,8 +80,7 @@ func (a *App) testsFlow() {
 
 // testsSetup shows the Run Tests dialog, as Show-GuiTestsSetup does. It
 // gives nil when the user cancels.
-func (a *App) testsSetup() (*setupChoice, error) {
-	e := a.engine()
+func (a *App) testsSetup(e spec.Engine) (*setupChoice, error) {
 	if err := a.be.CheckEngine(a.ctx, e); err != nil {
 		if e == spec.Winws2 {
 			return nil, backend.Msg("EngineNoWinws2")
@@ -157,11 +156,8 @@ func (a *App) testsRun(c setupChoice) {
 		view: TestsView{Status: a.tLocked("TestsStarting"), Wait: true},
 	}
 	a.lastError = ""
-	e := a.settings.Engine
+	e := a.setup.engine
 	a.mu.Unlock()
-	if e == "" {
-		e = spec.Winws
-	}
 	d := a.openDialog(WinTests, "TestsTitle")
 	if d == nil {
 		return

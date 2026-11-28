@@ -173,7 +173,7 @@ func TestModalPaths(t *testing.T) {
 			e.f.Update(func(d *backend.FakeData) {
 				d.EngineMissing = map[spec.Engine]bool{spec.Winws: true}
 			})
-		}, run: func(a *App) { a.goFlow(a.testsFlow) }, errors: 1},
+		}, run: func(a *App) { a.goFlow(func() { a.testsFlow(spec.Winws) }) }, errors: 1},
 		{name: "tests error with a service", svc: true, prepare: func(e *flowEnv) {
 			e.f.FailNext("RunTests", errSample)
 			e.sh.on(WinStrategy, func() { e.a.StrategyTests(string(spec.Winws)) })
