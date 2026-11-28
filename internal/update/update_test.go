@@ -269,6 +269,25 @@ func TestInstallBinOfUser(t *testing.T) {
 	}
 }
 
+// TestInstallBinNoOldManifest: without old manifests, Install writes the
+// files of bin.
+func TestInstallBinNoOldManifest(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{"zapman.exe": "exe1", "bin/winws.exe": "old winws"})
+	src, _ := release(t, "v2", map[string]string{"zapman.exe": "exe2", "bin/winws.exe": "winws2"})
+	var f freeBin
+	r, err := Install(src, root, f.fn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Kept) != 0 || !r.Stopped {
+		t.Errorf("Kept = %v, Stopped %v; want none, true", r.Kept, r.Stopped)
+	}
+	if got := read(t, filepath.Join(root, "bin/winws.exe")); got != "winws2" {
+		t.Errorf("winws.exe = %q", got)
+	}
+}
+
 func TestInstallRollback(t *testing.T) {
 	root, _ := release(t, "v1", v1)
 	src, _ := release(t, "v2", map[string]string{
