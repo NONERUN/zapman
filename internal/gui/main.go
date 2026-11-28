@@ -216,7 +216,9 @@ func (a *App) reinstall(name string, e spec.Engine) {
 }
 
 // SetIPSet changes user/ipset-all.txt to the IPSet Filter mode of the
-// combo box index.
+// combo box index. A running engine reads the changed file again by itself
+// (it compares the time and the size of the file), thus no restart is
+// necessary.
 func (a *App) SetIPSet(idx int) {
 	if idx < 0 || idx >= len(backend.IPSetModes) {
 		return
@@ -230,20 +232,8 @@ func (a *App) SetIPSet(idx int) {
 		a.mu.Lock()
 		a.ipset = mode
 		a.mu.Unlock()
-		svc := a.hasService()
-		if svc {
-			a.logLine(a.t("IpsetHintRestart"))
-		} else {
-			a.logLine(a.t("IpsetHintRerun"))
-		}
+		a.logLine(a.t("IpsetSaved"))
 		a.emit(EvMain)
-		if !svc {
-			a.shell.Info(a.t("FilterNeedRerun"))
-			return
-		}
-		if a.shell.Ask(a.t("FilterNeedRestart"), true) {
-			a.restartService()
-		}
 	})
 }
 
