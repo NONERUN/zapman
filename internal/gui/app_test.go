@@ -865,7 +865,8 @@ func TestStartTwice(t *testing.T) {
 }
 
 func TestSetIPSetChangesFile(t *testing.T) {
-	a, f, sh := start(t, nil)
+	a, f, sh := start(t, withService)
+	sh.answer(true)
 	a.SetIPSet(slices.Index(backend.IPSetModes, backend.IPSetAny))
 	a.wait()
 	if m := f.Data().IPSet; m != backend.IPSetAny {
@@ -874,11 +875,17 @@ func TestSetIPSetChangesFile(t *testing.T) {
 	if v := a.Main(); v.IPSet != slices.Index(backend.IPSetModes, backend.IPSetAny) {
 		t.Errorf("combo index = %d", v.IPSet)
 	}
-	if got := sh.get(&sh.infos); !slices.Equal(got, []string{en("FilterNeedRerun")}) {
+	// The engine reads the changed file by itself: no dialog, no restart.
+	if got := sh.get(&sh.infos); len(got) != 0 {
 		t.Errorf("infos = %q", got)
 	}
-	if slices.Contains(f.Calls(), "SaveSettings") {
-		t.Error("SetIPSet saved the settings")
+	if got := sh.get(&sh.asks); len(got) != 0 {
+		t.Errorf("asks = %q", got)
+	}
+	for _, c := range f.Calls() {
+		if c == "SaveSettings" || strings.HasPrefix(c, "Stop") || strings.HasPrefix(c, "Start") {
+			t.Errorf("SetIPSet called %s", c)
+		}
 	}
 	// With no backup, "loaded" fails and the combo box shows the file.
 	f.Update(func(d *backend.FakeData) { d.IPSetBackup = false })

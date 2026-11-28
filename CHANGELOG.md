@@ -78,6 +78,7 @@
 - [`dev/import-flowseal`](dev/import-flowseal/) и [`dev/upstream-versions`](dev/upstream-versions/) берут ref по происхождению: `flowseal-z1` — `upstream/zapret1` (ветка zapret1 у Flowseal, `upstream/main` уже на zapret2), `flowseal-z2` — тег `2.0.0-rc`. `-origin` выбирает происхождение (у `upstream-versions` без него — оба), `-ref` задаёт другой ref.
 - Цели `tls-only-general` / `tls-only-ipset` в `strategies/targets.json` → `web-general` / `web-ipset`: без `l7` (см. Fixed).
 - Стратегия привязана к движку полем `dialect`: `desync` (по умолчанию, все `flowseal-z1/`) — только winws, `lua` — только winws2. Перевода z1 → winws2 больше нет: `Build` для другого движка — ошибка, список «Стратегия...» и тесты для winws2 не показывают стратегии `flowseal-z1/`, golden-файлы `winws2/…/flowseal-z1/` удалены. Игровые модули по-прежнему собираются для обоих движков из одного JSON. Argv winws не меняется. См. [`docs/dev.md`](docs/dev.md#winws-и-winws2-что-одинаково-а-что-нет).
+- Go GUI: после смены IPSet Filter нет вопроса «перезапустить службу?» и подсказки «Стоп, затем запуск»: winws и winws2 сами перечитывают `user\ipset-all.txt`, когда меняются время или размер файла. В журнале — «IPSet Filter сохранён».
 - Тесты стратегий: 18 стандартных целей, новая `DiscordHTTP80` (`http://discord.com`) — проверка HTTP на порту 80. У цели `http://` проверок TLS нет (`n/a`), в аналитике они не считаются.
 
 ### Removed
