@@ -121,7 +121,8 @@ func (m *Manifest) Write(dir string) error {
 	return os.WriteFile(filepath.Join(dir, name), append(b, '\n'), 0o644)
 }
 
-// Load reads and checks the manifest at p.
+// Load reads and checks the manifest at p. The file name must be the name of
+// the version (ManifestName). The errors have the file name.
 func Load(p string) (*Manifest, error) {
 	b, err := os.ReadFile(p)
 	if err != nil {
@@ -133,6 +134,11 @@ func Load(p string) (*Manifest, error) {
 	}
 	if err := m.check(); err != nil {
 		return nil, fmt.Errorf("%s: %w", filepath.Base(p), err)
+	}
+	// A file with an other name is not the manifest of the version: Clean and
+	// Install find a manifest by the name.
+	if name, _ := ManifestName(m.Version); !strings.EqualFold(filepath.Base(p), name) {
+		return nil, fmt.Errorf("%s: the manifest of %s has the name %s", filepath.Base(p), m.Version, name)
 	}
 	return &m, nil
 }
