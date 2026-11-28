@@ -152,3 +152,18 @@ func TestCheckArgv(t *testing.T) {
 		}
 	}
 }
+
+func TestHasChdir(t *testing.T) {
+	for _, tc := range []struct {
+		lines []string
+		want  bool
+	}{
+		{[]string{`--wf-tcp=443`, `--chdir="D:\l" --a=1`}, true},
+		{[]string{`--blob=a:@"C:\x --chdir=y\a.bin"`}, false},
+		{[]string{`--a=1`, ``}, false},
+	} {
+		if got := HasChdir(tc.lines); got != tc.want {
+			t.Errorf("%q: %v", tc.lines, got)
+		}
+	}
+}
