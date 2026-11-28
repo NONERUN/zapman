@@ -250,16 +250,16 @@ SHA256 считается после замены CRLF на LF (`.gitattributes`
 | `l3` | `ipv4`, `ipv6` или оба через запятую |
 | `tcp`, `udp`, `wf.*` | `N`, `N-M`, `$gf.Tcp`, `$gf.Udp` |
 | `domains`, `excludeDomains`, `hostlistDomains`, `hostlistExcludeDomains` | `A-Z a-z 0-9 _ . -` |
-| пути (`hostlist`, `ipset`, fake, `seqovlPattern`, …) | префикс и имя из частей `A-Z a-z 0-9 _ . + -` через `/`; частей `.` и `..` нет |
+| пути (`hostlist`, `ipset`, fake, `seqovlPattern`, …) | префикс и имя из частей `A-Z a-z 0-9 _ . + -` через `/`; частей `.` и `..` нет, имён устройств Windows (`CON`, `NUL`, `COM1`, `LPT1`, … в любом регистре и с расширением) тоже |
 | `fakedsplitPattern` | `0x<hex>` или путь, как выше |
 
-Вторая преграда — `CheckArgv` (`internal/spec/argv_check.go`). `BuildV01` вызывает её на готовых строках, а `engine.Layout.Build` — ещё раз на полном тексте с `--chdir`; там же пути exe и `bin` не могут содержать кавычку или управляющий символ. `CheckArgv` делит строку на элементы по пробелам вне кавычек и требует:
+Вторая преграда — `CheckArgv` (`internal/spec/argv_check.go`). `BuildV01` вызывает её на готовых строках, а `engine.Layout.Build` — ещё раз на полном тексте с `--chdir`; там же пути exe и `bin` не могут содержать кавычку, `%` (SCM раскрывает `%имя%` в ImagePath службы) или управляющий символ. `CheckArgv` делит строку на элементы по пробелам вне кавычек и требует:
 
 - каждый элемент начинается с `--` и это известный флаг движка; флаги Lua (`--lua-init`, `--lua-desync`, `--blob`, `--payload`, `--out-range`, `--in-range`, `--chdir`, `--ipcache-hostname`, `--ipcache-lifetime`) — только у winws2;
 - вне кавычек только `A-Z a-z 0-9 _ . , : = + ~ ! @ % -` (`%` — для `%GameFilterTCP%` у `dev/import-flowseal`);
 - путь в кавычках — один, в конце элемента, после `=` или `@`, не пустой и не кончается на `\` (`\"` в CommandLineToArgvW экранирует кавычку);
 - `--lua-init` — только `@"<bin>\lua\zapret-lib.lua"`, `@"<bin>\lua\zapret-antidpi.lua"` и `@"<каталог>\lua\<имя>.lua"` для файлов с pin в `catalog.json` (список даёт `Strategy.BuildPaths`, его вызывают `spec.Build` и `engine.Layout.Build`);
-- функция `--lua-desync` — только функция из `luaFns`;
+- функция `--lua-desync` — только функция из `luaFns`, а имена её аргументов — `a-z 0-9 _` с буквы в начале (`%имя` и `#имя` winws2 читает не как имя аргумента);
 - нигде нет `luaexec`.
 
 Плохой элемент не выбрасывается молча: сборка падает с ошибкой.
@@ -283,17 +283,17 @@ SHA256 считается после замены CRLF на LF (`.gitattributes`
 | `ipset` | `--ipset=` | то же |
 | `ipsetExclude` | `--ipset-exclude=` | то же |
 | `desync` | `--dpi-desync=` | `--lua-desync=<атака>:…` на каждую атаку |
-| `repeats` | `--dpi-desync-repeats=` | `repeats=` у Lua-атак (кроме `multisplit` / `multidisorder`) |
+| `repeats` | `--dpi-desync-repeats=` | `repeats=` у Lua-атак (кроме `multisplit` / `multidisorder`); число 1–1024, как у winws |
 | `anyProtocol` | `--dpi-desync-any-protocol=1` | `--payload=all`. В группе `all` без `luaPayload` каждая Lua-атака, кроме `syndata`, получает `payload=all`, как в Game Filter Flowseal z2; у `fake` — фильтры слотов (см. [Fake](#fake)) |
 | `cutoff` | `nN` → `--dpi-desync-cutoff=nN` | `nN` → `--out-range=-nN`; без `cutoff` при TCP/QUIC → `--out-range=-d10` |
 | `cutoff: "none"` | cutoff не пишется | `--out-range` не пишется: обработка продолжается после TLS-handshake |
 | `ttl` | `--dpi-desync-ttl=` | `ip_ttl=` на атаках, которые принимают fooling; число 1–255 |
 | `splitPos` | `--dpi-desync-split-pos=` | `pos=` у split-атак |
-| `seqovl` | `--dpi-desync-split-seqovl=` | `seqovl=` |
+| `seqovl` | `--dpi-desync-split-seqovl=` | `seqovl=`; число от 0 |
 | `seqovlPattern` | `--dpi-desync-split-seqovl-pattern=` | blob + `seqovl_pattern=`. На обоих движках — только путь с префиксом (`cat:` / `active:` / `lists:` / `user:` / `bin:`) |
 | `ipId` | `--ip-id=` | `ip_id=` |
 | `tlsMod` | `--dpi-desync-fake-tls-mod=` после `fake-tls` | `tls_mod=` на последнем ref слота `tls`, только на вызове для `tls_client_hello`. Без слота `tls` не пишется |
-| `hostfakesplitMod` | `--dpi-desync-hostfakesplit-mod=` как в JSON | куски через запятую; `altorder=*` не пишется, потому что в стоковом Lua его нет |
+| `hostfakesplitMod` | `--dpi-desync-hostfakesplit-mod=` как в JSON | куски через запятую: только `host=<домен>` и `altorder=0`–`3` (других у winws нет), пустой кусок пропускается; `altorder=*` не пишется, потому что в стоковом Lua его нет |
 | `fakedsplitPattern` | `--dpi-desync-fakedsplit-pattern=` (готовый путь, не сырой `cat:`) | `pattern=` / blob |
 
 #### Почему cutoff на winws2 — `-nN`
@@ -306,7 +306,7 @@ SHA256 считается после замены CRLF на LF (`.gitattributes`
 |---|---|---|
 | `fooling` содержит `ts` | `--dpi-desync-fooling=…ts…` | `tcp_ts=-600000` |
 | `fooling` содержит `md5sig` | `--dpi-desync-fooling=…md5sig…` | `tcp_md5` |
-| `fooling` содержит `badseq` | `--dpi-desync-fooling=…badseq…`; `--dpi-desync-badseq-increment=` — только если задан `badseqIncrement` | `tcp_seq=<badseqIncrement>` (при 0 не пишется) и `tcp_ack=-66000` |
+| `fooling` содержит `badseq` | `--dpi-desync-fooling=…badseq…`; `--dpi-desync-badseq-increment=` — только если задан `badseqIncrement` (число от 0) | `tcp_seq=<badseqIncrement>` (при 0 не пишется) и `tcp_ack=-66000` |
 | `badseq` без `badseqIncrement` | флага нет: работает дефолт winws — seq **−10000**, ack **−66000** (`nfq/params.h`) | `tcp_seq=-10000:tcp_ack=-66000` — те же значения явно |
 | другое имя | ошибка сборки | ошибка сборки |
 
@@ -651,9 +651,9 @@ go run ./dev/import-flowseal [-git .] [-origin flowseal-z1|flowseal-z2] [-ref R]
 
 - `command` — `Run(ctx, exe, args...)`: запуск без окна, вывод (stdout + stderr) переводится из OEM-кодировки в UTF-8, код выхода — в `Result.Code`; ненулевой код не считается ошибкой. `System32(name)` — путь в `%SystemRoot%\System32`.
 - `netreset` — `Reset`: `netsh winsock reset`, `netsh int ip reset all`, `netsh winhttp reset proxy`, `ipconfig /flushdns` с логом как у PowerShell-версии; если шаг не удался, остальные всё равно выполняются, а итог — `ErrFailed`. `Reboot` — `shutdown /r /f /t 0`.
-- `web` — `Client`: `LatestRelease` (последний опубликованный релиз: тег и SHA256 его `zapman-<тег>.zip` из поля `digest`, если GitHub его даёт; лимит 8 с), `DownloadRelease` (этот zip в память по адресу `releases/download/<тег>/zapman-<тег>.zip`, с прогрессом, лимит 10 мин и 256 МБ; при SHA256 — сверка), `DownloadIPSet` (в `user/ipset-all.txt`, атомарно, с прогрессом), `CheckHosts` (первая и последняя строка шаблона Flowseal в системном hosts), `OpenHosts` (Notepad).
+- `web` — `Client`: `LatestRelease` (последний опубликованный релиз: тег и SHA256 его `zapman-<тег>.zip` из поля `digest`, если GitHub его даёт; лимит 8 с), `DownloadRelease` (этот zip в память по адресу `releases/download/<тег>/zapman-<тег>.zip`, с прогрессом, лимит 10 мин и 256 МБ; при SHA256 — сверка), `DownloadIPSet` (в `user/ipset-all.txt`, атомарно, с прогрессом; каждая строка — IP-адрес или префикс, пустые строки и `#` пропускаются, иначе ошибка и старый файл остаётся), `CheckHosts` (первая и последняя строка шаблона Flowseal в системном hosts), `OpenHosts` (Notepad).
 - `diag` — `Checker.Report`: те же 18 проверок, что в PowerShell-версии (ID, тексты, порядок); `Checker.Do` — действия `remove-services`, `remove-windivert`, `discord-cache`. Система — интерфейс `System` (`NewSystem()` — настоящая).
-- `stratest` — тесты стратегий без службы (аналог `Invoke-ZapmanStrategyTestsCore`). `New(layout, catalog, config)` — настоящий `Tester`; запуск — `Run(ctx, Request, Sink)`. До тестов проверяются права администратора, `curl.exe` (только из System32: тесты запускают его с правами администратора, а папка из PATH может быть доступна на запись всем) и то, что служба `zapret` не установлена. Для каждой стратегии: стоп всех `winws` / `winws2`, TCP timestamps, `Layout.Build` + `Runner.Run` (готовность — окно старта 2 с), тесты, стоп. Стандартные тесты — 18 целей: curl HTTP / TLS1.2 / TLS1.3 и ping (ICMP, IPv4). Цель с `http://` (`DiscordHTTP80`, профили TCP 80) проверяется только HTTP; TLS1.2 и TLS1.3 у неё — `n/a`, в аналитике они не считаются. DPI-тесты — набор TCP 16-20 из [hyperion-cs/dpi-checkers](https://github.com/hyperion-cs/dpi-checkers) (`MONITOR_HOST` — одна своя цель без загрузки набора). Лучшая стратегия — та, у которой больше `OK`, при равенстве — больше удачных ping (как в PowerShell-версии; лучшей может оказаться и стратегия с 0 `OK`). Результат пишется в `test-results/test_results_<дата>.txt` (UTF-8 с BOM, CRLF). Режим IPSet и возврат службы и движка, что работали до тестов, — забота вызывающего (`internal/app`, `RunTests`).
+- `stratest` — тесты стратегий без службы (аналог `Invoke-ZapmanStrategyTestsCore`). `New(layout, catalog, config)` — настоящий `Tester`; запуск — `Run(ctx, Request, Sink)`. До тестов проверяются права администратора, `curl.exe` (только из System32: тесты запускают его с правами администратора, а папка из PATH может быть доступна на запись всем) и то, что служба `zapret` не установлена. Для каждой стратегии: стоп всех `winws` / `winws2`, TCP timestamps, `Layout.Build` + `Runner.Run` (готовность — окно старта 2 с), тесты, стоп. Стандартные тесты — 18 целей: curl HTTP / TLS1.2 / TLS1.3 и ping (ICMP, IPv4). Цель с `http://` (`DiscordHTTP80`, профили TCP 80) проверяется только HTTP; TLS1.2 и TLS1.3 у неё — `n/a`, в аналитике они не считаются. DPI-тесты — набор TCP 16-20 из [hyperion-cs/dpi-checkers](https://github.com/hyperion-cs/dpi-checkers) (`MONITOR_HOST` — одна своя цель без загрузки набора). Набор не загрузился или в нём нет целей — тесты не начинаются, `Run` отдаёт ошибку. Адрес цели идёт в curl с `-g`: `[]` и `{}` в нём не шаблон. Лучшая стратегия — та, у которой больше `OK`, при равенстве — больше удачных ping (как в PowerShell-версии; лучшей может оказаться и стратегия с 0 `OK`). Результат пишется в `test-results/test_results_<дата>.txt` (UTF-8 с BOM, CRLF). Режим IPSet и возврат службы и движка, что работали до тестов, — забота вызывающего (`internal/app`, `RunTests`).
 
 Проверять эти инструменты вживую на Windows удобно маленькими программами в `.local/` (папка в `.gitignore`, в репозитории их нет): без прав администратора — версия, hosts, отчёт диагностики, ping; из консоли администратора — тесты стратегий (служба `zapret` должна быть удалена). Проще всего — запустить сам `zapman.exe` (см. ниже).
 

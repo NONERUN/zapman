@@ -70,6 +70,16 @@ func (pr *V01Profile) validate() error {
 	if pr.TTL != nil && (*pr.TTL < 1 || *pr.TTL > 255) {
 		return errors.New("ttl must be an integer from 1 to 255.")
 	}
+	// winws rejects repeats out of 1..1024 (nfqws.c).
+	if pr.Repeats != nil && (*pr.Repeats < 1 || *pr.Repeats > 1024) {
+		return errors.New("repeats must be an integer from 1 to 1024.")
+	}
+	if pr.Seqovl != nil && *pr.Seqovl < 0 {
+		return errors.New("seqovl must be 0 or more.")
+	}
+	if pr.BadseqIncrement != nil && *pr.BadseqIncrement < 0 {
+		return errors.New("badseqIncrement must be 0 or more.")
+	}
 	if pr.Cutoff != "" && pr.Cutoff != "none" {
 		if _, ok := matchCutoffN(pr.Cutoff); !ok {
 			return fmt.Errorf("cutoff must be nN or none: %s", pr.Cutoff)
@@ -136,7 +146,7 @@ func (pr *V01Profile) validateText() error {
 	}{
 		{"tlsMod", pr.TLSMod, reTLSMod, "A-Z, a-z, 0-9, _ . , = and -"},
 		{"ipId", pr.IPID, reIPID, "A-Z, a-z, 0-9 and _"},
-		{"hostfakesplitMod", pr.HostfakesplitMod, reHostfakesplitMod, "A-Z, a-z, 0-9, _ . , = + and -"},
+		{"hostfakesplitMod", pr.HostfakesplitMod, reHostfakesplitMod, "host=<domain> and altorder=0-3, with commas"},
 		{"splitPos", pr.SplitPos, reSplitPos, "A-Z, a-z, 0-9, _ . , + and -"},
 	} {
 		if f.value == "" {

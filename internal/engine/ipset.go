@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/NONERUN/zapman/internal/tools/web"
 )
 
 // IPSetFile is the ipset of the IPSet Filter in the user folder.
@@ -178,6 +180,8 @@ func (l Layout) writeIPSet(s string) error {
 	return writeIPSetFile(l.IPSetPath(), []byte(s))
 }
 
+// writeIPSetFile writes a temporary file and renames it to p: p is the old
+// file or the full new file, never a part. The engine can read p at any time.
 func writeIPSetFile(p string, b []byte) error {
-	return os.WriteFile(p, b, 0o600)
+	return web.WriteFileAtomic(p, b)
 }

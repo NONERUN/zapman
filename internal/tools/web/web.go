@@ -5,13 +5,16 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -146,7 +149,9 @@ func ctxErr(ctx context.Context, err error) error {
 // DownloadIPSet downloads the IPSet list of the repository to dst (in the
 // zapman layout, user\ipset-all.txt). It makes the folder of dst. It
 // writes a temporary file in the same folder and then renames it, so dst
-// is the old file or the full new file, never a part.
+// is the old file or the full new file, never a part. Each line must be an
+// IP address or a prefix (checkIPSet), so an HTML page or a cut file does
+// not replace the list.
 func (c *Client) DownloadIPSet(ctx context.Context, dst string, p Progress) error {
 	ctx, cancel := context.WithTimeout(ctx, DownloadTimeout)
 	defer cancel()
@@ -157,7 +162,29 @@ func (c *Client) DownloadIPSet(ctx context.Context, dst string, p Progress) erro
 	if len(body) == 0 {
 		return ErrEmpty
 	}
+	if err := checkIPSet(body); err != nil {
+		return err
+	}
 	return WriteFileAtomic(dst, body)
+}
+
+// checkIPSet gives an error when a line of the list is not an IP address or
+// a prefix (1.2.3.0/24). It ignores empty lines and lines that start with #.
+func checkIPSet(body []byte) error {
+	body = bytes.TrimPrefix(body, []byte("\xef\xbb\xbf"))
+	for i, line := range strings.Split(string(body), "\n") {
+		s := strings.TrimSpace(line)
+		if s == "" || strings.HasPrefix(s, "#") {
+			continue
+		}
+		if _, err := netip.ParsePrefix(s); err == nil {
+			continue
+		}
+		if _, err := netip.ParseAddr(s); err != nil {
+			return fmt.Errorf("the downloaded ipset: line %d is not an IP address or a prefix: %q", i+1, s)
+		}
+	}
+	return nil
 }
 
 // WriteFileAtomic writes data to a temporary file in the folder of path and

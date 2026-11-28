@@ -93,7 +93,8 @@
         "repeats": {
           "description": "--dpi-desync-repeats= / repeats=",
           "type": "integer",
-          "minimum": 0
+          "minimum": 1,
+          "maximum": 1024
         },
         "ttl": {
           "description": "--dpi-desync-ttl= / ip_ttl=",
@@ -154,7 +155,7 @@
         "hostfakesplitMod": {
           "description": "--dpi-desync-hostfakesplit-mod=",
           "type": "string",
-          "pattern": "^[A-Za-z0-9_.,=+-]+$"
+          "pattern": "^(host=[A-Za-z0-9_.-]+|altorder=[0-3])?(,(host=[A-Za-z0-9_.-]+|altorder=[0-3])?)*$"
         },
         "fakedsplitPattern": {
           "description": "--dpi-desync-fakedsplit-pattern= (0x<hex> or file)",

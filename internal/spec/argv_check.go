@@ -41,7 +41,7 @@ var luaFlags = map[string]bool{
 // with no quote, no control character and no \ at its end. --lua-init can
 // only be one of the two stock Lua files in p.Bin\lua or a pinned Lua file
 // of the catalog in p.Catalog\lua (Strategy.BuildPaths). --lua-desync can only
-// call a function of luaFns. No item can have luaexec. The check does not
+// call a function of luaFns, and its arg names are plain names. No item can have luaexec. The check does not
 // remove a bad item: it gives an error.
 func CheckArgv(eng Engine, p Paths, lines []string) error {
 	luaInit := map[string]bool{
@@ -143,9 +143,15 @@ func checkArgvItem(eng Engine, it string, luaInit map[string]bool) error {
 			return fmt.Errorf("--lua-init can only load the stock Lua files of the bin folder and the pinned Lua files of the catalog")
 		}
 	case "--lua-desync":
-		fn, _, _ := strings.Cut(value, ":")
+		fn, args, _ := strings.Cut(value, ":")
 		if _, ok := luaFns[fn]; !ok {
 			return fmt.Errorf("--lua-desync function %q is not a known function", fn)
+		}
+		// winws2 reads %name and #name as other things than a plain arg name.
+		for _, a := range strings.Split(args, ":") {
+			if name, _, _ := strings.Cut(a, "="); args != "" && !reLuaArgName.MatchString(name) {
+				return fmt.Errorf("--lua-desync arg name %q is not allowed", name)
+			}
 		}
 	}
 	return nil

@@ -114,6 +114,25 @@ func TestDownloadIPSet(t *testing.T) {
 	if err := c.DownloadIPSet(t.Context(), dst, nil); !errors.Is(err, ErrEmpty) {
 		t.Errorf("empty: err = %v", err)
 	}
+	s4, _ := server(t, http.StatusOK, "1.2.3.0/24\n<html>\n")
+	c = &Client{HTTP: s4.Client(), IPSetURL: s4.URL}
+	if err := c.DownloadIPSet(t.Context(), dst, nil); err == nil || !strings.Contains(err.Error(), "line 2") {
+		t.Errorf("html: err = %v", err)
+	}
+	if got, _ := os.ReadFile(dst); string(got) != body {
+		t.Error("a bad list changed the file")
+	}
+}
+
+func TestCheckIPSet(t *testing.T) {
+	if err := checkIPSet([]byte("\xef\xbb\xbf# list\r\n1.2.3.4\r\n10.0.0.0/8\r\n\r\n2001:db8::/32\n::1\n")); err != nil {
+		t.Error(err)
+	}
+	for _, b := range []string{"1.2.3.0/33\n", "example.com\n", "1.2.3.0/24 x\n", "1.2.3\n"} {
+		if err := checkIPSet([]byte(b)); err == nil {
+			t.Errorf("%q: no error", b)
+		}
+	}
 }
 
 func TestHostsNeedsUpdate(t *testing.T) {

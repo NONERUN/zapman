@@ -103,12 +103,13 @@ func Games(cat *spec.Catalog, cfg *config.Config) ([]*spec.Game, error) {
 	return games, nil
 }
 
-// checkPath gives an error when the path has a quote or a control
+// checkPath gives an error when the path has a quote, % or a control
 // character. The command line puts the path in quotes, and such a path can
-// end the quotes and add engine args.
+// end the quotes and add engine args. The ImagePath of the service is
+// REG_EXPAND_SZ: the SCM replaces %name% with the value of a variable.
 func checkPath(name, path string) error {
-	if strings.ContainsFunc(path, func(r rune) bool { return r == '"' || r < 0x20 || r == 0x7f }) {
-		return fmt.Errorf("the %s path has a quote or a control character: %q", name, path)
+	if strings.ContainsFunc(path, func(r rune) bool { return r == '"' || r == '%' || r < 0x20 || r == 0x7f }) {
+		return fmt.Errorf("the %s path has a quote, %% or a control character: %q", name, path)
 	}
 	return nil
 }

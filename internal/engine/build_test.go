@@ -182,7 +182,7 @@ func TestCheckPath(t *testing.T) {
 	if err := checkPath("bin", `C:\Program Files\zapman\bin`); err != nil {
 		t.Error(err)
 	}
-	for _, p := range []string{`C:\z" --lua-init=@"C:\x.lua`, "C:\\z\n"} {
+	for _, p := range []string{`C:\z" --lua-init=@"C:\x.lua`, "C:\\z\n", `C:\%TEMP%\zapman\bin`} {
 		if err := checkPath("bin", p); err == nil {
 			t.Errorf("%q: no error", p)
 		}
