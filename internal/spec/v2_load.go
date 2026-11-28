@@ -32,18 +32,24 @@ const (
 	// OriginFlowsealZ1 is a port of a zapret1 (winws) .bat file of
 	// Flowseal/zapret-discord-youtube.
 	OriginFlowsealZ1 Origin = "flowseal-z1"
+	// OriginFlowsealZ2 is a port of a zapret2 (winws2) .bat file of
+	// Flowseal/zapret-discord-youtube.
+	OriginFlowsealZ2 Origin = "flowseal-z2"
 	// OriginZapman is a strategy of zapman.
 	OriginZapman Origin = "zapman"
 )
 
 // Origins are the strategy folders of a catalog, in search order.
-var Origins = []Origin{OriginFlowsealZ1, OriginZapman}
+var Origins = []Origin{OriginFlowsealZ1, OriginFlowsealZ2, OriginZapman}
 
-// Title gives the origin name for people: Flowseal z1 or Zapman.
+// Title gives the origin name for people: Flowseal z1, Flowseal z2 or
+// Zapman.
 func (o Origin) Title() string {
 	switch o {
 	case OriginFlowsealZ1:
 		return "Flowseal z1"
+	case OriginFlowsealZ2:
+		return "Flowseal z2"
 	case OriginZapman:
 		return "Zapman"
 	}
@@ -52,7 +58,20 @@ func (o Origin) Title() string {
 
 // Upstream tells if the strategies of the origin are ports of upstream
 // files. These strategies have upstream and rev, not version.
-func (o Origin) Upstream() bool { return o == OriginFlowsealZ1 }
+func (o Origin) Upstream() bool { return o == OriginFlowsealZ1 || o == OriginFlowsealZ2 }
+
+// UpstreamDialect gives the dialect of the strategies of an upstream origin:
+// desync for flowseal-z1/ (winws), lua for flowseal-z2/ (winws2). It is
+// empty for another origin.
+func (o Origin) UpstreamDialect() string {
+	switch o {
+	case OriginFlowsealZ1:
+		return DialectDesync
+	case OriginFlowsealZ2:
+		return DialectLua
+	}
+	return ""
+}
 
 // Catalog is a loaded catalog folder: the catalog.json data, the named
 // bundles, targets and actions, and the game modules. Strategies refer to
@@ -272,7 +291,7 @@ func checkRootFiles(dir string) error {
 		case CatalogFile, ListsFile, TargetsFile, ActionsFile:
 			continue
 		}
-		return fmt.Errorf("%s: unknown file in the catalog root. Put a strategy in %s/ or %s/.", filepath.Base(f), OriginFlowsealZ1, OriginZapman)
+		return fmt.Errorf("%s: unknown file in the catalog root. Put a strategy in %s/, %s/ or %s/.", filepath.Base(f), OriginFlowsealZ1, OriginFlowsealZ2, OriginZapman)
 	}
 	return nil
 }
@@ -369,15 +388,16 @@ func (c *Catalog) ParseStrategy(name string, o Origin, data []byte) (*Strategy, 
 
 // checkDialect checks the dialect and the globals of the strategy. A
 // flowseal-z1/ strategy is a port of a winws .bat file: its dialect is
-// desync.
+// desync. A flowseal-z2/ strategy is a port of a winws2 .bat file: its
+// dialect is lua.
 func (s *Strategy) checkDialect() error {
 	switch s.Dialect {
 	case "", DialectDesync, DialectLua:
 	default:
 		return fmt.Errorf("unknown dialect %q. Use %s or %s", s.Dialect, DialectDesync, DialectLua)
 	}
-	if s.origin == OriginFlowsealZ1 && s.DialectName() != DialectDesync {
-		return fmt.Errorf("a %s/ strategy must have the dialect %s", OriginFlowsealZ1, DialectDesync)
+	if d := s.origin.UpstreamDialect(); d != "" && s.DialectName() != d {
+		return fmt.Errorf("a %s/ strategy must have the dialect %s", s.origin, d)
 	}
 	if s.Globals == nil {
 		return nil

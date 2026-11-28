@@ -1,0 +1,98 @@
+{
+  "$schema": "../schema/strategy.json",
+  "spec": 2,
+  "upstream": "2.0.0-rc",
+  "rev": 1,
+  "dialect": "lua",
+  "globals": { "ipcacheHostname": true, "ipcacheLifetime": 86400 },
+  "rules": [
+    {
+      "target": { "udp": ["443"], "lists": ["general"], "exclude": ["exclude-hosts", "exclude-ips"] },
+      "lua": [
+        {
+          "payload": ["quic_initial"],
+          "calls": [
+            { "fn": "fake", "args": { "blob": "cat:fakes/quic_initial_www_google_com_2.bin", "repeats": 5 } },
+            { "fn": "fake", "args": { "blob": "cat:fakes/quic_initial_www_google_com_3.bin", "repeats": 1 } },
+            { "fn": "udplen", "args": { "increment": 32, "max": 1300, "min": 1200 } }
+          ]
+        }
+      ]
+    },
+    {
+      "target": "discord-voice",
+      "lua": [
+        {
+          "payload": ["discord_ip_discovery", "stun"],
+          "calls": [
+            { "fn": "fake", "args": { "blob": "active:DISCORD_UDP", "repeats": 6 } },
+            { "fn": "fake", "args": { "blob": "cat:fakes/quic_initial_www_google_com_3.bin", "repeats": 1 } }
+          ]
+        }
+      ]
+    },
+    {
+      "target": {
+        "tcp": ["80", "443", "2053", "2083", "2087", "2096", "8443"],
+        "lists": ["general", "google"],
+        "exclude": ["exclude-hosts", "exclude-ips"]
+      },
+      "lua": [
+        { "calls": [{ "fn": "syndata" }] },
+        {
+          "payload": ["tls_client_hello", "http_req"],
+          "calls": [
+            {
+              "fn": "fake",
+              "args": {
+                "blob": "cat:fakes/tls_clienthello_www_google_com_3.bin",
+                "ip_id": "zero",
+                "repeats": 7,
+                "tcp_ack": -66000,
+                "tcp_seq": -10000,
+                "tls_mod": "rnd,dupsid,sni=www.google.com"
+              }
+            },
+            {
+              "fn": "fake",
+              "args": {
+                "blob": "cat:fakes/stun2.bin",
+                "ip_id": "zero",
+                "repeats": 3,
+                "tcp_ack": -66000,
+                "tcp_seq": -10000
+              }
+            },
+            { "fn": "multidisorder", "args": { "ip_id": "zero", "pos": "1,midsld" } }
+          ]
+        }
+      ]
+    },
+    {
+      "target": { "tcp": ["$gameFilter"], "lists": ["ipset-all"], "exclude": ["exclude-ips"] },
+      "lua": [
+        { "outRange": "-n4", "calls": [{ "fn": "syndata" }] },
+        { "payload": ["all"], "calls": [{ "fn": "multidisorder", "args": { "payload": ["all"] } }] }
+      ]
+    },
+    {
+      "target": { "udp": ["443"], "lists": ["ipset-all"], "exclude": ["exclude-hosts", "exclude-ips"] },
+      "lua": [
+        {
+          "payload": ["quic_initial"],
+          "calls": [{ "fn": "fake", "args": { "blob": "cat:fakes/quic_initial_www_google_com.bin", "repeats": 6 } }]
+        }
+      ]
+    },
+    {
+      "target": { "udp": ["$gameFilter"], "lists": ["ipset-all"], "exclude": ["exclude-ips"] },
+      "lua": [
+        {
+          "payload": ["all"],
+          "outRange": "-n3",
+          "calls": [{ "fn": "fake", "args": { "blob": "active:GAME_UDP", "payload": ["all"], "repeats": 14 } }]
+        }
+      ]
+    }
+  ]
+}

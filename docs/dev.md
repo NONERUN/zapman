@@ -41,7 +41,9 @@ SHA256 файлов `.lua` считается после замены CRLF на 
 Стратегия привязана к движку своим диалектом (поле `dialect`, см. [«Диалект lua»](#диалект-lua)):
 
 - `desync` (по умолчанию) — типизированные действия `actions.json`; такая стратегия собирается **только для winws**. Это все `flowseal-z1/*.json`.
-- `lua` — блоки `--payload` с вызовами `--lua-desync` winws2; такая стратегия собирается **только для winws2**.
+- `lua` — блоки `--payload` с вызовами `--lua-desync` winws2; такая стратегия собирается **только для winws2**. Это все `flowseal-z2/*.json`.
+
+Стратегия по умолчанию у каждого движка — первая в его списке «Стратегия…» (ключи по алфавиту): для winws это `flowseal-z1/general`, для winws2 — `flowseal-z2/general`.
 
 `Build` для другого движка возвращает ошибку («Strategy … has the dialect desync: it builds only for winws, not for winws2»), а список «Стратегия…» показывает только стратегии выбранного движка. Перевода z1 → winws2 больше нет: у zapret2 свои механизмы (range, payload, обработка пустых ACK), и стратегию для winws2 пишут сразу на его языке.
 
@@ -65,13 +67,14 @@ strategies/
   fakes/*.bin          fake и паттерны (cat:fakes/<файл>)
   lua/*.lua            свои Lua-файлы для winws2, каждый с pin в catalog.json lua
   lists.json  targets.json  actions.json   кирпичи: общие для всех стратегий каталога
-  flowseal-z1/<имя>.json  порты .bat из Flowseal/zapret-discord-youtube
+  flowseal-z1/<имя>.json  порты .bat zapret1 (winws) из Flowseal/zapret-discord-youtube
+  flowseal-z2/<имя>.json  порты .bat zapret2 (winws2) оттуда же, диалект lua
   zapman/<имя>.json    свои стратегии (папки пока нет: она появится с первой своей стратегией)
   games/<id>.json      игровые модули
   schema/              JSON Schema (генерируется)
 ```
 
-Происхождение стратегии (`Origin()`: `flowseal-z1` или `zapman`) определяется папкой, а не полем JSON. Имя стратегии — имя файла без `.json`, а ключ стратегии — `<происхождение>/<имя>`, например `flowseal-z1/general (ALT3)` (`Strategy.Key()`, `Catalog.StrategyKeys()`, `Catalog.Strategy(key)`). Ключом стратегия называется везде: `strategy` в `user/config.json`, значение `zapman` в ключе службы, тесты стратегий, GUI, golden-файлы. Поэтому имя должно быть уникальным только внутри своей папки: `flowseal-z1/general` и `zapman/general` — разные стратегии. Ключ без `/`, с неизвестным происхождением или с вторым `/` — ошибка. Любой другой `*.json` в корне каталога, кроме `catalog.json` и кирпичей, тоже ошибка: стратегия должна лежать в папке своего происхождения.
+Происхождение стратегии (`Origin()`: `flowseal-z1`, `flowseal-z2` или `zapman`) определяется папкой, а не полем JSON. Имя стратегии — имя файла без `.json`, а ключ стратегии — `<происхождение>/<имя>`, например `flowseal-z1/general (ALT3)` (`Strategy.Key()`, `Catalog.StrategyKeys()`, `Catalog.Strategy(key)`). Ключом стратегия называется везде: `strategy` в `user/config.json`, значение `zapman` в ключе службы, тесты стратегий, GUI, golden-файлы. Поэтому имя должно быть уникальным только внутри своей папки: `flowseal-z1/general` и `zapman/general` — разные стратегии. Ключ без `/`, с неизвестным происхождением или с вторым `/` — ошибка. Любой другой `*.json` в корне каталога, кроме `catalog.json` и кирпичей, тоже ошибка: стратегия должна лежать в папке своего происхождения.
 
 JSON Schema в `strategies/schema/` генерируется из структур Go (см. [«Что запускать после правки каталога»](#что-запускать-после-правки-каталога)); у каждого файла каталога есть `$schema` с относительным путём к схеме, поэтому редактор подсказывает поля.
 
@@ -83,7 +86,7 @@ JSON Schema в `strategies/schema/` генерируется из структу
 | `lists.json` | именованные наборы списков: `hostlist`, `hostlistExclude`, `ipset`, `ipsetExclude` (пути `lists:`, `user:`, `cat:`) |
 | `targets.json` | именованные цели: `tcp`, `udp`, `l3`, `l7`, `lists` (имена наборов с `hostlist` / `ipset`), `exclude` (наборы с `*Exclude`), `domains`, `excludeDomains`, `anyProtocol` |
 | `actions.json` | именованные действия: `desync` и поля атаки из таблиц ниже; `cutoff` — число N (то же, что `nN`) или `"none"` |
-| `flowseal-z1/<имя>.json`, `zapman/<имя>.json` | стратегия: `"spec": 2`, версия (`upstream` + `rev` или `version`, см. [«Версии»](#версии-стратегий-и-игр)), `about`, `dialect` (`desync` или `lua`), `rules[]` — пары `{ "target", "action" }` (`desync`) или `{ "target", "lua" }` (`lua`); у `lua` ещё `globals` |
+| `flowseal-z1/<имя>.json`, `flowseal-z2/<имя>.json`, `zapman/<имя>.json` | стратегия: `"spec": 2`, версия (`upstream` + `rev` или `version`, см. [«Версии»](#версии-стратегий-и-игр)), `about`, `dialect` (`desync` или `lua`), `rules[]` — пары `{ "target", "action" }` (`desync`) или `{ "target", "lua" }` (`lua`); у `lua` ещё `globals` |
 | `games/<id>.json` | игровой модуль: `id` (= имя файла), `title`, `about`, `version`, `order`, `updater`, `options`, свои `lists` (у набора может быть `when`), `rules[]` |
 
 `about` игры — объект `{ "ru": "…", "en": "…" }`: текст под названием игры в окне «Игры». В argv он не попадает, поэтому его правка не меняет `version`.
@@ -390,11 +393,11 @@ SHA256 считается после замены CRLF на LF (`.gitattributes`
 Берутся только публичные адреса: IPv4 → `/32`, IPv6 → `/128`; частные, loopback, link-local, multicast и `0.0.0.0/8` отбрасываются. Файл списка дописывается атомарно, строки и комментарии пользователя остаются, перевод строк (CRLF / LF) — как в файле. Добавленные адреса и ошибки (одна и та же — один раз) пишутся в журнал главного окна. Сети обновление не использует. Код — [`internal/tools/logips`](../internal/tools/logips/), запуск — `Backend.RunUpdater` в `internal/app`.
 ## Версии стратегий и игр
 
-Версия отвечает на вопрос «чей это argv и с какой правки». В Go: `Strategy.Version()` / `Game.Version()` — строка для людей (`Flowseal z1 1.10.4 r2`, `Zapman 3`), `Origin()` — `flowseal-z1` или `zapman` (у игр всегда `zapman`). Версия видна в GUI и записывается в ключ службы, чтобы zapman понимал, что служба устарела.
+Версия отвечает на вопрос «чей это argv и с какой правки». В Go: `Strategy.Version()` / `Game.Version()` — строка для людей (`Flowseal z1 1.10.4 r2`, `Flowseal z2 2.0.0-rc r1`, `Zapman 3`), `Origin()` — `flowseal-z1`, `flowseal-z2` или `zapman` (у игр всегда `zapman`). Версия видна в GUI и записывается в ключ службы, чтобы zapman понимал, что служба устарела.
 
 | Где | Поля | Смысл |
 |---|---|---|
-| `flowseal-z1/` | `upstream` и `rev` (оба обязательны; `version` здесь запрещён) | `upstream` — первый по дате тег Flowseal, в котором есть последний коммит upstream, менявший `<имя>.bat`. `rev` — 1 + число наших изменений argv после этого тега; с новым тегом `upstream` `rev` снова 1 |
+| `flowseal-z1/`, `flowseal-z2/` | `upstream` и `rev` (оба обязательны; `version` здесь запрещён) | `upstream` — первый по дате тег Flowseal, в котором есть последний коммит upstream, менявший `<имя>.bat`. `rev` — 1 + число наших изменений argv после этого тега; с новым тегом `upstream` `rev` снова 1 |
 | `zapman/` | `version` (обязателен; `upstream` / `rev` запрещены) | целое ≥ 1, +1 при каждом изменении argv |
 | `games/` | `version` (обязателен) | целое ≥ 1, +1 при каждом изменении argv модуля |
 
@@ -431,25 +434,34 @@ Golden-файлы — эталонный argv каждой стратегии: `
 
 ## Синхронизация с Flowseal
 
-Стратегии в `flowseal-z1/` — переносы `general*.bat` из [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube). Для работы с ними нужен remote `upstream` с этим репозиторием и `git fetch upstream`. Обе программы читают `.bat` из git (`git show`), без checkout. Ветка upstream берётся по происхождению: для `flowseal-z1/` — `upstream/zapret1` (таблица `refs` в [`dev/internal/upstream`](../dev/internal/upstream/upstream.go)). `-ref` задаёт другую ветку или тег.
+Стратегии в `flowseal-z1/` и `flowseal-z2/` — переносы `general*.bat` из [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube): `flowseal-z1/` — `.bat` zapret1 (`winws.exe`), `flowseal-z2/` — `.bat` zapret2 (`winws2.exe`). Для работы с ними нужен remote `upstream` с этим репозиторием и `git fetch upstream --tags`. Обе программы читают файлы upstream из git (`git show`, `git ls-tree`), без checkout. Ref upstream берётся по происхождению (таблица `refs` в [`dev/internal/upstream`](../dev/internal/upstream/upstream.go)):
+
+| Происхождение | Ref | Почему |
+|---|---|---|
+| `flowseal-z1` | `upstream/zapret1` | ветка `.bat` zapret1 |
+| `flowseal-z2` | тег `2.0.0-rc` | первый релиз на zapret2; в `main` бывают правки, которых нет ни в одном релизе |
+
+`-ref` задаёт другую ветку или тег.
 
 Разборы изменений upstream — в [`docs/flowseal/`](flowseal/). С PR [#18202](https://github.com/Flowseal/zapret-discord-youtube/pull/18202) ветка `main` Flowseal перешла на zapret2 (`winws2`, `--lua-desync`), а `.bat` zapret1 остались в ветке `upstream/zapret1`. Что поменялось и что из этого перенести к нам — [`zapret2-migration.md`](flowseal/zapret2-migration.md).
 
 ### Какие стратегии отстали: `dev/upstream-versions`
 
 ```text
-go run ./dev/upstream-versions [-git .] [-ref upstream/zapret1] [-dir strategies] [-write]
+go run ./dev/upstream-versions [-git .] [-origin flowseal-z1|flowseal-z2] [-ref R] [-dir strategies] [-write]
 ```
 
-Для каждого `flowseal-z1/<имя>.json` программа находит последний коммит `-ref`, менявший `<имя>.bat`, и первый по дате тег upstream, в котором он есть. Учитываются только теги из `-ref` (`--merged`); наши теги `v*` не считаются. Она печатает таблицу: имя, тег в файле, вычисленный тег и статус — `ok`, `outdated`, `no .bat upstream` или `no tag yet`. Если есть статус не `ok`, код выхода 2.
+Без `-origin` программа проверяет оба происхождения, каждое по своему ref; `-ref` можно дать только вместе с `-origin`. Для каждого `<происхождение>/<имя>.json` она находит последний коммит ref, менявший `<имя>.bat`, и первый по дате тег upstream, в котором он есть. Учитываются только теги из `-ref` (`--merged`); наши теги `v*` не считаются. Она печатает таблицу: имя, тег в файле, вычисленный тег и статус — `ok`, `outdated`, `no .bat upstream` или `no tag yet`. Если есть статус не `ok`, код выхода 2.
 
 `-write` ставит вычисленный `upstream` и `rev: 1` только там, где тег сменился. Сами изменения `.bat` после этого нужно перенести в JSON (следующая программа) и обновить golden.
 
 ### Перенос `.bat` в JSON: `dev/import-flowseal`
 
 ```text
-go run ./dev/import-flowseal [-git .] [-ref upstream/zapret1] [-dir strategies] [-write]
+go run ./dev/import-flowseal [-git .] [-origin flowseal-z1|flowseal-z2] [-ref R] [-dir strategies] [-write]
 ```
+
+`-origin` (по умолчанию `flowseal-z1`) выбирает папку стратегий и exe в `.bat`: `flowseal-z1` читает строку с `winws.exe`, `flowseal-z2` — с `winws2.exe` (см. [«zapret2: `-origin flowseal-z2`»](#zapret2--origin-flowseal-z2)). `.bat`, который запускает другой exe, — ошибка. Без `-ref` берётся ref происхождения из таблицы выше. Ниже — импорт `flowseal-z1`.
 
 Программа читает `general*.bat` из `-ref`: склеивает строки с `^`, раскрывает `set "X=…"`, заменяет `%GameFilterTCP%` / `%GameFilterUDP%` на `$gameFilter` и режет профили по `--new`. Каждый профиль она переводит обратно в правило — по сути это таблица генератора winws, прочитанная справа налево:
 
@@ -463,15 +475,17 @@ go run ./dev/import-flowseal [-git .] [-ref upstream/zapret1] [-dir strategies] 
 
 | Статус | Значение |
 |---|---|
-| `same` | argv текущего `flowseal-z1/<имя>.json` совпадает с `.bat` |
+| `same` | argv текущего `<происхождение>/<имя>.json` совпадает с `.bat` |
 | `changed` | argv другой; ниже печатаются строки различий «ours / Flowseal» |
 | `new` | `.bat` есть, файла стратегии нет |
 | `removed` | файл стратегии есть, `.bat` нет; файл не удаляется |
 | `error` | `.bat` не удалось перевести |
 
-Код выхода: 1 при ошибке; 2, если есть статус не `same` и файл не записан, или есть `removed`; иначе 0. `-write` пишет `flowseal-z1/<имя>.json` для `changed` и `new`: `upstream` — тег `.bat`, `rev: 1`, `about` сохраняется. Файлы со статусом `same` не трогаются (остаются байт в байт). После записи — `go generate ./internal/spec` и golden.
+Код выхода: 1 при ошибке; 2, если есть статус не `same` и файл не записан, или есть `removed`; иначе 0. `-write` пишет `<происхождение>/<имя>.json` для `changed` и `new`: `upstream` — тег `.bat`, `rev: 1`, `about` сохраняется. Файлы со статусом `same` не трогаются (остаются байт в байт). После записи — `go generate ./internal/spec` и golden.
 
-На теге `1.10.4` (и на ветке `flowseal/processed`) все 22 файла дают `same`; тег `1.10.4` проверяет `TestImport` (он пропускается, если нет git или этого тега).
+После таблицы программа печатает заметки (`note:`) — изменения импорта, которые не меняют смысла (например, список, который дважды попал в профиль), — и списки `lists/*.txt` upstream, которых нет ни в одном наборе `lists.json` (читаются только имена файлов). Такой список — повод добавить набор, а не ошибка.
+
+На теге `1.10.4` (и на ветке `flowseal/processed`) все 22 файла `flowseal-z1` дают `same`; тег `1.10.4` проверяет `TestImport`. На теге `2.0.0-rc` все 24 файла `flowseal-z2` дают `same`; это проверяет `TestImportZ2`. Оба теста пропускаются, если нет git или тега.
 
 #### Две добавки к `.bat`
 
@@ -490,6 +504,53 @@ go run ./dev/import-flowseal [-git .] [-ref upstream/zapret1] [-dir strategies] 
 
 `--dpi-desync-fake-tls=!` (встроенный hello) добавляется, если в профиле есть `--dpi-desync-fake-tls-mod`, но нет `--dpi-desync-fake-tls` и нет `--dpi-desync-any-protocol`: winws берёт этот hello неявно, а у winws2 неявного TLS fake нет (это тоже наследие перевода). Профили Game Filter с `any-protocol` hello не получают — иначе он ушёл бы на все payload.
 
+#### zapret2: `-origin flowseal-z2`
+
+`.bat` zapret2 запускает `winws2.exe`; импорт ([`z2.go`](../dev/import-flowseal/z2.go)) пишет стратегии `flowseal-z2/<имя>.json` с `"dialect": "lua"`. Строки склеиваются так же, как у zapret1; пустая строка после строки с `^` продолжает её (cmd читает её как пробел, а в `.bat` zapret2 такие строки стоят между группами флагов). Добавок, как у `flowseal-z1`, нет: argv `.bat` и argv JSON сравниваются как есть.
+
+Что куда идёт:
+
+| В `.bat` | В JSON |
+|---|---|
+| `--wf-tcp-out=`, `--wf-udp-out=` | ничего: `wf` выводит сборка (сравнение — как множества; `%GameFilterTCP%` / `%GameFilterUDP%` — `$gameFilter`) |
+| `--debug=0` | ничего (другое значение — ошибка) |
+| `--ipcache-hostname=1`, `--ipcache-lifetime=N` | `globals.ipcacheHostname`, `globals.ipcacheLifetime` |
+| `--lua-init=@"%LUA%zapret-lib.lua"`, `…zapret-antidpi.lua` | ничего: стоковые файлы сборка пишет сама |
+| `--lua-init=@"%LUA%<имя>.lua"` | ничего: файл `strategies/lua/<имя>.lua` сборка пишет сама, если стратегия вызывает его функцию. Файл upstream (с LF) должен иметь SHA256 pin из `catalog.json` `lua`; файл без pin — ошибка |
+| `--lua-init=@"%LUA%blobs.lua"` | ничего: таблица `local blobs = { ИМЯ = "файл", … }` файла читается, каждое имя становится blob (см. ниже) |
+| `--lua-init="ИМЯ=string.rep(string.char(B),N)"` | blob `0x<B×N>` (так у Flowseal задан `zero256`); другой Lua-код — ошибка |
+| `--blob=ИМЯ:0x…`, `--blob=ИМЯ:@"…"` | blob `0x…` (в нижнем регистре) или ссылка на файл |
+| `--template=N … --new` | ничего: группа — шаблон, в нём можно только списки (`--hostlist`, `--ipset`, `--hostlist-exclude`, `--ipset-exclude`) |
+| `--import=N` | списки шаблона на этом месте (шаблоны из одних списков, поэтому подстановка точная) |
+| `--name=…` | ничего; имя профиля видно только в сообщениях импорта |
+| `--filter-tcp`, `--filter-udp`, `--filter-l3`, `--filter-l7`, списки, `--hostlist-domains`, `--hostlist-exclude-domains` | `target` правила (имя из `targets.json`, если там такой же JSON); списки — в наборы `lists.json` |
+| `--payload=`, `--out-range=`, `--in-range=` и следующие за ними `--lua-desync=` | блоки `lua` правила: новый блок — там, где сменился один из трёх фильтров |
+| `--lua-desync=fn:арг=значение:флаг` | `calls[]`: `{ "fn", "args" }` |
+
+Один и тот же список дважды в профиле (так бывает после двух `--import`) остаётся один раз, и импорт печатает заметку: второй раз winws2 его всё равно не учитывает. Глобальный флаг после первого флага профиля, range, который меняется до первого `--payload` во втором и следующих блоках, `--payload` или range после последнего `--lua-desync`, нелистовой фильтр дважды в профиле, неизвестный флаг — ошибка.
+
+Имена blob argv в JSON не хранятся: в JSON — ссылка, а имя в argv даёт сборка.
+
+| Blob в `.bat` | Ссылка в JSON | Имя в argv сборки |
+|---|---|---|
+| файл `bin\X.bin` (из `blobs.lua` или `--blob=…:@`) | `cat:fakes/X.bin`; байты должны совпасть с файлом каталога | `X` (имя файла без `.bin`) |
+| файл `bin\ACTIVE_X.bin` | `active:X`; если дефолт `active` в `catalog.json` другой, импорт печатает заметку с файлом каталога, у которого те же байты | `ACTIVE_X` |
+| `0x…` (и `string.rep`) | `0x…` | `hex_<hex>` |
+| `fake_default_tls`, `fake_default_http`, `fake_default_quic` | `builtin:<имя>` | то же имя |
+| имя `blob=` у `tls_client_hello_clone` раньше в профиле | `clone:<имя>` | то же имя |
+
+Типы Lua-аргументов при разборе (`z2Args`); тип и границы ещё раз проверяет `luaFns` при загрузке:
+
+| Тип | Аргументы |
+|---|---|
+| целое | `repeats`, `ip_ttl`, `ip6_ttl`, `tcp_seq`, `tcp_ack`, `tcp_ts`, `seqovl`, `min`, `max`, `increment` |
+| флаг (без `=`) | `tcp_ts_up`, `tcp_md5`, `optional`, `sni_del` |
+| список через запятую | `payload` |
+| blob (ссылка по таблице выше) | `blob`, `pattern`, `seqovl_pattern`; у `tls_client_hello_clone` `blob` — имя нового blob |
+| строка | `pos`, `ip_id`, `dir`, `host`, `tls_mod`, `sni_first`, `sni_last` |
+
+Неизвестная функция или аргумент — ошибка импорта. Аргументы в argv сборки идут по имени, `--payload` повторяется в каждом блоке, а порядок `--payload` / `--out-range` / `--in-range` в блоке постоянный; при сравнении это не различие: сравниваются вызовы вместе с фильтрами, которые на них действуют.
+
 ## Частые задачи с каталогом
 
 **Поправить существующую стратегию.** Измените правило или кирпич, поднимите `rev` / `version` у всех стратегий, чей argv изменился, затем `go generate ./internal/spec` и обновление golden (см. [«Тесты генератора»](#тесты-генератора)). Если правите кирпич, проверьте в diff golden, какие ещё стратегии он задел.
@@ -498,7 +559,7 @@ go run ./dev/import-flowseal [-git .] [-ref upstream/zapret1] [-dir strategies] 
 
 **Добавить игру.** Создайте `strategies/games/<id>.json` с `id`, `title`, `about` (`ru` и `en`), `version: 1`, `order` (определяет место среди других игр), правилами и, если нужен свой список, набором `lists` из стандартного `lists:ipset-<id>.txt` и своего `user:ipset-<id>.txt`. Положите стандартный список в `lists/`. Если правило нужно в двух вариантах (например, все IP или только список), добавьте опцию в `options` и `when` у набора (см. [«Опции игр»](#опции-игр)). Проверенные в игре свойства закрепите в `TestGames`. Затем `go generate ./internal/spec` и golden (`general (ALT11)+games` и `+options`).
 
-**Обновить стратегии Flowseal.** `git fetch upstream` → `dev/upstream-versions` (что отстало) → `dev/import-flowseal -write` → `go generate ./internal/spec` → golden.
+**Обновить стратегии Flowseal.** `git fetch upstream --tags` → `dev/upstream-versions` (что отстало) → `dev/import-flowseal -write` (и `-origin flowseal-z2 -write`) → `go generate ./internal/spec` → golden.
 
 ## Пакеты среды выполнения
 

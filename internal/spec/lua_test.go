@@ -36,7 +36,6 @@ func TestLuaErrors(t *testing.T) {
 		want       string
 	}{
 		{"unknown fn", luaStrategy(`[{"calls":[{"fn":"pktdebug"}]}]`), OriginZapman, `unknown Lua function "pktdebug"`},
-		{"Lua file with no pin", luaStrategy(`[{"calls":[{"fn":"quic_upgrade"}]}]`), OriginZapman, "lua/quic-upgrade.lua has no pin"},
 		{"quic_upgrade arg", luaStrategy(`[{"calls":[{"fn":"quic_upgrade","args":{"x":1}}]}]`), OriginZapman, `unknown arg "x"`},
 		{"luaexec fn", luaStrategy(`[{"calls":[{"fn":"luaexec","args":{"code":"x"}}]}]`), OriginZapman, `unknown Lua function "luaexec"`},
 		{"unknown arg", luaStrategy(`[{"calls":[{"fn":"multisplit","args":{"foo":1}}]}]`), OriginZapman, `unknown arg "foo"`},
@@ -73,6 +72,8 @@ func TestLuaErrors(t *testing.T) {
 		{"empty globals", `{"spec":2,"version":1,"dialect":"lua","globals":{},"rules":[{"target":"google","lua":[{"calls":[{"fn":"multisplit"}]}]}]}`, OriginZapman, "globals is empty"},
 		{"bad ipcache lifetime", `{"spec":2,"version":1,"dialect":"lua","globals":{"ipcacheLifetime":0},"rules":[{"target":"google","lua":[{"calls":[{"fn":"multisplit"}]}]}]}`, OriginZapman, "ipcacheLifetime"},
 		{"flowseal-z1 lua", `{"spec":2,"upstream":"1.0.0","rev":1,"dialect":"lua","rules":[{"target":"google","lua":[{"calls":[{"fn":"multisplit"}]}]}]}`, OriginFlowsealZ1, "must have the dialect desync"},
+		{"flowseal-z2 desync", `{"spec":2,"upstream":"2.0.0-rc","rev":1,"rules":[{"target":"google","action":"multisplit-sni"}]}`, OriginFlowsealZ2, "a flowseal-z2/ strategy must have the dialect lua"},
+		{"flowseal-z2 version", `{"spec":2,"version":1,"dialect":"lua","rules":[{"target":"google","lua":[{"calls":[{"fn":"multisplit"}]}]}]}`, OriginFlowsealZ2, "version is for zapman/ strategies"},
 	}
 	for _, tc := range cases {
 		_, err := c.ParseStrategy("x", tc.origin, []byte(tc.json))
@@ -218,6 +219,30 @@ func TestLuaPin(t *testing.T) {
 	}
 	if _, err := c.ParseStrategy("q", OriginZapman, []byte(quicUpgrade)); err == nil || !strings.Contains(err.Error(), "has no pin") {
 		t.Errorf("no pin: error %v", err)
+	}
+}
+
+// TestStockLuaPin checks that the stock catalog pins strategies/lua/
+// quic-upgrade.lua (the file of Flowseal) and that a quic_upgrade call loads
+// it from the catalog.
+func TestStockLuaPin(t *testing.T) {
+	c := stockCatalog(t)
+	if c.Lua["quic-upgrade.lua"] == "" {
+		t.Fatal("catalog.json has no pin of quic-upgrade.lua")
+	}
+	st, err := c.ParseStrategy("q", OriginZapman, []byte(quicUpgrade))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines, err := Build(st, nil, Winws2, st.BuildPaths(goldenPaths), GameFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(lines[1], ` --lua-init=@"C:\zapman\strategies\lua\quic-upgrade.lua"`) {
+		t.Errorf("lua-init line %q has no quic-upgrade.lua", lines[1])
+	}
+	if err := CheckArgv(Winws2, st.BuildPaths(goldenPaths), lines); err != nil {
+		t.Errorf("CheckArgv: %v", err)
 	}
 }
 

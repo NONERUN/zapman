@@ -56,8 +56,8 @@ func Schemas() map[string][]byte {
 	put("catalog.json", "zapman catalog", g.object(reflect.TypeOf(CatalogInfo{})))
 	g.reset()
 	st := g.object(reflect.TypeOf(StrategyFile{}))
-	// A flowseal-z1/ strategy has upstream and rev. A zapman/ strategy has
-	// version. The schema cannot see the folder: it accepts one of the two.
+	// A flowseal-z1/ or flowseal-z2/ strategy has upstream and rev. A zapman/
+	// strategy has version. The schema cannot see the folder: it accepts one of the two.
 	flowseal, zapman := &jsonObj{}, &jsonObj{}
 	flowseal.set("required", []string{"upstream", "rev"})
 	zapman.set("required", []string{"version"})
