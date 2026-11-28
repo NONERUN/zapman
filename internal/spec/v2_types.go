@@ -60,7 +60,7 @@ type Target struct {
 // Action is a desync preset (strategies/actions.json).
 type Action struct {
 	Desync            []string `json:"desync" doc:"attacks, in order" schema:"required,items=desync"`
-	Repeats           *int     `json:"repeats,omitempty" doc:"--dpi-desync-repeats= / repeats="`
+	Repeats           *int     `json:"repeats,omitempty" doc:"--dpi-desync-repeats= / repeats=" schema:"min=1,max=1024"`
 	TTL               *int     `json:"ttl,omitempty" doc:"--dpi-desync-ttl= / ip_ttl=" schema:"min=1,max=255"`
 	Cutoff            *Cutoff  `json:"cutoff,omitempty" doc:"number of packets (winws nN) or \"none\""`
 	SplitPos          string   `json:"splitPos,omitempty" doc:"--dpi-desync-split-pos= / pos=" schema:"pattern=splitpos"`

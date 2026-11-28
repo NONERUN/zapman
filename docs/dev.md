@@ -283,13 +283,13 @@ SHA256 считается после замены CRLF на LF (`.gitattributes`
 | `ipset` | `--ipset=` | то же |
 | `ipsetExclude` | `--ipset-exclude=` | то же |
 | `desync` | `--dpi-desync=` | `--lua-desync=<атака>:…` на каждую атаку |
-| `repeats` | `--dpi-desync-repeats=` | `repeats=` у Lua-атак (кроме `multisplit` / `multidisorder`) |
+| `repeats` | `--dpi-desync-repeats=` | `repeats=` у Lua-атак (кроме `multisplit` / `multidisorder`); число 1–1024, как у winws |
 | `anyProtocol` | `--dpi-desync-any-protocol=1` | `--payload=all`. В группе `all` без `luaPayload` каждая Lua-атака, кроме `syndata`, получает `payload=all`, как в Game Filter Flowseal z2; у `fake` — фильтры слотов (см. [Fake](#fake)) |
 | `cutoff` | `nN` → `--dpi-desync-cutoff=nN` | `nN` → `--out-range=-nN`; без `cutoff` при TCP/QUIC → `--out-range=-d10` |
 | `cutoff: "none"` | cutoff не пишется | `--out-range` не пишется: обработка продолжается после TLS-handshake |
 | `ttl` | `--dpi-desync-ttl=` | `ip_ttl=` на атаках, которые принимают fooling; число 1–255 |
 | `splitPos` | `--dpi-desync-split-pos=` | `pos=` у split-атак |
-| `seqovl` | `--dpi-desync-split-seqovl=` | `seqovl=` |
+| `seqovl` | `--dpi-desync-split-seqovl=` | `seqovl=`; число от 0 |
 | `seqovlPattern` | `--dpi-desync-split-seqovl-pattern=` | blob + `seqovl_pattern=`. На обоих движках — только путь с префиксом (`cat:` / `active:` / `lists:` / `user:` / `bin:`) |
 | `ipId` | `--ip-id=` | `ip_id=` |
 | `tlsMod` | `--dpi-desync-fake-tls-mod=` после `fake-tls` | `tls_mod=` на последнем ref слота `tls`, только на вызове для `tls_client_hello`. Без слота `tls` не пишется |
@@ -306,7 +306,7 @@ SHA256 считается после замены CRLF на LF (`.gitattributes`
 |---|---|---|
 | `fooling` содержит `ts` | `--dpi-desync-fooling=…ts…` | `tcp_ts=-600000` |
 | `fooling` содержит `md5sig` | `--dpi-desync-fooling=…md5sig…` | `tcp_md5` |
-| `fooling` содержит `badseq` | `--dpi-desync-fooling=…badseq…`; `--dpi-desync-badseq-increment=` — только если задан `badseqIncrement` | `tcp_seq=<badseqIncrement>` (при 0 не пишется) и `tcp_ack=-66000` |
+| `fooling` содержит `badseq` | `--dpi-desync-fooling=…badseq…`; `--dpi-desync-badseq-increment=` — только если задан `badseqIncrement` (число от 0) | `tcp_seq=<badseqIncrement>` (при 0 не пишется) и `tcp_ack=-66000` |
 | `badseq` без `badseqIncrement` | флага нет: работает дефолт winws — seq **−10000**, ack **−66000** (`nfq/params.h`) | `tcp_seq=-10000:tcp_ack=-66000` — те же значения явно |
 | другое имя | ошибка сборки | ошибка сборки |
 
