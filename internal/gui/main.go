@@ -69,7 +69,12 @@ func (a *App) SetLanguage(lang string) {
 // ClickStart starts the installed service.
 func (a *App) ClickStart() { a.goFlow(a.startService) }
 
+// startService starts the service. The start stops all engine processes,
+// thus it asks about an engine of an other program first, as Run does.
 func (a *App) startService() {
+	if !a.foreignOK() {
+		return
+	}
 	a.action("BtnStart", func(ctx context.Context) error {
 		if err := a.be.StartService(ctx); err != nil {
 			return err

@@ -58,9 +58,9 @@ type TestsView struct {
 }
 
 // testsFlow runs the tests, as Invoke-GuiTestsFromMain does: the setup
-// dialog, the service suspend, the tests window, the service restore.
-func (a *App) testsFlow() {
-	choice, err := a.testsSetup()
+// dialog and the tests window. The tests use the engine e.
+func (a *App) testsFlow(e spec.Engine) {
+	choice, err := a.testsSetup(e)
 	if err != nil {
 		a.shell.Error(a.errText(err))
 		return
@@ -68,41 +68,19 @@ func (a *App) testsFlow() {
 	if choice == nil {
 		return
 	}
-	var snap backend.ServiceSnapshot
+	// RunTests removes the service and puts it back, and starts the Run of
+	// before the tests again. A suspend here stops that Run first, and then
+	// RunTests does not start it again.
 	if a.hasService() {
-		// The tests cannot run while the service runs. When the service
-		// does not stop, the action shows the error and the flow stops.
-		ok := a.action("TestsNeedNoService", func(ctx context.Context) error {
-			var err error
-			snap, err = a.be.SuspendService(ctx)
-			return err
-		})
-		if !ok {
-			return
-		}
+		a.logLine(a.t("TestsNeedNoService"))
 	}
 	a.testsRun(*choice)
 	a.logLine(a.t("TestsFinished"))
-	if !snap.Installed {
-		return
-	}
-	a.action("BtnInstall", func(ctx context.Context) error {
-		if err := a.be.RestoreService(ctx, snap); err != nil {
-			return err
-		}
-		name := snap.Strategy
-		if name == "" {
-			name = "zapret"
-		}
-		a.logLine(a.t("InstallDone", name))
-		return nil
-	})
 }
 
 // testsSetup shows the Run Tests dialog, as Show-GuiTestsSetup does. It
 // gives nil when the user cancels.
-func (a *App) testsSetup() (*setupChoice, error) {
-	e := a.engine()
+func (a *App) testsSetup(e spec.Engine) (*setupChoice, error) {
 	if err := a.be.CheckEngine(a.ctx, e); err != nil {
 		if e == spec.Winws2 {
 			return nil, backend.Msg("EngineNoWinws2")
@@ -178,11 +156,8 @@ func (a *App) testsRun(c setupChoice) {
 		view: TestsView{Status: a.tLocked("TestsStarting"), Wait: true},
 	}
 	a.lastError = ""
-	e := a.settings.Engine
+	e := a.setup.engine
 	a.mu.Unlock()
-	if e == "" {
-		e = spec.Winws
-	}
 	d := a.openDialog(WinTests, "TestsTitle")
 	if d == nil {
 		return

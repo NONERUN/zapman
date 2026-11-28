@@ -97,6 +97,8 @@ func statusLabels(lang string, st backend.Status, hasStrategies bool, lastError 
 		b = Banner{Text: t("BannerTwoEngines"), Bg: bannerYellowBg, Fg: bannerYellowFg}
 	case !hasStrategies:
 		b = Banner{Text: t("BannerNoStrategies"), Bg: bannerYellowBg, Fg: bannerYellowFg}
+	case svc && st.Outdated != "":
+		b = Banner{Text: t("BannerOutdated", outdatedText(lang, st.Outdated)), Bg: bannerYellowBg, Fg: bannerYellowFg}
 	case svc && !st.BypassRunning:
 		b = Banner{Text: t("BannerMismatch", st.BypassName), Bg: bannerYellowBg, Fg: bannerYellowFg}
 	case st.BypassRunning && !svc:
@@ -108,6 +110,21 @@ func statusLabels(lang string, st backend.Status, hasStrategies bool, lastError 
 	}
 	l.Banner = b
 	return l
+}
+
+// outdatedText gives the text of a backend.Status.Outdated value.
+func outdatedText(lang, reason string) string {
+	key, ok := map[string]string{
+		backend.OutdatedVersion: "OutdatedVersion",
+		backend.OutdatedLegacy:  "OutdatedLegacy",
+		backend.OutdatedEdited:  "OutdatedEdited",
+		backend.OutdatedArgv:    "OutdatedArgv",
+		backend.OutdatedBuild:   "OutdatedBuild",
+	}[reason]
+	if !ok {
+		return reason
+	}
+	return i18n.T(lang, key)
 }
 
 // Icon is the icon of the windows and the tray.
@@ -155,6 +172,8 @@ func iconOf(st backend.Status, hasStrategies bool, lastError string) (Icon, stri
 		return IconWarn, "AlertTwoEngines"
 	case !hasStrategies:
 		return IconWarn, "AlertNoStrategies"
+	case st.HasService() && st.Outdated != "":
+		return IconWarn, "AlertOutdated"
 	case live:
 		return IconLive, ""
 	}
@@ -240,6 +259,9 @@ func statusLines(lang string, v backend.Version, st backend.Status, configErr, l
 	}
 	if st.Installed != "" {
 		lines = append(lines, t("StatusLineService", st.Installed))
+	}
+	if st.Outdated != "" {
+		lines = append(lines, t("StatusLineOutdated", outdatedText(lang, st.Outdated)))
 	}
 	for _, s := range []struct {
 		name  string

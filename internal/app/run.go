@@ -196,6 +196,12 @@ func (b *Backend) suspend() (backend.ServiceSnapshot, error) {
 		return backend.ServiceSnapshot{}, err
 	}
 	if err := b.mgr.Remove(); err != nil {
+		// Remove can fail after the service is gone, for example on a
+		// driver. The caller gets no snapshot, thus make the service
+		// again here.
+		if rerr := b.restore(&s); rerr != nil {
+			return backend.ServiceSnapshot{}, errors.Join(mapErr(err), rerr)
+		}
 		return backend.ServiceSnapshot{}, mapErr(err)
 	}
 	return snap, nil

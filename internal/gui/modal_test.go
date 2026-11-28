@@ -173,19 +173,18 @@ func TestModalPaths(t *testing.T) {
 			e.f.Update(func(d *backend.FakeData) {
 				d.EngineMissing = map[spec.Engine]bool{spec.Winws: true}
 			})
-		}, run: func(a *App) { a.goFlow(a.testsFlow) }, errors: 1},
-		{name: "tests suspend error", svc: true, prepare: func(e *flowEnv) {
-			e.f.FailNext("SuspendService", errSample)
+		}, run: func(a *App) { a.goFlow(func() { a.testsFlow(spec.Winws) }) }, errors: 1},
+		{name: "tests error with a service", svc: true, prepare: func(e *flowEnv) {
+			e.f.FailNext("RunTests", errSample)
 			e.sh.on(WinStrategy, func() { e.a.StrategyTests(string(spec.Winws)) })
 			e.sh.on(WinTestsSetup, func() { e.a.TestsStart("standard", []string{"flowseal-z1/general"}) })
 			e.sh.on(WinTests, func() {
-				e.t.Error("the tests window opened after the suspend failed")
 				e.later(func() {
 					eventually(e.t, func() bool { return e.a.TestsView().Done })
 					e.a.CloseDialog(WinTests)
 				})
 			})
-		}, run: (*App).ClickStrategy, errors: 1},
+		}, run: (*App).ClickStrategy},
 		{name: "tests error, then close", prepare: func(e *flowEnv) {
 			e.f.FailNext("RunTests", errSample)
 			e.sh.on(WinStrategy, func() { e.a.StrategyTests(string(spec.Winws)) })
@@ -211,17 +210,6 @@ func TestModalPaths(t *testing.T) {
 				})
 			})
 		}, run: (*App).ClickStrategy},
-		{name: "tests restore error", svc: true, prepare: func(e *flowEnv) {
-			e.f.FailNext("RestoreService", errSample)
-			e.sh.on(WinStrategy, func() { e.a.StrategyTests(string(spec.Winws)) })
-			e.sh.on(WinTestsSetup, func() { e.a.TestsStart("standard", []string{"flowseal-z1/general"}) })
-			e.sh.on(WinTests, func() {
-				e.later(func() {
-					eventually(e.t, func() bool { return e.a.TestsView().Done })
-					e.a.CloseDialog(WinTests)
-				})
-			})
-		}, run: (*App).ClickStrategy, errors: 1},
 		{name: "fakes list error", prepare: fail("Fakes"), run: (*App).ClickFakes, errors: 1},
 		{name: "fakes close", prepare: func(e *flowEnv) {
 			e.sh.on(WinFake, func() { e.sh.userClose(e.a, WinFake) })

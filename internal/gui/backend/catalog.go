@@ -1,7 +1,6 @@
 package backend
 
 import (
-	"fmt"
 	"maps"
 	"slices"
 
@@ -56,21 +55,21 @@ func GameInfos(cat *spec.Catalog) []GameInfo {
 	return games
 }
 
-// GameOverrides checks the option values opts against the games and gives
-// only the values that are not the defaults. A game or an option that is
-// not in games is an error. The result is nil when all values are the
-// defaults.
-func GameOverrides(games []GameInfo, opts map[string]map[string]bool) (map[string]map[string]bool, error) {
+// GameOverrides gives only the option values of opts that are not the
+// defaults of games. It removes a game and an option that are not in games:
+// a save of the settings removes them from the file (UnknownGames). The
+// result is nil when all values are the defaults.
+func GameOverrides(games []GameInfo, opts map[string]map[string]bool) map[string]map[string]bool {
 	var out map[string]map[string]bool
 	for _, id := range slices.Sorted(maps.Keys(opts)) {
 		i := slices.IndexFunc(games, func(g GameInfo) bool { return g.ID == id })
 		if i < 0 {
-			return nil, fmt.Errorf("unknown game %q", id)
+			continue
 		}
 		for _, name := range slices.Sorted(maps.Keys(opts[id])) {
 			j := slices.IndexFunc(games[i].Options, func(o GameOptionInfo) bool { return o.ID == name })
 			if j < 0 {
-				return nil, fmt.Errorf("game %q has no option %q", id, name)
+				continue
 			}
 			if v := opts[id][name]; v != games[i].Options[j].Default {
 				if out == nil {
@@ -83,7 +82,42 @@ func GameOverrides(games []GameInfo, opts map[string]map[string]bool) (map[strin
 			}
 		}
 	}
-	return out, nil
+	return out
+}
+
+// UnknownGames gives the games of s.Games and s.GameOptions that are not in
+// games ("id"), and the options that a game of games does not have
+// ("id/option"), sorted, each one time. The build skips them, and
+// GameOverrides removes them.
+func UnknownGames(games []GameInfo, s Settings) []string {
+	var out []string
+	known := func(id string) int { return slices.IndexFunc(games, func(g GameInfo) bool { return g.ID == id }) }
+	for _, id := range s.Games {
+		if known(id) < 0 {
+			out = append(out, id)
+		}
+	}
+	for id, vals := range s.GameOptions {
+		i := known(id)
+		if i < 0 {
+			out = append(out, id)
+			continue
+		}
+		for name := range vals {
+			if !slices.ContainsFunc(games[i].Options, func(o GameOptionInfo) bool { return o.ID == name }) {
+				out = append(out, id+"/"+name)
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// KnownGames gives ids without the games that are not in games.
+func KnownGames(games []GameInfo, ids []string) []string {
+	return slices.DeleteFunc(slices.Clone(ids), func(id string) bool {
+		return !slices.ContainsFunc(games, func(g GameInfo) bool { return g.ID == id })
+	})
 }
 
 // CloneGameOptions gives a deep copy of the option values.

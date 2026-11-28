@@ -148,11 +148,49 @@ type Config struct {
 	StartType uint32
 	// DelayedAutoStart is the "Automatic (Delayed Start)" type.
 	DelayedAutoStart bool
+	// ServiceType is a SERVICE_WIN32_* type. Zero is
+	// SERVICE_WIN32_OWN_PROCESS.
+	ServiceType uint32
+	// ErrorControl is a SERVICE_ERROR_* value.
+	ErrorControl uint32
+	// LoadOrderGroup is the load order group. Empty is no group.
+	LoadOrderGroup string
+	// Dependencies are the services and the groups ("+" and the group
+	// name) that must start before the service.
+	Dependencies []string
+	// StartName is the account of the service. Empty is LocalSystem. The
+	// password of an account is not kept: it cannot be read.
+	StartName string
+	// Recovery is what the SCM does when the service fails.
+	Recovery Recovery
+}
+
+// ErrorNormal is SERVICE_ERROR_NORMAL.
+const ErrorNormal uint32 = 1
+
+// Recovery is the failure actions of a service.
+type Recovery struct {
+	Actions []RecoveryAction
+	// ResetPeriod is the time in seconds without failures after which the
+	// SCM sets the failure count to zero.
+	ResetPeriod   uint32
+	RebootMessage string
+	Command       string
+	// NonCrash tells if the actions are also for a stop with an error
+	// code (FailureActionsOnNonCrashFailures).
+	NonCrash bool
+}
+
+// RecoveryAction is one failure action: an SC_ACTION_* type and the delay
+// in milliseconds before the action.
+type RecoveryAction struct {
+	Type  uint32
+	Delay uint32
 }
 
 // DefaultConfig is the configuration of the service that Install makes.
 func DefaultConfig() Config {
-	return Config{DisplayName: DisplayName, Description: Description, StartType: StartAuto}
+	return Config{DisplayName: DisplayName, Description: Description, StartType: StartAuto, ErrorControl: ErrorNormal}
 }
 
 // Host is the system for the Manager.
@@ -352,9 +390,17 @@ func (m *Manager) Status(want *Plan) (Status, error) {
 	st.Engine = EngineOf(rec.ImagePath)
 	got := HashImagePath(rec.ImagePath)
 	st.Edited = rec.Hash != "" && rec.Hash != got
-	if want == nil {
-		return st, nil
+	if want != nil {
+		st.Compare(want)
 	}
+	return st, nil
+}
+
+// Compare sets Reason and Outdated of an installed service: it compares
+// the service with the plan want.
+func (st *Status) Compare(want *Plan) {
+	rec := &st.Record
+	got := HashImagePath(rec.ImagePath)
 	switch {
 	case rec.Strategy == "":
 		st.Reason = ReasonForeign
@@ -372,7 +418,6 @@ func (m *Manager) Status(want *Plan) (Status, error) {
 		st.Reason = ReasonArgv
 	}
 	st.Outdated = st.Reason != ReasonNone
-	return st, nil
 }
 
 // Install replaces the service with the plan and starts it. The steps are
@@ -384,8 +429,9 @@ func (m *Manager) Status(want *Plan) (Status, error) {
 //  5. Start the service and make sure that it runs.
 //
 // When a step after 3 fails, Install deletes the new service and makes the
-// old service again. When the old service ran before Install, Install starts
-// it again; else it stays stopped.
+// old service again. When step 2 or 3 fails, Install makes the old service
+// again only when it is gone. When the old service ran before Install,
+// Install starts it again; else it stays stopped.
 func (m *Manager) Install(p Plan) error {
 	if err := p.check(); err != nil {
 		return err
@@ -401,11 +447,11 @@ func (m *Manager) Install(p Plan) error {
 		return err
 	}
 	if err := m.stopAll(); err != nil {
-		return err
+		return m.keepOld(&old, err)
 	}
 	if old.Installed {
 		if err := m.deleteAndWait(Name); err != nil && !errors.Is(err, ErrNotInstalled) {
-			return err
+			return m.keepOld(&old, err)
 		}
 	}
 	rec := p.record()
@@ -418,6 +464,29 @@ func (m *Manager) Install(p Plan) error {
 		return nil
 	}
 	if rerr := m.restore(&old); rerr != nil {
+		return errors.Join(err, fmt.Errorf("restore the old service: %w", rerr))
+	}
+	return err
+}
+
+// keepOld puts the old service back after the error err of a step before
+// Install makes the new service. When the old service is still there,
+// keepOld starts it if it ran; when it is gone, keepOld makes it again.
+func (m *Manager) keepOld(old *Snapshot, err error) error {
+	if !old.Installed {
+		return err
+	}
+	var rerr error
+	ss, qerr := m.Host.Query(Name)
+	switch {
+	case errors.Is(qerr, ErrNotInstalled):
+		rerr = m.restore(old)
+	case qerr != nil:
+		rerr = qerr
+	case old.Running && ss.State != Running:
+		rerr = m.start()
+	}
+	if rerr != nil {
 		return errors.Join(err, fmt.Errorf("restore the old service: %w", rerr))
 	}
 	return err
@@ -610,8 +679,10 @@ func (m *Manager) Remove() error {
 }
 
 // Start starts the installed service. A service that runs is not an
-// error. Start does not change the ImagePath: use Status to find an
-// outdated service.
+// error. Before the start it stops all engine processes, as Install does:
+// two engines on the same traffic do not work. The caller asks the user
+// about an engine of an other program first. Start does not change the
+// ImagePath: use Status to find an outdated service.
 func (m *Manager) Start() error {
 	if !m.Host.Elevated() {
 		return ErrNotElevated
@@ -622,6 +693,9 @@ func (m *Manager) Start() error {
 	}
 	if ss.State == Running {
 		return nil
+	}
+	if _, err := m.Host.KillEngines(); err != nil {
+		return fmt.Errorf("stop the engine processes: %w", err)
 	}
 	if err := m.EnableTCPTimestamps(); err != nil {
 		return err

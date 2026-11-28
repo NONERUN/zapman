@@ -2,6 +2,8 @@ package service
 
 import (
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 
 	"golang.org/x/sys/windows"
@@ -36,7 +38,11 @@ func TestReadConfigSystem(t *testing.T) {
 		// The long path keeps the display name of the key as it is, thus
 		// an indirect name is not the same as the name of the SCM.
 		long, err := readLongConfig(h, name)
+		actions, aerr := s.RecoveryActions()
 		_ = s.Close()
+		if aerr != nil {
+			t.Fatalf("RecoveryActions(%s): %v", name, aerr)
+		}
 		if err != nil {
 			t.Fatalf("readLongConfig(%s): %v", name, err)
 		}
@@ -54,11 +60,31 @@ func TestReadConfigSystem(t *testing.T) {
 			t.Errorf("ReadConfig(%s) = %+v, mgr: %q %q %d %v", name, got,
 				want.DisplayName, want.Description, want.StartType, want.DelayedAutoStart)
 		}
+		// The long path reads the account, the dependencies and the type
+		// from the key: they must be the same as the values of the SCM.
+		for _, c := range []Config{long, got} {
+			if c.ServiceType != want.ServiceType || c.ErrorControl != want.ErrorControl ||
+				c.LoadOrderGroup != want.LoadOrderGroup || !strings.EqualFold(c.StartName, want.ServiceStartName) ||
+				!sameSet(c.Dependencies, want.Dependencies) {
+				t.Errorf("%s: config %+v, mgr %+v", name, c, want)
+			}
+		}
+		if len(got.Recovery.Actions) != len(actions) {
+			t.Errorf("%s: recovery %+v, mgr %+v", name, got.Recovery, actions)
+		}
 		checked++
 	}
 	if checked == 0 {
 		t.Skip("no system service to compare")
 	}
+}
+
+// sameSet tells if a and b have the same strings in any order.
+func sameSet(a, b []string) bool {
+	a, b = slices.Clone(a), slices.Clone(b)
+	slices.Sort(a)
+	slices.Sort(b)
+	return slices.Equal(a, b)
 }
 
 // TestReadConfigMissing checks that a service that is not there gives

@@ -13,8 +13,9 @@ import (
 type stratDialog struct {
 	// engineOK tells which engines have their files in bin.
 	engineOK map[spec.Engine]bool
-	// tests tells that the dialog closed with the Run tests button.
-	tests bool
+	// tests is the engine of the dialog when it closed with the Run tests
+	// button, else it is empty.
+	tests spec.Engine
 }
 
 // StrategyItem is an item of the strategy list.
@@ -63,10 +64,10 @@ func (a *App) strategyFlow() {
 	a.refresh()
 	a.mu.Lock()
 	tests := a.stratDlg.tests
-	a.stratDlg.tests = false
+	a.stratDlg.tests = ""
 	a.mu.Unlock()
-	if tests {
-		a.testsFlow()
+	if tests != "" {
+		a.testsFlow(tests)
 	}
 }
 
@@ -140,9 +141,6 @@ func (a *App) StrategyRun(name, engine string) {
 			return
 		}
 		a.action("BtnRunSelected", func(ctx context.Context) error {
-			if err := a.saveSettings(func(s *backend.Settings) { s.Engine = e }); err != nil {
-				return err
-			}
 			if err := a.be.Run(ctx, name, e); err != nil {
 				return err
 			}
@@ -168,9 +166,6 @@ func (a *App) StrategyInstall(name, engine string) {
 			return
 		}
 		done := a.action("BtnInstall", func(ctx context.Context) error {
-			if err := a.saveSettings(func(s *backend.Settings) { s.Engine = e }); err != nil {
-				return err
-			}
 			if err := a.be.Install(ctx, name, e); err != nil {
 				return err
 			}
@@ -232,20 +227,17 @@ func (a *App) pickStrategy(name, engine string) (spec.Engine, bool) {
 	return e, true
 }
 
-// StrategyTests saves the engine and closes the dialog; then the tests
-// start.
+// StrategyTests closes the dialog; then the tests start with the engine of
+// the dialog. It does not write the engine to the settings: Run and Install
+// write it after they succeed.
 func (a *App) StrategyTests(engine string) {
 	e := spec.Engine(engine)
 	if e != spec.Winws && e != spec.Winws2 {
 		return
 	}
 	a.goTask(func() {
-		if err := a.saveSettings(func(s *backend.Settings) { s.Engine = e }); err != nil {
-			a.shell.Error(a.errText(err))
-			return
-		}
 		a.mu.Lock()
-		a.stratDlg.tests = true
+		a.stratDlg.tests = e
 		a.mu.Unlock()
 		a.closeDialog(WinStrategy, nil)
 	})

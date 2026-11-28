@@ -183,23 +183,17 @@ func (b *Backend) LoadSettings(context.Context) (backend.Settings, error) {
 }
 
 // SaveSettings implements backend.Backend. It reads the file first, so the
-// fields that the GUI does not know stay.
+// fields that the GUI does not know stay. It removes the games and the
+// options that are not in the catalog (backend.UnknownGames).
 func (b *Backend) SaveSettings(_ context.Context, s backend.Settings) error {
 	cat, err := b.l.LoadCatalog()
 	if err != nil {
 		return err
 	}
-	for _, id := range s.Games {
-		if cat.Game(id) == nil {
-			return fmt.Errorf("unknown game %q", id)
-		}
-	}
+	infos := backend.GameInfos(cat)
 	// The file keeps only the values that are not the defaults: a new
 	// default of the catalog then applies to the user.
-	opts, err := backend.GameOverrides(backend.GameInfos(cat), s.GameOptions)
-	if err != nil {
-		return err
-	}
+	opts := backend.GameOverrides(infos, s.GameOptions)
 	b.cfg.Lock()
 	defer b.cfg.Unlock()
 	// A file that is not correct gets the new settings: the user saves
@@ -211,7 +205,7 @@ func (b *Backend) SaveSettings(_ context.Context, s backend.Settings) error {
 	c.GameFilter = config.GameFilterMode(s.GameFilter)
 	c.AutoUpdateCheck = s.AutoUpdateCheck
 	c.TrayWatch = s.TrayWatch
-	games := slices.Clone(s.Games)
+	games := backend.KnownGames(infos, s.Games)
 	sort.Strings(games)
 	c.Games = slices.Compact(games)
 	c.GameOptions = opts
@@ -414,6 +408,7 @@ func (b *Backend) Status(context.Context) (backend.Status, error) {
 	st.Service = stateText(svc.Installed, svc.State)
 	st.Installed = svc.Record.Strategy
 	st.InstalledEngine = svc.Engine
+	st.Outdated = b.outdated(&svc)
 	if fi, err := os.Stat(filepath.Join(b.l.Bin, divertSys)); err == nil && fi.Mode().IsRegular() {
 		st.DivertSys = true
 	}
@@ -438,6 +433,44 @@ func (b *Backend) Status(context.Context) (backend.Status, error) {
 		st.Running = svc.Record.Strategy
 	}
 	return st, nil
+}
+
+// outdated gives backend.Status.Outdated: it compares the service with the
+// plan of Install for the strategy and the engine of the service and the
+// other settings of user\config.json. It does not make the user files. A
+// service of an other program (no strategy) gives "".
+func (b *Backend) outdated(svc *service.Status) string {
+	if !svc.Installed || svc.Record.Strategy == "" || svc.Engine == "" {
+		return ""
+	}
+	cat, err := b.l.LoadCatalog()
+	if err != nil {
+		return backend.OutdatedBuild
+	}
+	b.cfg.Lock()
+	c, _ := b.loadConfig()
+	b.cfg.Unlock()
+	c.Strategy = svc.Record.Strategy
+	c.Engine = svc.Engine
+	bd, err := b.l.Build(cat, &c)
+	if err != nil {
+		return backend.OutdatedBuild
+	}
+	p := service.PlanFor(bd)
+	svc.Compare(&p)
+	switch svc.Reason {
+	case service.ReasonNone:
+		return ""
+	case service.ReasonVersion:
+		return backend.OutdatedVersion
+	case service.ReasonLegacy:
+		return backend.OutdatedLegacy
+	case service.ReasonEdited:
+		return backend.OutdatedEdited
+	}
+	// ReasonArgv. ReasonForeign and ReasonStrategy cannot occur: the plan
+	// has the strategy of the service.
+	return backend.OutdatedArgv
 }
 
 // ForeignEngines implements backend.Backend.

@@ -38,6 +38,8 @@ type fakeHost struct {
 	calls    []string
 	// startErr is the error of Start of the zapret service.
 	startErr error
+	// deleteErr is the error of Delete of a service.
+	deleteErr map[string]error
 }
 
 type fakeSvc struct {
@@ -95,6 +97,9 @@ func (h *fakeHost) Delete(name string) error {
 		return fmt.Errorf("%s: %w", name, service.ErrNotInstalled)
 	}
 	h.call("Delete " + name)
+	if err := h.deleteErr[name]; err != nil {
+		return err
+	}
 	delete(h.svcs, name)
 	return nil
 }
@@ -370,17 +375,17 @@ func TestSettingsKeepUnknownFields(t *testing.T) {
 	if data, _ := os.ReadFile(e.l.ConfigPath()); strings.Contains(string(data), `"gameOptions"`) {
 		t.Errorf("a default value is saved: %s", data)
 	}
-	for _, opts := range []map[string]map[string]bool{{"nogame": {}}, {"photon": {"nope": true}}} {
-		s.GameOptions = opts
-		if err := e.b.SaveSettings(ctx, s); err == nil {
-			t.Errorf("options %v: no error", opts)
-		}
+	// A game or an option that is not in the catalog goes away from the file.
+	s.Games = []string{"nogame", "sky"}
+	s.GameOptions = map[string]map[string]bool{"nogame": {}, "photon": {"nope": true, "ipset": true}}
+	if err := e.b.SaveSettings(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := e.b.LoadSettings(ctx); !slices.Equal(got.Games, []string{"sky"}) ||
+		!reflect.DeepEqual(got.GameOptions, map[string]map[string]bool{"photon": {"ipset": true}}) {
+		t.Errorf("unknown games are kept: %v %v", got.Games, got.GameOptions)
 	}
 	s.GameOptions = nil
-	s.Games = []string{"nogame"}
-	if err := e.b.SaveSettings(ctx, s); err == nil {
-		t.Error("unknown game: no error")
-	}
 	s.Games = nil
 	s.Engine = "bad"
 	if err := e.b.SaveSettings(ctx, s); err == nil {
@@ -624,6 +629,69 @@ func TestInstall(t *testing.T) {
 	}
 }
 
+// TestStatusOutdated: Status compares the service with the plan of its
+// strategy and engine and the settings of now.
+func TestStatusOutdated(t *testing.T) {
+	e := newEnv(t)
+	outdated := func() string {
+		t.Helper()
+		st, err := e.b.Status(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.Outdated
+	}
+	if err := e.b.Install(ctx, testStrategy, spec.Winws); err != nil {
+		t.Fatal(err)
+	}
+	if got := outdated(); got != "" {
+		t.Fatalf("new service: %q", got)
+	}
+	// The engine of the settings is for the next action: it does not make
+	// the service outdated.
+	s, _ := e.b.LoadSettings(ctx)
+	s.Engine = spec.Winws2
+	if err := e.b.SaveSettings(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	if got := outdated(); got != "" {
+		t.Errorf("other engine in the settings: %q", got)
+	}
+	s.GameFilter = backend.GameFilterAll
+	if err := e.b.SaveSettings(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	if got := outdated(); got != backend.OutdatedArgv {
+		t.Errorf("other Game Filter: %q", got)
+	}
+	s.GameFilter = backend.GameFilterDisabled
+	if err := e.b.SaveSettings(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	if got := outdated(); got != "" {
+		t.Errorf("Game Filter back: %q", got)
+	}
+	e.h.mu.Lock()
+	svc := e.h.svcs[service.Name]
+	svc.rec.ImagePath += " --new"
+	e.h.mu.Unlock()
+	if got := outdated(); got != backend.OutdatedEdited {
+		t.Errorf("edited ImagePath: %q", got)
+	}
+	e.h.mu.Lock()
+	svc.rec.Strategy = "flowseal-z1/no such strategy"
+	e.h.mu.Unlock()
+	if got := outdated(); got != backend.OutdatedBuild {
+		t.Errorf("unknown strategy: %q", got)
+	}
+	e.h.mu.Lock()
+	svc.rec.Strategy = ""
+	e.h.mu.Unlock()
+	if got := outdated(); got != "" {
+		t.Errorf("service of an other program: %q", got)
+	}
+}
+
 func TestSuspendRestore(t *testing.T) {
 	e := newEnv(t)
 	snap, err := e.b.SuspendService(ctx)
@@ -649,6 +717,24 @@ func TestSuspendRestore(t *testing.T) {
 	st, _ := e.b.Status(ctx)
 	if st.Service != backend.ServiceRunning || st.Installed != testStrategy || st.BypassName != "winws.exe" {
 		t.Errorf("after restore: %+v", st)
+	}
+}
+
+// TestSuspendRemoveFails: Remove fails on a driver after the service is
+// gone. SuspendService makes the service again and gives the error.
+func TestSuspendRemoveFails(t *testing.T) {
+	e := newEnv(t)
+	if err := e.b.Install(ctx, testStrategy, spec.Winws); err != nil {
+		t.Fatal(err)
+	}
+	e.h.deleteErr = map[string]error{service.DriverServices[0]: errors.New("driver is locked")}
+	snap, err := e.b.SuspendService(ctx)
+	if err == nil || !strings.Contains(err.Error(), "driver is locked") || snap.Installed {
+		t.Fatalf("got %+v, %v", snap, err)
+	}
+	st, _ := e.b.Status(ctx)
+	if st.Service != backend.ServiceRunning || st.Installed != testStrategy {
+		t.Errorf("the service is not back: %+v", st)
 	}
 }
 
@@ -687,7 +773,7 @@ func TestSuspendRestoreForeign(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := e.h.svcs[service.Name]
-	if s == nil || s.cfg != cfg || !reflect.DeepEqual(s.rec, rec) || s.st.State != service.Stopped {
+	if s == nil || !reflect.DeepEqual(s.cfg, cfg) || !reflect.DeepEqual(s.rec, rec) || s.st.State != service.Stopped {
 		t.Fatalf("after restore: %+v", s)
 	}
 	if err := e.b.RestoreService(ctx, backend.ServiceSnapshot{Installed: true}); err == nil {

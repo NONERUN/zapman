@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -115,19 +116,86 @@ func (windowsHost) ReadConfig(name string) (Config, error) {
 	}
 	defer windows.CloseServiceHandle(h) //nolint:errcheck // a close of a read handle.
 	s := &mgr.Service{Name: name, Handle: h}
-	c, err := s.Config()
-	if errors.Is(err, windows.RPC_S_INVALID_BOUND) {
-		return readLongConfig(h, name)
-	}
-	if err != nil {
+	var c Config
+	mc, err := s.Config()
+	switch {
+	case errors.Is(err, windows.RPC_S_INVALID_BOUND):
+		if c, err = readLongConfig(h, name); err != nil {
+			return Config{}, err
+		}
+	case err != nil:
 		return Config{}, err
+	default:
+		c = Config{
+			DisplayName:      mc.DisplayName,
+			Description:      mc.Description,
+			StartType:        mc.StartType,
+			DelayedAutoStart: mc.DelayedAutoStart,
+			ServiceType:      mc.ServiceType,
+			ErrorControl:     mc.ErrorControl,
+			LoadOrderGroup:   mc.LoadOrderGroup,
+			Dependencies:     mc.Dependencies,
+			StartName:        mc.ServiceStartName,
+		}
 	}
-	return Config{
-		DisplayName:      c.DisplayName,
-		Description:      c.Description,
-		StartType:        c.StartType,
-		DelayedAutoStart: c.DelayedAutoStart,
-	}, nil
+	if len(c.Dependencies) == 0 {
+		c.Dependencies = nil
+	}
+	if c.Recovery, err = readRecovery(s); err != nil {
+		return Config{}, fmt.Errorf("read the failure actions: %w", err)
+	}
+	return c, nil
+}
+
+// readRecovery reads the failure actions of the service s.
+func readRecovery(s *mgr.Service) (Recovery, error) {
+	var r Recovery
+	actions, err := s.RecoveryActions()
+	if err != nil {
+		return r, err
+	}
+	for _, a := range actions {
+		r.Actions = append(r.Actions, RecoveryAction{Type: uint32(a.Type), Delay: uint32(a.Delay.Milliseconds())}) //nolint:gosec // G115: the SCM gives a uint32 type and delay.
+	}
+	if r.ResetPeriod, err = s.ResetPeriod(); err != nil {
+		return r, err
+	}
+	if r.RebootMessage, err = s.RebootMessage(); err != nil {
+		return r, err
+	}
+	if r.Command, err = s.RecoveryCommand(); err != nil {
+		return r, err
+	}
+	r.NonCrash, err = s.RecoveryActionsOnNonCrashFailures()
+	return r, err
+}
+
+// writeRecovery writes the failure actions r of the service s. An empty r
+// writes nothing: a new service has no failure actions.
+func writeRecovery(s *mgr.Service, r *Recovery) error {
+	if len(r.Actions) > 0 {
+		actions := make([]mgr.RecoveryAction, 0, len(r.Actions))
+		for _, a := range r.Actions {
+			actions = append(actions, mgr.RecoveryAction{Type: int(a.Type), Delay: time.Duration(a.Delay) * time.Millisecond})
+		}
+		if err := s.SetRecoveryActions(actions, r.ResetPeriod); err != nil {
+			return err
+		}
+	}
+	if r.RebootMessage != "" {
+		if err := s.SetRebootMessage(r.RebootMessage); err != nil {
+			return err
+		}
+	}
+	if r.Command != "" {
+		if err := s.SetRecoveryCommand(r.Command); err != nil {
+			return err
+		}
+	}
+	if r.NonCrash {
+		return s.SetRecoveryActionsOnNonCrashFailures(true)
+	}
+	return nil
 }
 
 // readLongConfig reads the configuration of the service h without
@@ -170,7 +238,66 @@ func readLongConfig(h windows.Handle, name string) (Config, error) {
 	case err != nil:
 		return Config{}, fmt.Errorf("read DisplayName: %w", err)
 	}
+	for _, f := range []struct {
+		value string
+		dst   *uint32
+	}{{"Type", &c.ServiceType}, {"ErrorControl", &c.ErrorControl}} {
+		v, _, err := k.GetIntegerValue(f.value)
+		if err != nil {
+			return Config{}, fmt.Errorf("read %s: %w", f.value, err)
+		}
+		*f.dst = uint32(v) //nolint:gosec // G115: the value is a REG_DWORD.
+	}
+	for _, f := range []struct {
+		value string
+		dst   *string
+	}{{"Group", &c.LoadOrderGroup}, {"ObjectName", &c.StartName}} {
+		s, _, err := k.GetStringValue(f.value)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return Config{}, fmt.Errorf("read %s: %w", f.value, err)
+		}
+		*f.dst = s
+	}
+	// QueryServiceConfig gives the services first and then the groups with
+	// SC_GROUP_IDENTIFIER ("+").
+	for _, f := range []struct{ value, prefix string }{{"DependOnService", ""}, {"DependOnGroup", "+"}} {
+		list, _, err := k.GetStringsValue(f.value)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return Config{}, fmt.Errorf("read %s: %w", f.value, err)
+		}
+		for _, s := range list {
+			if s != "" {
+				c.Dependencies = append(c.Dependencies, f.prefix+s)
+			}
+		}
+	}
 	return c, nil
+}
+
+// multiSZ gives the strings as a list of strings that each end with a NUL,
+// with one more NUL at the end. No strings give nil.
+func multiSZ(list []string) (*uint16, error) {
+	if len(list) == 0 {
+		return nil, nil
+	}
+	var b []uint16
+	for _, s := range list {
+		u, err := windows.UTF16FromString(s)
+		if err != nil {
+			return nil, err
+		}
+		b = append(b, u...)
+	}
+	b = append(b, 0)
+	return &b[0], nil
+}
+
+// optString gives nil for an empty string, else the string with a NUL.
+func optString(s string) (*uint16, error) {
+	if s == "" {
+		return nil, nil
+	}
+	return windows.UTF16PtrFromString(s)
 }
 
 // queryConfig2 calls QueryServiceConfig2 for the level. It gives a buffer
@@ -214,13 +341,34 @@ func (windowsHost) Create(name, imagePath string, c *Config) error {
 	if start == 0 {
 		start = StartAuto
 	}
+	typ := c.ServiceType
+	if typ == 0 {
+		typ = windows.SERVICE_WIN32_OWN_PROCESS
+	}
+	group, err := optString(c.LoadOrderGroup)
+	if err != nil {
+		return err
+	}
+	deps, err := multiSZ(c.Dependencies)
+	if err != nil {
+		return err
+	}
+	account, err := optString(c.StartName)
+	if err != nil {
+		return err
+	}
 	h, err := windows.CreateService(m.Handle, n, d, windows.SERVICE_ALL_ACCESS,
-		windows.SERVICE_WIN32_OWN_PROCESS, start, windows.SERVICE_ERROR_NORMAL,
-		p, nil, nil, nil, nil, nil)
+		typ, start, c.ErrorControl, p, group, nil, deps, account, nil)
 	if err != nil {
 		return err
 	}
 	defer windows.CloseServiceHandle(h) //nolint:errcheck // the service is made.
+	if err := writeRecovery(&mgr.Service{Name: name, Handle: h}, &c.Recovery); err != nil {
+		// Delete the service that is not complete: the next try makes it
+		// again.
+		_ = windows.DeleteService(h)
+		return fmt.Errorf("write the failure actions: %w", err)
+	}
 	desc, err := windows.UTF16PtrFromString(c.Description)
 	if err != nil {
 		return err

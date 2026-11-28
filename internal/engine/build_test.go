@@ -125,28 +125,40 @@ func TestBuildErrors(t *testing.T) {
 		t.Error("unknown strategy: no error")
 	}
 	cfg.Strategy = testStrategy
-	cfg.Games = []string{"nogame"}
-	var fe *config.FieldError
-	if _, err := l.Build(cat, &cfg); !errors.As(err, &fe) || fe.Field != "games" {
-		t.Errorf("unknown game: %v", err)
-	}
-	cfg.Games = []string{"photon"}
-	for _, opts := range []map[string]map[string]bool{
-		{"nogame": {"x": true}},
-		{"photon": {"nope": true}},
-		// A game that is off is checked too.
-		{"sky": {"ipset": true}},
-	} {
-		cfg.GameOptions = opts
-		if _, err := l.Build(cat, &cfg); !errors.As(err, &fe) || fe.Field != "gameOptions" {
-			t.Errorf("game options %v: %v", opts, err)
-		}
-	}
 	cfg.GameOptions = nil
 	cfg.Games = nil
 	cfg.Engine = spec.Winws2
 	if _, err := l.Build(cat, &cfg); err == nil || !strings.Contains(err.Error(), "winws2.exe is missing") {
 		t.Errorf("missing exe: %v", err)
+	}
+}
+
+// TestBuildSkipsUnknown: a game and an option that are not in the catalog
+// do not change the build.
+func TestBuildSkipsUnknown(t *testing.T) {
+	l := testLayout(t)
+	writeFile(t, filepath.Join(l.Bin, "winws.exe"), "")
+	cat := stockCatalog(t, l)
+	cfg := config.Default()
+	cfg.Strategy = testStrategy
+	cfg.Games = []string{"photon"}
+	cfg.GameOptions = map[string]map[string]bool{"photon": {"ipset": true}}
+	want, err := l.Build(cat, &cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Games = []string{"nogame", "photon"}
+	cfg.GameOptions = map[string]map[string]bool{
+		"nogame": {"x": true},
+		"photon": {"ipset": true, "nope": true},
+		"sky":    {"ipset": true},
+	}
+	got, err := l.Build(cat, &cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.CommandLine() != want.CommandLine() || !reflect.DeepEqual(got.GameVersions(), want.GameVersions()) {
+		t.Errorf("got %v %s, want %v %s", got.GameVersions(), got.CommandLine(), want.GameVersions(), want.CommandLine())
 	}
 }
 
