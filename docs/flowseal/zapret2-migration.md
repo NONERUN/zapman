@@ -109,14 +109,14 @@ PR [#18202 «Переход на zapret2»](https://github.com/Flowseal/zapret-d
 | `--wf-tcp-empty=0`, `--ctrack-disable=0` | не пишутся (по умолчанию) | не пишутся |
 | `--dpi-desync=fake,multisplit` | два атома: `--lua-desync=fake:… --lua-desync=multisplit:…` | так же |
 | `--dpi-desync-fake-tls="%BIN%x.bin"` | `blobs.lua` (имя → файл), `fake:blob=tls_x` | `--blob=<файл>:@"<абсолютный путь>"` в argv |
-| `--dpi-desync-fake-tls=!` | `blob=fake_default_tls` | файл `tls_clienthello_www_google_com` |
+| `--dpi-desync-fake-tls=!` | `blob=fake_default_tls` | файл `tls_clienthello_www_google_com`; в `flowseal-z2` — как в PR |
 | `--dpi-desync-fake-tls-mod=rnd,dupsid,sni=…` | `:tls_mod=rnd,dupsid,sni=…` | так же |
 | `--dpi-desync-repeats=N` | `:repeats=N` | так же |
 | `--dpi-desync-fooling=ts` | `:tcp_ts=-600000` | так же |
-| `--dpi-desync-fooling=badseq` | `:tcp_seq=-10000:tcp_ack=-66000:tcp_ts_up` | без `tcp_ts_up` |
-| fooling у `multidisorder` | только у fake | и у `multidisorder` (FAKE TLS AUTO) |
+| `--dpi-desync-fooling=badseq` | `:tcp_seq=-10000:tcp_ack=-66000:tcp_ts_up` | без `tcp_ts_up`; в `flowseal-z2` — как в PR |
+| fooling у `multidisorder` | только у fake | и у `multidisorder` (FAKE TLS AUTO); в `flowseal-z2` — как в PR |
 | `--dpi-desync-split-pos=` | `:pos=` | так же |
-| `--dpi-desync-split-seqovl=N` + `-pattern=` | `:seqovl=N:seqovl_pattern=<blob>`, N = размер blob | 664 при sferum (661) в ALT11, ALT12, EXP |
+| `--dpi-desync-split-seqovl=N` + `-pattern=` | `:seqovl=N:seqovl_pattern=<blob>`, N = размер blob | 664 при sferum (661) в ALT11, ALT12, EXP; в `flowseal-z2` — как в PR |
 | `--dpi-desync-fakedsplit-pattern=0x00` | `fakedsplit:pattern=0x00` | так же |
 | `--dpi-desync-cutoff=n4` | `--out-range=-n4` | так же (`-nN`, см. [`dev.md`](../dev.md#почему-cutoff-на-winws2--nn)) |
 | `--ip-id=zero` | `:ip_id=zero` | так же |
@@ -137,11 +137,11 @@ PR [#18202 «Переход на zapret2»](https://github.com/Flowseal/zapret-d
 
 1. **HTTP не режется на порту 80.** В general, ALT2, ALT5, ALT6, ALT7, ALT9 у нас `--filter-l7=tls` и `--payload=tls_client_hello`; у upstream — `tls_client_hello,http_req`. Причина — строка таблицы `derive.go` («порт 80 без `fake.http` → `tls`», [«Две добавки для winws2»](../dev.md#две-добавки-для-winws2)). Golden показывает тот же `--filter-l7=tls` и в argv winws, хотя `.bat` zapret1 фильтра не имел и его `multisplit` резал и HTTP. Так что HTTP теряется на обоих движках. **Перенесено**: цели `web-general` и `web-ipset` — без `--filter-l7`, на winws2 `--payload=tls_client_hello,http_req`.
 2. **Game Filter: нет `payload=all` у split.** У нас `--payload=all` на профиле, но у `multisplit`/`fakedsplit` нет `payload=all`, а Lua по умолчанию берёт `known`. Значит, неизвестный TCP игры не режется. UDP fake у нас — на списке payload (`~empty,quic_initial,…`), у upstream — на `all`. **Перенесено**: в группе `all` каждая Lua-атака, кроме `syndata`, получает `payload=all`; UDP fake из одного слота `unknownUdp` — тоже `all`.
-3. **Game Filter TCP: нет отдельных блоков TLS / HTTP / unknown** в ALT, ALT2, ALT3, ALT8, FAKE TLS AUTO*. У нас fake с фильтрами payload по слотам и один общий split.
-4. **`seqovl=664` при шаблоне sferum (661)** в ALT11, ALT12, EXP. Это унаследовано от ветки `zapret1`; в PR исправлено.
-5. **Нет `tcp_ts_up`** у badseq-fake в ALT4, ALT8, SIMPLE FAKE ALT, FAKE TLS AUTO ALT.
-6. **FAKE TLS AUTO\*: fooling у `multidisorder`** (`tcp_seq=-10000:tcp_ack=-66000`). У upstream fooling только у fake. У нас его получают настоящие сегменты, и сервер может их отбросить.
-7. **`!` → hello Google, а не `fake_default_tls`.** Upstream берёт стандартный blob zapret2 — тот же Firefox-hello с SNI `www.microsoft.com`, что был встроен в winws. Наш перевод даёт fake с другим отпечатком.
+3. **Game Filter TCP: нет отдельных блоков TLS / HTTP / unknown** в ALT, ALT2, ALT3, ALT8, FAKE TLS AUTO*. У нас fake с фильтрами payload по слотам и один общий split. В `flowseal-z2` — как в upstream.
+4. **`seqovl=664` при шаблоне sferum (661)** в ALT11, ALT12, EXP. Это унаследовано от ветки `zapret1`; в PR исправлено. В `flowseal-z2` — как в upstream.
+5. **Нет `tcp_ts_up`** у badseq-fake в ALT4, ALT8, SIMPLE FAKE ALT, FAKE TLS AUTO ALT. В `flowseal-z2` — как в upstream.
+6. **FAKE TLS AUTO\*: fooling у `multidisorder`** (`tcp_seq=-10000:tcp_ack=-66000`). У upstream fooling только у fake. У нас его получают настоящие сегменты, и сервер может их отбросить. В `flowseal-z2` — как в upstream.
+7. **`!` → hello Google, а не `fake_default_tls`.** Upstream берёт стандартный blob zapret2 — тот же Firefox-hello с SNI `www.microsoft.com`, что был встроен в winws. Наш перевод даёт fake с другим отпечатком. В `flowseal-z2` — как в upstream.
 8. **Версии.** У нас zapret2 v1.0.8 (lua и `winws2.exe`), у upstream — v1.0.7. `WinDivert.dll` у нас от zapret1.
 
 ### Рекомендации
@@ -149,17 +149,17 @@ PR [#18202 «Переход на zapret2»](https://github.com/Flowseal/zapret-d
 **JSON стратегий** (`strategies/flowseal-z1/*.json`, каждая правка — `rev` + 1 и новые golden):
 
 - Вернуть HTTP на порт 80 для general, ALT2, ALT5, ALT6, ALT7, ALT9: на winws2 `--payload=tls_client_hello,http_req` (или `--filter-l7=tls,http`), на winws — без `--filter-l7`, как в `.bat`. **Перенесено**.
-- ALT11, ALT12, EXP: `seqovl` 661 для шаблона sferum.
-- Game Filter у ALT, ALT2, ALT3, ALT8, FAKE TLS AUTO*: перейти на три блока payload, как в upstream, или хотя бы добавить `payload=all` атому split. `payload=all` у split **перенесено**; три блока — нет.
+- ALT11, ALT12, EXP: `seqovl` 661 для шаблона sferum. В `flowseal-z2` — как в upstream.
+- Game Filter у ALT, ALT2, ALT3, ALT8, FAKE TLS AUTO*: перейти на три блока payload, как в upstream, или хотя бы добавить `payload=all` атому split. `payload=all` у split **перенесено**; три блока — нет. В `flowseal-z2` — как в upstream.
 
 **Генератор `internal/spec`:**
 
-- `fooling: badseq` на winws2 → добавлять `tcp_ts_up` (поведение nfqws1, см. руководство zapret2).
-- Fooling только на атомах fake, не на `multidisorder`/`multisplit`/`fakedsplit`, если в `.bat` fooling был общим. Так делал winws.
+- `fooling: badseq` на winws2 → добавлять `tcp_ts_up` (поведение nfqws1, см. руководство zapret2). В `flowseal-z2` — как в upstream: `tcp_ts_up` записан в JSON.
+- Fooling только на атомах fake, не на `multidisorder`/`multisplit`/`fakedsplit`, если в `.bat` fooling был общим. Так делал winws. В `flowseal-z2` — как в upstream.
 - `anyProtocol` → `payload=all` и у split-атома, и у UDP fake (`unknownUdp`), а не список payload. **Перенесено**.
 - Проверка при сборке: `seqovl` ≤ размера `seqovl_pattern` (лучше — равен), ошибка с именем стратегии. Размеры: sferum 661, max_ru 664, 4pda 284, google 681.
 
-**Fake:** на winws2 переводить `!` в стандартный blob `fake_default_tls` (без `--blob=`, он есть в winws2) вместо файла Google. Добавить новые fake upstream `2f2d3c1`: `quic_initial_www_google_com_2/3`, `tls_clienthello_www_google_com_2/3`.
+**Fake:** на winws2 переводить `!` в стандартный blob `fake_default_tls` (без `--blob=`, он есть в winws2) вместо файла Google. Добавить новые fake upstream `2f2d3c1`: `quic_initial_www_google_com_2/3`, `tls_clienthello_www_google_com_2/3`. В `flowseal-z2` — как в upstream: `builtin:fake_default_tls`; 4 новых fake лежат в `strategies/fakes/`.
 
 **Списки и длина командной строки:** сейчас пути абсолютные, лимит ImagePath — 32766 символов. Запас есть, но с играми и длинными путями он тает. Варианты по возрастанию риска:
 
@@ -167,7 +167,7 @@ PR [#18202 «Переход на zapret2»](https://github.com/Flowseal/zapret-d
 - `--template`/`--import` для исключений;
 - `@файл` с аргументами (TheFirstNoob).
 
-`blobs.lua` нам не подходит: мы берём только стоковые lua. Учесть правило v1.0.7: один файл списка дважды в профиле — ошибка; `user:` и стоковый список не должны указывать на один путь.
+`blobs.lua` нам не подходит: импорт `-origin flowseal-z2` читает его и пишет в JSON явные blob, а в argv идут `--blob=` с абсолютными путями. Свой Lua-файл upstream (`quic-upgrade.lua`) лежит в `strategies/lua/` с pin в `catalog.json`. Учесть правило v1.0.7: один файл списка дважды в профиле — ошибка; `user:` и стоковый список не должны указывать на один путь.
 
 **Движки (`bin/`):** взять `WinDivert.dll` из zapret2 (dynamicbase) и обновить `bin/versions.json`. `.sys` не меняется.
 
@@ -177,10 +177,10 @@ PR [#18202 «Переход на zapret2»](https://github.com/Flowseal/zapret-d
 
 **Диагностика (`internal/tools/diag`):** добавить `HappService` в проверку VPN, как `c31de03`.
 
-**Импорт (`dev/import-flowseal`):** он читает только `.bat` zapret1 (`--dpi-desync…`). Upstream `main` теперь на winws2, поэтому:
+**Импорт (`dev/import-flowseal`):** **Перенесено**.
 
-- сверять старые стратегии с веткой `upstream/zapret1`;
-- для новых стратегий нужен импорт `.bat` zapret2 (`--lua-desync` → поля JSON), иначе ALT14 и FAKE TLS AUTO ALT4 не перенести.
+- `-origin flowseal-z1` (по умолчанию) сверяет старые стратегии с веткой `upstream/zapret1`;
+- `-origin flowseal-z2` читает `.bat` zapret2 (`--lua-desync` → поля JSON) из тега `2.0.0-rc`: 24 стратегии `strategies/flowseal-z2/*.json` для winws2, с ALT14 и FAKE TLS AUTO ALT4 ([`dev.md`](../dev.md#zapret2--origin-flowseal-z2)).
 
 Таблицу `derive.go` поправить вместе с пунктом про HTTP.
 
@@ -192,4 +192,4 @@ PR [#18202 «Переход на zapret2»](https://github.com/Flowseal/zapret-d
 - [`f6e7223`](https://github.com/Flowseal/zapret-discord-youtube/commit/f6e722372173005b658ee9f9df0a1f05083428c8) «strategies update»: новые ALT14 и FAKE TLS AUTO ALT4; изменены ALT, ALT4, ALT5, ALT11, ALT13, FAKE TLS AUTO*; строка в `list-general.txt`; новый `lua/quic-upgrade.lua` (не стоковый — нужен отдельный разбор).
 - [`bf16828`](https://github.com/Flowseal/zapret-discord-youtube/commit/bf168284d61aca3ed4e4b4146399b3673c43c6cb): pre-release, тег `2.0.0-rc`.
 
-Тег `upstream` у `flowseal-z1/*.json` (сейчас 1.10.x) после первого релиза 2.x надо будет считать уже по `.bat` zapret2; `dev/upstream-versions` при этом работает как раньше.
+Эти три коммита вошли в `flowseal-z2` (тег `2.0.0-rc`), с `quic-upgrade.lua`. Тег `upstream` у `flowseal-z1/*.json` (сейчас 1.10.x) считается по ветке `upstream/zapret1`, у `flowseal-z2/*.json` — по тегу `2.0.0-rc`: `dev/upstream-versions` берёт ref по происхождению (`-origin`).

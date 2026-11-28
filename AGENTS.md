@@ -17,7 +17,7 @@
 | `internal/app/` | Настоящий бэкенд GUI поверх `config`, `engine`, `service`; задача трея `zapman-tray`; `Tools` — сеть, hosts, загрузки, диагностика и тесты из `internal/tools` (`NewTools`, подключён в `cmd/zapman`) |
 | `internal/update/` | Обновление в той же папке: `manifest-<тег>.json`, очистка старых файлов при старте (`Clean`), установка из другой папки (`Install`, `zapman.exe -install-to`) |
 | `internal/tools/` | `command` (запуск программ без окна), `netreset`, `web` (последний релиз GitHub, IPSet, hosts), `diag`, `stratest` (тесты стратегий) |
-| `strategies/` | Сток-каталог: `catalog.json`, `lists.json`, `targets.json`, `actions.json`; `flowseal-z1/` — стратегии Flowseal для zapret1 (winws); `games/` — игровые модули; `fakes/` — fake и паттерны `.bin`; `schema/` — JSON Schema (генерируется) |
+| `strategies/` | Сток-каталог: `catalog.json`, `lists.json`, `targets.json`, `actions.json`; `flowseal-z1/` — стратегии Flowseal для zapret1 (winws, диалект `desync`); `flowseal-z2/` — стратегии Flowseal для zapret2 (winws2, диалект `lua`); `games/` — игровые модули; `fakes/` — fake и паттерны `.bin`; `lua/` — свои Lua-файлы для winws2, каждый с pin в `catalog.json` `lua`; `schema/` — JSON Schema (генерируется) |
 | `lists/` | Сток-списки (`list-*.txt`, `ipset-*.txt`, `*.default.txt`) |
 | `bin/` | Только файлы движков: `winws.exe`, `winws2.exe`, `cygwin1.dll`, WinDivert, `lua/`. Теги и SHA256 — [`bin/versions.json`](bin/versions.json) |
 | `.service/` | Данные для «Сверить hosts» (`hosts`) и «Скачать ipset» (`ipset-service.txt`). Программа берёт их с GitHub из ветки `main`, и старые релизы тоже: пути не менять |
@@ -83,8 +83,8 @@ go test ./internal/spec -run "Golden|Edge" -update
 | Команда | Роль |
 |---|---|
 | `go run ./dev/update-zapret` | Официальные zip zapret / zapret2 → `bin/` + `bin/versions.json`; сверка с `sha256sum.txt` релиза. `-dry-run`, `-zapret-tag`, `-zapret2-tag`, `-force`. Останавливает службу `zapret` и winws |
-| `go run ./dev/import-flowseal` | `general*.bat` из git-ref upstream → `strategies/flowseal-z1/*.json` (`-write`) |
-| `go run ./dev/upstream-versions` | Сверка `upstream`-тегов стратегий Flowseal с upstream (`-write`) |
+| `go run ./dev/import-flowseal` | `general*.bat` из git-ref upstream → `strategies/<origin>/*.json` (`-write`); `-origin flowseal-z1` (по умолчанию, `winws.exe`, `upstream/zapret1`) или `flowseal-z2` (`winws2.exe`, тег `2.0.0-rc`) |
+| `go run ./dev/upstream-versions` | Сверка `upstream`-тегов стратегий Flowseal с upstream, обоих происхождений или одного (`-origin`, `-write`) |
 | `go run ./dev/dist` | Папка релизного архива из закоммиченного HEAD → `.local/dist/` (`-zip`, `-tag`, `-ref`); список файлов — как в `release.yml`; `-install <папка>` обновляет рабочую папку до сборки через `<папка>\.update` (UAC) |
 | `go run ./dev/manifest` | `manifest-<тег>.json` папки релиза (`-dir`, `-version`); вызывается из `release.yml` |
 | `dev/schemagen`, `dev/catalogfiles` | Вызываются из `go generate ./internal/spec` |
