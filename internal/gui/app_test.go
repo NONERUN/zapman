@@ -444,7 +444,9 @@ func TestTestsSetupHidesOtherEngine(t *testing.T) {
 	a.wait()
 }
 
-func TestTestsFlowSuspendsService(t *testing.T) {
+// TestTestsFlowKeepsService checks that the GUI does not remove the service
+// itself: RunTests does it, and starts the Run of before the tests again.
+func TestTestsFlowKeepsService(t *testing.T) {
 	a, f, sh := start(t, withService)
 	sh.on(WinStrategy, func() { a.StrategyTests(string(spec.Winws)) })
 	sh.on(WinTestsSetup, func() {
@@ -463,7 +465,7 @@ func TestTestsFlowSuspendsService(t *testing.T) {
 	a.ClickStrategy()
 	a.wait()
 	calls := f.Calls()
-	want := []string{"SaveSettings", "SuspendService", "RunTests", "RestoreService"}
+	want := []string{"SaveSettings", "RunTests"}
 	if !slices.Equal(calls, want) {
 		t.Errorf("calls = %v, want %v", calls, want)
 	}
@@ -478,7 +480,7 @@ func TestTestsFlowSuspendsService(t *testing.T) {
 		t.Errorf("head = %q", v.Head)
 	}
 	if d := f.Data(); d.Status.Installed != "flowseal-z1/general" || d.Status.Service != backend.ServiceRunning {
-		t.Errorf("status after restore = %+v", d.Status)
+		t.Errorf("status after the tests = %+v", d.Status)
 	}
 }
 
@@ -503,8 +505,8 @@ func TestTestsCloseCancels(t *testing.T) {
 	if v := a.TestsView(); v.Status != en("TestsCancelledShort") || len(v.Tabs) != 0 {
 		t.Errorf("view = %+v", v)
 	}
-	if slices.Contains(f.Calls(), "SuspendService") {
-		t.Error("SuspendService ran with no service")
+	if calls := f.Calls(); slices.Contains(calls, "SuspendService") || slices.Contains(calls, "RestoreService") {
+		t.Errorf("calls = %v, the GUI changed the service", calls)
 	}
 }
 

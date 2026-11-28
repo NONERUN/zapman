@@ -58,7 +58,7 @@ type TestsView struct {
 }
 
 // testsFlow runs the tests, as Invoke-GuiTestsFromMain does: the setup
-// dialog, the service suspend, the tests window, the service restore.
+// dialog and the tests window.
 func (a *App) testsFlow() {
 	choice, err := a.testsSetup()
 	if err != nil {
@@ -68,35 +68,14 @@ func (a *App) testsFlow() {
 	if choice == nil {
 		return
 	}
-	var snap backend.ServiceSnapshot
+	// RunTests removes the service and puts it back, and starts the Run of
+	// before the tests again. A suspend here stops that Run first, and then
+	// RunTests does not start it again.
 	if a.hasService() {
-		// The tests cannot run while the service runs. When the service
-		// does not stop, the action shows the error and the flow stops.
-		ok := a.action("TestsNeedNoService", func(ctx context.Context) error {
-			var err error
-			snap, err = a.be.SuspendService(ctx)
-			return err
-		})
-		if !ok {
-			return
-		}
+		a.logLine(a.t("TestsNeedNoService"))
 	}
 	a.testsRun(*choice)
 	a.logLine(a.t("TestsFinished"))
-	if !snap.Installed {
-		return
-	}
-	a.action("BtnInstall", func(ctx context.Context) error {
-		if err := a.be.RestoreService(ctx, snap); err != nil {
-			return err
-		}
-		name := snap.Strategy
-		if name == "" {
-			name = "zapret"
-		}
-		a.logLine(a.t("InstallDone", name))
-		return nil
-	})
 }
 
 // testsSetup shows the Run Tests dialog, as Show-GuiTestsSetup does. It
