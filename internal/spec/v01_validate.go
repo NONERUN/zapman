@@ -136,7 +136,7 @@ func (pr *V01Profile) validateText() error {
 	}{
 		{"tlsMod", pr.TLSMod, reTLSMod, "A-Z, a-z, 0-9, _ . , = and -"},
 		{"ipId", pr.IPID, reIPID, "A-Z, a-z, 0-9 and _"},
-		{"hostfakesplitMod", pr.HostfakesplitMod, reHostfakesplitMod, "A-Z, a-z, 0-9, _ . , = + and -"},
+		{"hostfakesplitMod", pr.HostfakesplitMod, reHostfakesplitMod, "host=<domain> and altorder=0-3, with commas"},
 		{"splitPos", pr.SplitPos, reSplitPos, "A-Z, a-z, 0-9, _ . , + and -"},
 	} {
 		if f.value == "" {

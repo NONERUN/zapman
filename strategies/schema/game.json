@@ -161,7 +161,7 @@
         "hostfakesplitMod": {
           "description": "--dpi-desync-hostfakesplit-mod=",
           "type": "string",
-          "pattern": "^[A-Za-z0-9_.,=+-]+$"
+          "pattern": "^(host=[A-Za-z0-9_.-]+|altorder=[0-3])?(,(host=[A-Za-z0-9_.-]+|altorder=[0-3])?)*$"
         },
         "fakedsplitPattern": {
           "description": "--dpi-desync-fakedsplit-pattern= (0x<hex> or file)",

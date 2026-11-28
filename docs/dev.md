@@ -259,7 +259,7 @@ SHA256 считается после замены CRLF на LF (`.gitattributes`
 - вне кавычек только `A-Z a-z 0-9 _ . , : = + ~ ! @ % -` (`%` — для `%GameFilterTCP%` у `dev/import-flowseal`);
 - путь в кавычках — один, в конце элемента, после `=` или `@`, не пустой и не кончается на `\` (`\"` в CommandLineToArgvW экранирует кавычку);
 - `--lua-init` — только `@"<bin>\lua\zapret-lib.lua"`, `@"<bin>\lua\zapret-antidpi.lua"` и `@"<каталог>\lua\<имя>.lua"` для файлов с pin в `catalog.json` (список даёт `Strategy.BuildPaths`, его вызывают `spec.Build` и `engine.Layout.Build`);
-- функция `--lua-desync` — только функция из `luaFns`;
+- функция `--lua-desync` — только функция из `luaFns`, а имена её аргументов — `a-z 0-9 _` с буквы в начале (`%имя` и `#имя` winws2 читает не как имя аргумента);
 - нигде нет `luaexec`.
 
 Плохой элемент не выбрасывается молча: сборка падает с ошибкой.
@@ -293,7 +293,7 @@ SHA256 считается после замены CRLF на LF (`.gitattributes`
 | `seqovlPattern` | `--dpi-desync-split-seqovl-pattern=` | blob + `seqovl_pattern=`. На обоих движках — только путь с префиксом (`cat:` / `active:` / `lists:` / `user:` / `bin:`) |
 | `ipId` | `--ip-id=` | `ip_id=` |
 | `tlsMod` | `--dpi-desync-fake-tls-mod=` после `fake-tls` | `tls_mod=` на последнем ref слота `tls`, только на вызове для `tls_client_hello`. Без слота `tls` не пишется |
-| `hostfakesplitMod` | `--dpi-desync-hostfakesplit-mod=` как в JSON | куски через запятую; `altorder=*` не пишется, потому что в стоковом Lua его нет |
+| `hostfakesplitMod` | `--dpi-desync-hostfakesplit-mod=` как в JSON | куски через запятую: только `host=<домен>` и `altorder=0`–`3` (других у winws нет), пустой кусок пропускается; `altorder=*` не пишется, потому что в стоковом Lua его нет |
 | `fakedsplitPattern` | `--dpi-desync-fakedsplit-pattern=` (готовый путь, не сырой `cat:`) | `pattern=` / blob |
 
 #### Почему cutoff на winws2 — `-nN`

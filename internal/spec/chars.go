@@ -16,7 +16,8 @@ const (
 	// ipIDPattern is an ip id mode: seq, zero.
 	ipIDPattern = `^[A-Za-z0-9_]+$`
 	// hostfakesplitModPattern is a comma list of mods: host=ya.ru,altorder=1.
-	hostfakesplitModPattern = `^[A-Za-z0-9_.,=+-]+$`
+	// winws knows only these two mods. An empty piece is ignored.
+	hostfakesplitModPattern = `^(host=[A-Za-z0-9_.-]+|altorder=[0-3])?(,(host=[A-Za-z0-9_.-]+|altorder=[0-3])?)*$`
 	// splitPosPattern is a comma list of positions: 2,sniext+1, 1,midsld.
 	splitPosPattern = `^[A-Za-z0-9_.,+-]+$`
 	// payloadPattern is a comma list of payload names (see matchLuaPayload).
@@ -45,6 +46,8 @@ var (
 	reL3               = regexp.MustCompile(l3Pattern)
 	reDomain           = regexp.MustCompile(domainPattern)
 	reRefNamePart      = regexp.MustCompile(`^` + refNamePart + `$`)
+	// reLuaArgName is the name of a Lua arg in a --lua-desync item.
+	reLuaArgName = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 )
 
 // checkChars gives an error when v does not match re. The error names the
