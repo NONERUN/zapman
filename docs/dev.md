@@ -250,10 +250,10 @@ SHA256 считается после замены CRLF на LF (`.gitattributes`
 | `l3` | `ipv4`, `ipv6` или оба через запятую |
 | `tcp`, `udp`, `wf.*` | `N`, `N-M`, `$gf.Tcp`, `$gf.Udp` |
 | `domains`, `excludeDomains`, `hostlistDomains`, `hostlistExcludeDomains` | `A-Z a-z 0-9 _ . -` |
-| пути (`hostlist`, `ipset`, fake, `seqovlPattern`, …) | префикс и имя из частей `A-Z a-z 0-9 _ . + -` через `/`; частей `.` и `..` нет |
+| пути (`hostlist`, `ipset`, fake, `seqovlPattern`, …) | префикс и имя из частей `A-Z a-z 0-9 _ . + -` через `/`; частей `.` и `..` нет, имён устройств Windows (`CON`, `NUL`, `COM1`, `LPT1`, … в любом регистре и с расширением) тоже |
 | `fakedsplitPattern` | `0x<hex>` или путь, как выше |
 
-Вторая преграда — `CheckArgv` (`internal/spec/argv_check.go`). `BuildV01` вызывает её на готовых строках, а `engine.Layout.Build` — ещё раз на полном тексте с `--chdir`; там же пути exe и `bin` не могут содержать кавычку или управляющий символ. `CheckArgv` делит строку на элементы по пробелам вне кавычек и требует:
+Вторая преграда — `CheckArgv` (`internal/spec/argv_check.go`). `BuildV01` вызывает её на готовых строках, а `engine.Layout.Build` — ещё раз на полном тексте с `--chdir`; там же пути exe и `bin` не могут содержать кавычку, `%` (SCM раскрывает `%имя%` в ImagePath службы) или управляющий символ. `CheckArgv` делит строку на элементы по пробелам вне кавычек и требует:
 
 - каждый элемент начинается с `--` и это известный флаг движка; флаги Lua (`--lua-init`, `--lua-desync`, `--blob`, `--payload`, `--out-range`, `--in-range`, `--chdir`, `--ipcache-hostname`, `--ipcache-lifetime`) — только у winws2;
 - вне кавычек только `A-Z a-z 0-9 _ . , : = + ~ ! @ % -` (`%` — для `%GameFilterTCP%` у `dev/import-flowseal`);

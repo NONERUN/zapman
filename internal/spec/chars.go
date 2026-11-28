@@ -61,14 +61,26 @@ func checkChars(field, v string, re *regexp.Regexp, allowed string) error {
 
 // refNameOK tells if name (the part of a ref after the prefix) is a safe
 // file name: parts with /, each part from refNamePart, and no . or .. part.
-// A name with a space, a quote or \ can change the argv.
+// A name with a space, a quote or \ can change the argv. A part must not be
+// a Windows device name (isDeviceName).
 func refNameOK(name string) bool {
 	for _, part := range strings.Split(name, "/") {
-		if part == "." || part == ".." || !reRefNamePart.MatchString(part) {
+		if part == "." || part == ".." || !reRefNamePart.MatchString(part) || isDeviceName(part) {
 			return false
 		}
 	}
 	return true
+}
+
+// isDeviceName tells if Windows opens a device for the part: CON, PRN, AUX,
+// NUL, COM0-9 or LPT0-9, with no case, also with an extension (nul.txt).
+func isDeviceName(part string) bool {
+	base, _, _ := strings.Cut(strings.ToUpper(part), ".")
+	switch base {
+	case "CON", "PRN", "AUX", "NUL":
+		return true
+	}
+	return len(base) == 4 && (strings.HasPrefix(base, "COM") || strings.HasPrefix(base, "LPT")) && base[3] >= '0' && base[3] <= '9'
 }
 
 // isSafeFileRef tells if ref is a file ref with a safe name.
@@ -90,7 +102,7 @@ func checkFileRef(field, ref string) error {
 }
 
 // refNameText tells the rules of refNameOK in the errors.
-const refNameText = "The file name can have A-Z, a-z, 0-9, _ . + - and / between the parts, with no . or .. part."
+const refNameText = "The file name can have A-Z, a-z, 0-9, _ . + - and / between the parts, with no . or .. part and no Windows device name (CON, NUL, COM1, ...)."
 
 // checkPortText checks a v0.1 port text: port items (N or N-M) and the
 // $gf.Tcp / $gf.Udp tokens, with commas.
