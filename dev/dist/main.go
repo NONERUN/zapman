@@ -300,12 +300,20 @@ try {
 		if ($h -ne $f[1]) { exit ` + fmt.Sprint(exitHash) + ` }
 	}
 } catch { [Console]::Error.WriteLine($_); exit ` + fmt.Sprint(exitHash) + ` }
-$p = Start-Process -FilePath (Join-Path $dst ` + psQuote(update.ExeName) + `) -ArgumentList '-install-to', ('"' + $root + '"') -PassThru
+$p = Start-Process -FilePath (Join-Path $dst ` + psQuote(update.ExeName) + `) -ArgumentList '-install-to', ` + psQuote(argQuote(dir)) + ` -PassThru
 $null = $p.Handle
 $p.WaitForExit()
 exit $p.ExitCode
 `
 	return s, nil
+}
+
+// argQuote gives the path s as one argument of a Windows command line, in
+// double quotes. A \ before the closing quote escapes the quote, thus argQuote
+// doubles the \ at the end: D:\ gives "D:\\". A Windows path has no quote.
+func argQuote(s string) string {
+	t := strings.TrimRight(s, `\`)
+	return `"` + t + strings.Repeat(`\`, 2*(len(s)-len(t))) + `"`
 }
 
 // psQuote gives s as a PowerShell string in single quotes.

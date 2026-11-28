@@ -147,6 +147,18 @@ func TestInstallWrongRoot(t *testing.T) {
 	}
 }
 
+func TestArgQuote(t *testing.T) {
+	for in, want := range map[string]string{
+		`D:\`:         `"D:\\"`,
+		`C:\zap man`:  `"C:\zap man"`,
+		`C:\zap man\`: `"C:\zap man\\"`,
+	} {
+		if got := argQuote(in); got != want {
+			t.Errorf("argQuote(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestEncodeCommand(t *testing.T) {
 	// powershell -EncodedCommand of "exit 5" (UTF-16LE).
 	if got, want := encodeCommand("exit 5"), "ZQB4AGkAdAAgADUA"; got != want {

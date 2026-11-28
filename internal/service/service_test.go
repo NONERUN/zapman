@@ -50,6 +50,10 @@ type fakeHost struct {
 	killFails bool
 	// deleteFails: Delete gives an error and does not delete.
 	deleteFails bool
+	// startErr: Start gives this error. With startErrCode != 0 the process
+	// stopped with this code; else the status does not change.
+	startErr     error
+	startErrCode uint32
 }
 
 func newFake() *fakeHost {
@@ -135,6 +139,12 @@ func (h *fakeHost) Start(name string) error {
 	s, err := h.get(name)
 	if err != nil {
 		return err
+	}
+	if h.startErr != nil {
+		if h.startErrCode != 0 {
+			s.status = ServiceStatus{State: Stopped, ExitCode: h.startErrCode}
+		}
+		return h.startErr
 	}
 	code := uint32(0)
 	if len(h.startCodes) > 0 {
@@ -610,6 +620,24 @@ func TestStartStop(t *testing.T) {
 	// Start does not change the service.
 	if !reflect.DeepEqual(h.services[Name].rec, oldRecord()) {
 		t.Errorf("record: %+v", h.services[Name].rec)
+	}
+}
+
+func TestStartFailsExitCode(t *testing.T) {
+	// The exit code 5 is from an earlier run: the error does not show it.
+	h := newFake()
+	h.add(Name, Stopped, oldRecord()).status.ExitCode = 5
+	h.startErr = errors.New("ERROR_SERVICE_DISABLED")
+	m := newManager(h)
+	err := m.Start()
+	if err == nil || strings.Contains(err.Error(), "0x00000005") || !strings.Contains(err.Error(), "ERROR_SERVICE_DISABLED") {
+		t.Fatalf("stale code: %v", err)
+	}
+	// The process of this start stopped with a new code.
+	h.startErrCode = 7
+	err = m.Start()
+	if err == nil || !strings.Contains(err.Error(), "0x00000007") {
+		t.Fatalf("new code: %v", err)
 	}
 }
 

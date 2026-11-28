@@ -8,7 +8,7 @@
 
 | Путь | Роль |
 |---|---|
-| `internal/spec/` | Каталог стратегий: загрузка, проверка, сборка argv winws / winws2 (`Build`). Golden-файлы — `testdata/golden/` |
+| `internal/spec/` | Каталог стратегий: загрузка, проверка, сборка argv winws / winws2 (`Build`). Golden-файлы — `testdata/golden/` в корне репозитория (редкие случаи — `internal/spec/testdata/edge.*`) |
 | `internal/config/` | `user/config.json`: загрузка с дефолтами, проверка полей, атомарная запись |
 | `internal/engine/` | Папки, сверка `bin/` с `versions.json`, командная строка движка, запуск на переднем плане |
 | `internal/service/` | Служба `zapret`: установка, удаление, старт, стоп, статус и «устарела ли»; SCM и реестр — за интерфейсом `Host`, в тестах подделка |

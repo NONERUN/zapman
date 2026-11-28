@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -42,6 +43,13 @@ func (c *Checker) Do(ctx context.Context, it Item) ([]string, error) {
 	case ActionDiscordCache:
 		lines = c.clearDiscordCache()
 	case ActionRemoveServices:
+		// The names come from the GUI. Remove only the services of
+		// conflictServices: an other name can be a service of Windows.
+		for _, n := range it.ActionNames {
+			if n = strings.TrimSpace(n); n != "" && !slices.Contains(conflictServices, n) {
+				return nil, fmt.Errorf("%q is not a conflicting bypass service", n)
+			}
+		}
 		lines, err = c.removeServices(ctx, it.ActionNames)
 	case ActionRemoveWinDivert:
 		lines, err = c.removeServices(ctx, winDivert)

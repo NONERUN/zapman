@@ -106,6 +106,12 @@ type App struct {
 	icon    Icon
 	iconSet bool
 
+	// saveMu puts the load-modify-save of the settings in sequence
+	// (saveSettings, reloadSettings). Without it, two saves at the same time
+	// copy the same settings, and the second save loses the change of the
+	// first. a.mu is not held during the backend call.
+	saveMu sync.Mutex
+
 	mu         sync.Mutex
 	started    bool
 	lang       string
@@ -448,6 +454,8 @@ func (a *App) fail(err error) {
 // saveSettings changes the settings and writes them. On an error the
 // settings in memory do not change.
 func (a *App) saveSettings(fn func(s *backend.Settings)) error {
+	a.saveMu.Lock()
+	defer a.saveMu.Unlock()
 	a.mu.Lock()
 	s := a.settings
 	s.Games = slices.Clone(s.Games)
@@ -468,6 +476,8 @@ func (a *App) saveSettings(fn func(s *backend.Settings)) error {
 // them (Run and Install keep the strategy). On an error it writes the error
 // to the journal and keeps the settings in memory.
 func (a *App) reloadSettings() {
+	a.saveMu.Lock()
+	defer a.saveMu.Unlock()
 	s, err := a.be.LoadSettings(a.ctx)
 	if err != nil {
 		a.logLine(a.errText(err))

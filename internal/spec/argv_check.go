@@ -65,6 +65,20 @@ func CheckArgv(eng Engine, p Paths, lines []string) error {
 	return nil
 }
 
+// HasChdir tells if an argv item of the lines is --chdir=<path>. A line that
+// argvItems cannot split has no --chdir; CheckArgv gives the error for it.
+func HasChdir(lines []string) bool {
+	for _, line := range lines {
+		items, _ := argvItems(line)
+		for _, it := range items {
+			if strings.HasPrefix(it, "--chdir=") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // argvItems splits the line into items at the spaces out of quotes. A
 // quote that does not close and a control character are an error.
 func argvItems(line string) ([]string, error) {

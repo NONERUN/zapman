@@ -89,10 +89,16 @@ func TestExtract(t *testing.T) {
 	})
 	bin := filepath.Join(dir, "bin")
 	zips := map[string]string{"zapret": z1, "zapret2": z2}
-	sums := map[string]map[string]string{"zapret": parseSums([]byte(
-		sum("winws") + "  zapret-v1/binaries/windows-x86_64/winws.exe\r\n" +
-			sum("cygwin") + " *zapret-v1/binaries/windows-x86_64/cygwin1.dll\n" +
-			sum("other") + "  zapret-v1/binaries/windows-x86_64/killall.exe\n"))}
+	// The sums have the binaries, but not the Lua files.
+	sums := map[string]map[string]string{
+		"zapret": parseSums([]byte(
+			sum("winws") + "  zapret-v1/binaries/windows-x86_64/winws.exe\r\n" +
+				sum("cygwin") + " *zapret-v1/binaries/windows-x86_64/cygwin1.dll\n" +
+				sum("dll") + "  zapret-v1/binaries/windows-x86_64/WinDivert.dll\n" +
+				sum("sys") + "  zapret-v1/binaries/windows-x86_64/WinDivert64.sys\n" +
+				sum("other") + "  zapret-v1/binaries/windows-x86_64/killall.exe\n")),
+		"zapret2": parseSums([]byte(sum("winws2") + "  zapret2-v1/binaries/windows-x86_64/winws2.exe\n")),
+	}
 	files, err := extract(zips, sums, bin, io.Discard)
 	if err != nil {
 		t.Fatal(err)
@@ -122,11 +128,15 @@ func TestExtract(t *testing.T) {
 		t.Errorf("winws.exe is %q", b)
 	}
 
+	if _, err := os.Stat(filepath.Join(bin, "winws.exe.part")); err == nil {
+		t.Error("a .part file stays in bin")
+	}
+
 	// A wrong SHA256 is an error, and bin does not change.
-	bad := map[string]map[string]string{"zapret2": {"zapret2-v1/binaries/windows-x86_64/winws2.exe": sum("x")}}
 	if err := os.Remove(filepath.Join(bin, "winws.exe")); err != nil {
 		t.Fatal(err)
 	}
+	bad := map[string]map[string]string{"zapret": sums["zapret"], "zapret2": {"zapret2-v1/binaries/windows-x86_64/winws2.exe": sum("x")}}
 	if _, err := extract(zips, bad, bin, io.Discard); err == nil || !strings.Contains(err.Error(), "winws2.exe") {
 		t.Errorf("bad SHA256: error %v", err)
 	}
@@ -134,8 +144,13 @@ func TestExtract(t *testing.T) {
 		t.Error("bad SHA256: bin changed")
 	}
 
+	// A binary that is not in the sums is an error.
+	if _, err := extract(zips, map[string]map[string]string{"zapret": sums["zapret"]}, bin, io.Discard); err == nil || !strings.Contains(err.Error(), "winws2.exe is not in") {
+		t.Errorf("no SHA256: error %v", err)
+	}
+
 	testZip(t, z2, map[string]string{"zapret2-v1/lua/zapret-lib.lua": "lib\n"})
-	if _, err := extract(zips, nil, bin, io.Discard); err == nil || !strings.Contains(err.Error(), "winws2.exe") {
+	if _, err := extract(zips, sums, bin, io.Discard); err == nil || !strings.Contains(err.Error(), "winws2.exe") {
 		t.Errorf("missing entry: error %v", err)
 	}
 }
@@ -161,10 +176,23 @@ func TestCacheHit(t *testing.T) {
 	if err := os.WriteFile(path, []byte("abc"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if cacheHit(path, asset{Size: 3}) {
+		t.Error("hit without the SHA256 file")
+	}
+	if err := os.WriteFile(path+sumExt, []byte(sum("abc")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	for size, want := range map[int64]bool{3: true, 0: true, 4: false} {
 		if got := cacheHit(path, asset{Size: size}); got != want {
 			t.Errorf("size %d: %v, want %v", size, got, want)
 		}
+	}
+	// A changed file of the same size is not a hit.
+	if err := os.WriteFile(path, []byte("abd"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if cacheHit(path, asset{Size: 3}) {
+		t.Error("hit with an other SHA256")
 	}
 }
 

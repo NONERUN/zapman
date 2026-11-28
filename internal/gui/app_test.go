@@ -265,6 +265,29 @@ func TestStartUnknownGames(t *testing.T) {
 	}
 }
 
+func TestSaveSettingsConcurrent(t *testing.T) {
+	a, f, _ := start(t, nil)
+	old := f.Data().Settings
+	var wg sync.WaitGroup
+	for range 20 {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			_ = a.saveSettings(func(s *backend.Settings) { s.TrayWatch = !s.TrayWatch })
+		}()
+		go func() {
+			defer wg.Done()
+			_ = a.saveSettings(func(s *backend.Settings) { s.AutoUpdateCheck = !s.AutoUpdateCheck })
+		}()
+	}
+	wg.Wait()
+	// Each field changes 20 times, so it has its old value again when no
+	// save lost the change of another save.
+	if s := f.Data().Settings; s.TrayWatch != old.TrayWatch || s.AutoUpdateCheck != old.AutoUpdateCheck {
+		t.Errorf("a save lost a change: %+v", s)
+	}
+}
+
 type sampleError struct{}
 
 func (sampleError) Error() string { return "sample" }

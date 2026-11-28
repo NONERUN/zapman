@@ -130,7 +130,7 @@ func checkLength(cmdLine string) error {
 // This is the same text as the PowerShell version.
 func (b *Build) Args() string {
 	parts := make([]string, 0, len(b.Lines)+1)
-	if b.Engine == spec.Winws2 && !hasChdir(b.Lines) {
+	if b.Engine == spec.Winws2 && !spec.HasChdir(b.Lines) {
 		parts = append(parts, `--chdir="`+strings.TrimRight(b.Bin, `\`)+`"`)
 	}
 	for _, l := range b.Lines {
@@ -139,17 +139,6 @@ func (b *Build) Args() string {
 		}
 	}
 	return strings.Join(parts, " ")
-}
-
-func hasChdir(lines []string) bool {
-	for _, l := range lines {
-		for _, f := range strings.Fields(l) {
-			if strings.HasPrefix(f, "--chdir=") {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // CommandLine gives the full command line: "<exe>" <Args>. It is also the

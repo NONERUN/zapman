@@ -614,9 +614,13 @@ func (m *Manager) start() error {
 
 // startOnce gives the exit code of the service when it stops.
 func (m *Manager) startOnce() (uint32, error) {
+	// When Start fails before the SCM starts the process, the exit code
+	// stays from an earlier run. Thus only a changed exit code is of this
+	// start.
+	before := m.exitCode()
 	if err := m.Host.Start(Name); err != nil {
 		ss, qerr := m.Host.Query(Name)
-		if qerr == nil && ss.ExitCode != 0 {
+		if qerr == nil && ss.ExitCode != 0 && ss.ExitCode != before {
 			return ss.ExitCode, startError(ss.ExitCode, err)
 		}
 		return 0, fmt.Errorf("start the zapret service: %w", err)
