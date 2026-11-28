@@ -722,7 +722,7 @@ func TestFakes(t *testing.T) {
 	// No user files: the dialog shows the defaults of catalog.json and
 	// does not make the files.
 	if !slices.Contains(c.Files, "stun.bin") ||
-		c.Discord != "quic_initial_rutube_ru.bin" || c.DiscordState != backend.FakeMatched ||
+		c.Discord != "quic_initial_steamcommunity_com.bin" || c.DiscordState != backend.FakeMatched ||
 		c.Game != "quic_initial_4pda_to.bin" || c.GameState != backend.FakeMatched {
 		t.Fatalf("got %+v", c)
 	}
@@ -778,7 +778,7 @@ func TestRunMakesActiveFakes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := os.ReadFile(filepath.Join(e.l.Strategies, "fakes", "quic_initial_rutube_ru.bin"))
+	want, err := os.ReadFile(filepath.Join(e.l.Strategies, "fakes", "quic_initial_steamcommunity_com.bin"))
 	if err != nil || !bytes.Equal(got, want) {
 		t.Errorf("ACTIVE_DISCORD_UDP.bin is not the default: %v", err)
 	}

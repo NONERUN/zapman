@@ -2,7 +2,7 @@
 --wf-tcp-out=80,443 --wf-udp-out=443,5000-8000,5055-5058,19294-19344,27000-27002,50000-50100
 --ipcache-hostname=1 --ipcache-lifetime=86400
 --lua-init=@"C:\zapman\bin\lua\zapret-lib.lua" --lua-init=@"C:\zapman\bin\lua\zapret-antidpi.lua"
---blob=quic_initial_www_google_com:@"C:\zapman\strategies\fakes\quic_initial_www_google_com.bin" --blob=ACTIVE_GAME_UDP:@"C:\zapman\strategies\fakes\quic_initial_4pda_to.bin" --blob=ACTIVE_DISCORD_UDP:@"C:\zapman\strategies\fakes\quic_initial_rutube_ru.bin" --blob=hex_00000000:0x00000000 --blob=tls_clienthello_www_google_com:@"C:\zapman\strategies\fakes\tls_clienthello_www_google_com.bin" --blob=hex_0F0F0F0F:0x0F0F0F0F
+--blob=quic_initial_www_google_com:@"C:\zapman\strategies\fakes\quic_initial_www_google_com.bin" --blob=ACTIVE_GAME_UDP:@"C:\zapman\strategies\fakes\quic_initial_4pda_to.bin" --blob=ACTIVE_DISCORD_UDP:@"C:\zapman\strategies\fakes\quic_initial_steamcommunity_com.bin" --blob=hex_00000000:0x00000000 --blob=tls_clienthello_www_google_com:@"C:\zapman\strategies\fakes\tls_clienthello_www_google_com.bin" --blob=hex_0F0F0F0F:0x0F0F0F0F
 --filter-udp=5000-8000 --ipset="C:\zapman\lists\ipset-sky.txt" --ipset="C:\zapman\user\ipset-sky.txt" --out-range=-n4 --payload=all --lua-desync=fake:payload=all:blob=quic_initial_www_google_com:repeats=6:ip_ttl=8 --new
 --filter-tcp=443 --hostlist-domains=live.ws.radiance.thatgamecompany.com --payload=all --lua-desync=multisplit:payload=all:pos=1 --new
 --filter-udp=5055-5058,27000-27002 --ipset="C:\zapman\lists\ipset-photon.txt" --ipset="C:\zapman\user\ipset-photon.txt" --out-range=-n4 --payload=all --lua-desync=fake:payload=all:blob=ACTIVE_GAME_UDP:repeats=6:ip_ttl=8 --new

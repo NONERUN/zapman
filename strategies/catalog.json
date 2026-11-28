@@ -4,7 +4,7 @@
   "title": "Zapman",
   "spec": 2,
   "active": {
-    "DISCORD_UDP": "cat:fakes/quic_initial_rutube_ru.bin",
+    "DISCORD_UDP": "cat:fakes/quic_initial_steamcommunity_com.bin",
     "GAME_UDP": "cat:fakes/quic_initial_4pda_to.bin"
   },
   "lua": {
