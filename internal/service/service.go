@@ -429,8 +429,9 @@ func (st *Status) Compare(want *Plan) {
 //  5. Start the service and make sure that it runs.
 //
 // When a step after 3 fails, Install deletes the new service and makes the
-// old service again. When the old service ran before Install, Install starts
-// it again; else it stays stopped.
+// old service again. When step 2 or 3 fails, Install makes the old service
+// again only when it is gone. When the old service ran before Install,
+// Install starts it again; else it stays stopped.
 func (m *Manager) Install(p Plan) error {
 	if err := p.check(); err != nil {
 		return err
@@ -446,11 +447,11 @@ func (m *Manager) Install(p Plan) error {
 		return err
 	}
 	if err := m.stopAll(); err != nil {
-		return err
+		return m.keepOld(&old, err)
 	}
 	if old.Installed {
 		if err := m.deleteAndWait(Name); err != nil && !errors.Is(err, ErrNotInstalled) {
-			return err
+			return m.keepOld(&old, err)
 		}
 	}
 	rec := p.record()
@@ -463,6 +464,29 @@ func (m *Manager) Install(p Plan) error {
 		return nil
 	}
 	if rerr := m.restore(&old); rerr != nil {
+		return errors.Join(err, fmt.Errorf("restore the old service: %w", rerr))
+	}
+	return err
+}
+
+// keepOld puts the old service back after the error err of a step before
+// Install makes the new service. When the old service is still there,
+// keepOld starts it if it ran; when it is gone, keepOld makes it again.
+func (m *Manager) keepOld(old *Snapshot, err error) error {
+	if !old.Installed {
+		return err
+	}
+	var rerr error
+	ss, qerr := m.Host.Query(Name)
+	switch {
+	case errors.Is(qerr, ErrNotInstalled):
+		rerr = m.restore(old)
+	case qerr != nil:
+		rerr = qerr
+	case old.Running && ss.State != Running:
+		rerr = m.start()
+	}
+	if rerr != nil {
 		return errors.Join(err, fmt.Errorf("restore the old service: %w", rerr))
 	}
 	return err

@@ -46,6 +46,10 @@ type fakeHost struct {
 	// goneOnStop: Stop of this service deletes it, as the WinDivert driver
 	// does when it unloads.
 	goneOnStop string
+	// killFails: KillEngines gives an error.
+	killFails bool
+	// deleteFails: Delete gives an error and does not delete.
+	deleteFails bool
 }
 
 func newFake() *fakeHost {
@@ -116,6 +120,9 @@ func (h *fakeHost) Delete(name string) error {
 	s, err := h.get(name)
 	if err != nil {
 		return err
+	}
+	if h.deleteFails {
+		return errors.New("access denied")
 	}
 	if s.gone < 0 {
 		s.gone = 2
@@ -193,6 +200,9 @@ func (h *fakeHost) TCPEnableTimestamps() error {
 
 func (h *fakeHost) KillEngines() (int, error) {
 	h.log = append(h.log, "kill")
+	if h.killFails {
+		return 0, errors.New("access denied")
+	}
 	n := h.engines
 	h.engines = 0
 	return n, nil
@@ -267,6 +277,33 @@ func TestInstallReplaces(t *testing.T) {
 	s := h.services[Name]
 	if s == old || s.rec.Strategy != testPlan().Strategy || s.rec.Legacy != "" {
 		t.Errorf("service: %+v", s)
+	}
+}
+
+// TestInstallKeepsOld checks that the old service runs again when the stop
+// or the delete before the new service fails.
+func TestInstallKeepsOld(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		set  func(h *fakeHost)
+	}{
+		{"kill fails", func(h *fakeHost) { h.killFails = true }},
+		{"delete fails", func(h *fakeHost) { h.deleteFails = true }},
+		{"kill fails, service gone", func(h *fakeHost) { h.killFails, h.goneOnStop = true, Name }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newFake()
+			h.add(Name, Running, oldRecord())
+			c.set(h)
+			m := newManager(h)
+			if err := m.Install(testPlan()); err == nil || !strings.Contains(err.Error(), "access denied") {
+				t.Fatalf("got %v", err)
+			}
+			s := h.services[Name]
+			if s == nil || s.status.State != Running || s.rec.ImagePath != oldRecord().ImagePath {
+				t.Fatalf("service: %+v, log %v", s, h.log)
+			}
+		})
 	}
 }
 
