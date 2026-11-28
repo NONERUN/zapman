@@ -245,6 +245,26 @@ func TestStartConfigError(t *testing.T) {
 	}
 }
 
+// TestStartUnknownGames: the journal tells about a game and an option that
+// are not in the catalog, and a save of the games removes them.
+func TestStartUnknownGames(t *testing.T) {
+	a, f, _ := start(t, func(f *backend.Fake) {
+		f.Update(func(d *backend.FakeData) {
+			d.Settings.Games = []string{"gone", "photon"}
+			d.Settings.GameOptions = map[string]map[string]bool{"photon": {"old": true}}
+		})
+	})
+	if !strings.Contains(a.StatusText(), en("GamesUnknown", "gone, photon/old")) {
+		t.Errorf("the journal has no GamesUnknown:\n%s", a.StatusText())
+	}
+	if err := a.saveSettings(func(*backend.Settings) {}); err != nil {
+		t.Fatal(err)
+	}
+	if s := f.Data().Settings; !slices.Equal(s.Games, []string{"photon"}) || s.GameOptions != nil {
+		t.Errorf("after a save: %v %v", s.Games, s.GameOptions)
+	}
+}
+
 type sampleError struct{}
 
 func (sampleError) Error() string { return "sample" }

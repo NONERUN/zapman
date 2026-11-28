@@ -158,17 +158,17 @@ func TestFakeSettings(t *testing.T) {
 	if got, _ := f.LoadSettings(ctx); got.GameOptions != nil {
 		t.Fatalf("a default value is kept: %v", got.GameOptions)
 	}
-	for _, opts := range []map[string]map[string]bool{{"nope": {}}, {"photon": {"nope": true}}, {"sky": {"ipset": true}}} {
-		s.GameOptions = opts
-		if err := f.SaveSettings(ctx, s); err == nil {
-			t.Fatalf("options %v: no error", opts)
-		}
+	// A game or an option that is not in the catalog goes away.
+	s.Games = []string{"nope", "photon"}
+	s.GameOptions = map[string]map[string]bool{"nope": {}, "photon": {"nope": true, "ipset": true}, "sky": {"ipset": true}}
+	if err := f.SaveSettings(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := f.LoadSettings(ctx); !slices.Equal(got.Games, []string{"photon"}) ||
+		!reflect.DeepEqual(got.GameOptions, map[string]map[string]bool{"photon": {"ipset": true}}) {
+		t.Fatalf("unknown games are kept: %v %v", got.Games, got.GameOptions)
 	}
 	s.GameOptions = nil
-	s.Games = []string{"nope"}
-	if err := f.SaveSettings(ctx, s); err == nil {
-		t.Fatal("unknown game: no error")
-	}
 	s.Games, s.GameFilter = nil, "bad"
 	if err := f.SaveSettings(ctx, s); err == nil {
 		t.Fatal("bad Game Filter mode: no error")

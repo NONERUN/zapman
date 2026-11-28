@@ -3,8 +3,6 @@ package engine
 import (
 	"errors"
 	"fmt"
-	"maps"
-	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf16"
@@ -33,7 +31,7 @@ type Build struct {
 }
 
 // Build builds the selected strategy of cfg with the games that are on.
-// It gives an error when the strategy or a game is not in the catalog, when
+// It gives an error when the strategy is not in the catalog, when
 // the exe of the engine is missing, or when the command line is too long.
 func (l Layout) Build(cat *spec.Catalog, cfg *config.Config) (*Build, error) {
 	if cfg.Strategy == "" {
@@ -79,26 +77,24 @@ func (l Layout) Build(cat *spec.Catalog, cfg *config.Config) (*Build, error) {
 }
 
 // Games gives the games of cfg that are on, with the option values of
-// cfg.GameOptions. A game that is not in the catalog is an error. An entry of
-// cfg.GameOptions with a game or an option that is not in the catalog is
-// also an error; an entry of a game that is off is not used.
+// cfg.GameOptions. It skips a game and an option that are not in the
+// catalog: a game module that a new version removes must not stop all
+// builds. The GUI writes them to the journal (backend.UnknownGames), and the
+// next save of the settings removes them.
 func Games(cat *spec.Catalog, cfg *config.Config) ([]*spec.Game, error) {
-	for _, id := range slices.Sorted(maps.Keys(cfg.GameOptions)) {
-		g := cat.Game(id)
-		if g == nil {
-			return nil, &config.FieldError{Field: "gameOptions", Err: fmt.Errorf("game %q is not in the catalog", id)}
-		}
-		if _, err := g.With(cfg.GameOptions[id]); err != nil {
-			return nil, &config.FieldError{Field: "gameOptions", Err: err}
-		}
-	}
 	games := make([]*spec.Game, 0, len(cfg.Games))
 	for _, id := range cfg.Games {
 		g := cat.Game(id)
 		if g == nil {
-			return nil, &config.FieldError{Field: "games", Err: fmt.Errorf("game %q is not in the catalog", id)}
+			continue
 		}
-		g, err := g.With(cfg.GameOptions[id])
+		vals := map[string]bool{}
+		for name, v := range cfg.GameOptions[id] {
+			if _, ok := g.Options[name]; ok {
+				vals[name] = v
+			}
+		}
+		g, err := g.With(vals)
 		if err != nil {
 			return nil, &config.FieldError{Field: "gameOptions", Err: err}
 		}

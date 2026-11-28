@@ -231,17 +231,8 @@ func (f *Fake) SaveSettings(_ context.Context, s Settings) error {
 	if !slices.Contains(GameFilterModes, s.GameFilter) {
 		return fmt.Errorf("unknown Game Filter mode %q", s.GameFilter)
 	}
-	for _, id := range s.Games {
-		if !slices.ContainsFunc(f.d.Games, func(g GameInfo) bool { return g.ID == id }) {
-			return fmt.Errorf("unknown game %q", id)
-		}
-	}
-	opts, err := GameOverrides(f.d.Games, s.GameOptions)
-	if err != nil {
-		return err
-	}
-	s.GameOptions = opts
-	s.Games = slices.Clone(s.Games)
+	s.GameOptions = GameOverrides(f.d.Games, s.GameOptions)
+	s.Games = KnownGames(f.d.Games, s.Games)
 	sort.Strings(s.Games)
 	s.Games = slices.Compact(s.Games)
 	f.d.Settings = s

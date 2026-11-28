@@ -375,17 +375,17 @@ func TestSettingsKeepUnknownFields(t *testing.T) {
 	if data, _ := os.ReadFile(e.l.ConfigPath()); strings.Contains(string(data), `"gameOptions"`) {
 		t.Errorf("a default value is saved: %s", data)
 	}
-	for _, opts := range []map[string]map[string]bool{{"nogame": {}}, {"photon": {"nope": true}}} {
-		s.GameOptions = opts
-		if err := e.b.SaveSettings(ctx, s); err == nil {
-			t.Errorf("options %v: no error", opts)
-		}
+	// A game or an option that is not in the catalog goes away from the file.
+	s.Games = []string{"nogame", "sky"}
+	s.GameOptions = map[string]map[string]bool{"nogame": {}, "photon": {"nope": true, "ipset": true}}
+	if err := e.b.SaveSettings(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := e.b.LoadSettings(ctx); !slices.Equal(got.Games, []string{"sky"}) ||
+		!reflect.DeepEqual(got.GameOptions, map[string]map[string]bool{"photon": {"ipset": true}}) {
+		t.Errorf("unknown games are kept: %v %v", got.Games, got.GameOptions)
 	}
 	s.GameOptions = nil
-	s.Games = []string{"nogame"}
-	if err := e.b.SaveSettings(ctx, s); err == nil {
-		t.Error("unknown game: no error")
-	}
 	s.Games = nil
 	s.Engine = "bad"
 	if err := e.b.SaveSettings(ctx, s); err == nil {

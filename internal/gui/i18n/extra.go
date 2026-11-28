@@ -45,6 +45,7 @@ var (
 		"CleanDeleted":        "Files of the old version removed: {0}.",
 		"CleanKept":           "Files of the old version that you changed stay: {0}",
 		"CleanFail":           "Cannot remove all files of the old version: {0}",
+		"GamesUnknown":        "These games or game options are not in the catalog, and the build skips them: {0}. Save the games to remove them from the settings.",
 	}
 	extraRU = map[string]string{
 		"BtnYes":              "Да",
@@ -88,6 +89,7 @@ var (
 		"CleanDeleted":        "Удалено файлов старой версии: {0}.",
 		"CleanKept":           "Файлы старой версии, которые вы меняли, остались: {0}",
 		"CleanFail":           "Не удалось удалить все файлы старой версии: {0}",
+		"GamesUnknown":        "Этих игр или параметров игр нет в каталоге, сборка их пропускает: {0}. Сохраните игры, чтобы убрать их из настроек.",
 	}
 )
 

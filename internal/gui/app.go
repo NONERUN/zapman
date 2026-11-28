@@ -196,6 +196,9 @@ func Start(a *App) error {
 	if cfg != "" {
 		a.logLine(cfg)
 	}
+	if u := backend.UnknownGames(games, s); len(u) > 0 {
+		a.logLine(a.t("GamesUnknown", strings.Join(u, ", ")))
+	}
 	if clean.Deleted > 0 {
 		a.logLine(a.t("CleanDeleted", clean.Deleted))
 	}

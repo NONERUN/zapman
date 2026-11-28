@@ -183,23 +183,17 @@ func (b *Backend) LoadSettings(context.Context) (backend.Settings, error) {
 }
 
 // SaveSettings implements backend.Backend. It reads the file first, so the
-// fields that the GUI does not know stay.
+// fields that the GUI does not know stay. It removes the games and the
+// options that are not in the catalog (backend.UnknownGames).
 func (b *Backend) SaveSettings(_ context.Context, s backend.Settings) error {
 	cat, err := b.l.LoadCatalog()
 	if err != nil {
 		return err
 	}
-	for _, id := range s.Games {
-		if cat.Game(id) == nil {
-			return fmt.Errorf("unknown game %q", id)
-		}
-	}
+	infos := backend.GameInfos(cat)
 	// The file keeps only the values that are not the defaults: a new
 	// default of the catalog then applies to the user.
-	opts, err := backend.GameOverrides(backend.GameInfos(cat), s.GameOptions)
-	if err != nil {
-		return err
-	}
+	opts := backend.GameOverrides(infos, s.GameOptions)
 	b.cfg.Lock()
 	defer b.cfg.Unlock()
 	// A file that is not correct gets the new settings: the user saves
@@ -211,7 +205,7 @@ func (b *Backend) SaveSettings(_ context.Context, s backend.Settings) error {
 	c.GameFilter = config.GameFilterMode(s.GameFilter)
 	c.AutoUpdateCheck = s.AutoUpdateCheck
 	c.TrayWatch = s.TrayWatch
-	games := slices.Clone(s.Games)
+	games := backend.KnownGames(infos, s.Games)
 	sort.Strings(games)
 	c.Games = slices.Compact(games)
 	c.GameOptions = opts
