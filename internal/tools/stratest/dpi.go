@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -169,6 +170,8 @@ func (t *Tester) checkDPI(ctx context.Context, tg DPITarget, payload string) dpi
 			"-X", "POST",
 			"--data-binary", "@" + payload,
 			"-s",
+			// -g: curl does not read [] and {} in the URL as a glob.
+			"-g",
 		}
 		args = append(append(args, p.args...), "https://"+tg.Host)
 		r, err := t.Curl(ctx, t.CurlPath, args...)
@@ -203,17 +206,21 @@ func (t *Tester) writePayload() (string, error) {
 	return f.Name(), nil
 }
 
-// dpiTargets gives the targets of the DPI tests.
-func (t *Tester) dpiTargets(ctx context.Context) []DPITarget {
+// dpiTargets gives the targets of the DPI tests. A suite that does not load
+// or has no targets is an error: without targets each strategy has no
+// result, and the run tells nothing.
+func (t *Tester) dpiTargets(ctx context.Context) ([]DPITarget, error) {
 	if t.Settings.CustomHost != "" {
-		return []DPITarget{customTarget(t.Settings.CustomHost)}
+		return []DPITarget{customTarget(t.Settings.CustomHost)}, nil
 	}
 	ts, err := t.Suite(ctx)
 	if err != nil {
-		t.line("[WARN] Fetch dpi suite failed.")
-		return nil
+		return nil, fmt.Errorf("fetch the DPI suite: %w", err)
 	}
-	return ts
+	if len(ts) == 0 {
+		return nil, errors.New("the DPI suite has no targets")
+	}
+	return ts, nil
 }
 
 // runDPI is Invoke-DpiSuite: it runs the DPI tests of one strategy and

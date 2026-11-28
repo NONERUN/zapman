@@ -51,7 +51,7 @@ func (t *Tester) Run(ctx context.Context, req Request, sink Sink) error {
 	}
 	if t.CurlPath == "" {
 		t.line("[ERROR] curl.exe not found")
-		t.line("Install curl or add it to PATH")
+		t.line("The tests use only curl.exe from System32")
 		bad = true
 	} else {
 		t.line("[OK] curl.exe found")
@@ -84,7 +84,14 @@ func (t *Tester) Run(ctx context.Context, req Request, sink Sink) error {
 	var stdTargets []StdTarget
 	nameLen := 10
 	if req.Type == DPI {
-		dpiTargets = t.dpiTargets(ctx)
+		if dpiTargets, err = t.dpiTargets(ctx); err != nil {
+			if cerr := ctx.Err(); cerr != nil {
+				t.line("[INFO] Tests cancelled.")
+				return cerr
+			}
+			t.line("[ERROR] " + err.Error())
+			return err
+		}
 	} else {
 		stdTargets = StdTargets()
 		t.line("")

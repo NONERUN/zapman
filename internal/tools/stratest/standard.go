@@ -159,7 +159,8 @@ func (t *Tester) checkStd(ctx context.Context, tg StdTarget) stdResult {
 	res := stdResult{target: tg, ping: pingNone}
 	sec := t.Settings.StdTimeout
 	if tg.URL != "" {
-		base := []string{"-I", "-s", "-m", strconv.Itoa(sec), "--connect-timeout", strconv.Itoa(min(2, sec)),
+		// -g: curl does not read [] and {} in the URL as a glob.
+		base := []string{"-I", "-s", "-g", "-m", strconv.Itoa(sec), "--connect-timeout", strconv.Itoa(min(2, sec)),
 			"-o", "NUL", "-w", "%{http_code}", "--show-error"}
 		for _, p := range probes {
 			if p.tls && reHTTPURL.MatchString(tg.URL) {

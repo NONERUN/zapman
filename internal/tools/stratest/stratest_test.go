@@ -279,13 +279,16 @@ func TestDPICustomAndSuiteFail(t *testing.T) {
 	tt, _, _ := newTester(t, "good")
 	tt.Suite = func(context.Context) ([]DPITarget, error) { return nil, errors.New("offline") }
 	s := &sink{}
-	if err := tt.Run(context.Background(), Request{Type: DPI}, s); err != nil {
-		t.Fatal(err)
+	if err := tt.Run(context.Background(), Request{Type: DPI}, s); err == nil || !strings.Contains(err.Error(), "offline") {
+		t.Fatalf("err = %v", err)
 	}
-	s.has(t, "[WARN] Fetch dpi suite failed.")
-	s.has(t, "No completed strategy results.")
-	if s.sum == nil || s.sum.Best != "" || len(s.sum.Rows) != 0 {
+	s.has(t, "[ERROR] fetch the DPI suite: offline")
+	if s.sum != nil {
 		t.Errorf("summary %+v", s.sum)
+	}
+	tt.Suite = func(context.Context) ([]DPITarget, error) { return nil, nil }
+	if err := tt.Run(context.Background(), Request{Type: DPI}, &sink{}); err == nil {
+		t.Error("an empty suite: no error")
 	}
 
 	tt.Settings.CustomHost = "my.example"
