@@ -112,6 +112,11 @@ type App struct {
 	// first. a.mu is not held during the backend call.
 	saveMu sync.Mutex
 
+	// trayMu puts the changes of the logon task of the tray in sequence
+	// (SetTrayWatch, the sync at the start). Thus the task and the Tray
+	// icon box change in the same order.
+	trayMu sync.Mutex
+
 	mu         sync.Mutex
 	started    bool
 	lang       string
@@ -221,6 +226,8 @@ func Start(a *App) error {
 	// follows the Tray icon box. An error goes only to the journal.
 	trayOn := s.TrayWatch
 	a.goTask(func() {
+		a.trayMu.Lock()
+		defer a.trayMu.Unlock()
 		if err := a.be.SetTrayAtLogon(a.ctx, trayOn); err != nil {
 			a.logLine(a.t("TrayTaskFail", a.errText(err)))
 		}
@@ -312,11 +319,50 @@ func (a *App) tLocked(key string, args ...any) string {
 
 // errText gives the text of an error in the UI language.
 func (a *App) errText(err error) string {
+	a.mu.Lock()
+	lang := a.lang
+	a.mu.Unlock()
+	return errTextIn(lang, err)
+}
+
+// errTextLocked is errText for a caller that holds a.mu.
+func (a *App) errTextLocked(err error) string { return errTextIn(a.lang, err) }
+
+// errTextIn gives the text of an error in the language lang. An error
+// without a MsgError gives its own text. An error of errors.Join gives the
+// text of each part on its own line, thus a second MsgError is not lost.
+func errTextIn(lang string, err error) string {
 	var m *backend.MsgError
-	if errors.As(err, &m) {
-		return a.t(m.Key, m.Args...)
+	if !errors.As(err, &m) {
+		return err.Error()
 	}
-	return err.Error()
+	if j, ok := err.(interface{ Unwrap() []error }); ok {
+		var parts []string
+		for _, e := range j.Unwrap() {
+			parts = append(parts, errTextIn(lang, e))
+		}
+		return strings.Join(parts, "\n")
+	}
+	return i18n.T(lang, m.Key, m.Args...)
+}
+
+// withoutCancel gives err without the parts that are a cancel. It gives nil
+// when all of err is a cancel. Thus an error of the cleanup after a cancel
+// is not lost.
+func withoutCancel(err error) error {
+	if j, ok := err.(interface{ Unwrap() []error }); ok {
+		var keep []error
+		for _, e := range j.Unwrap() {
+			if e = withoutCancel(e); e != nil {
+				keep = append(keep, e)
+			}
+		}
+		return errors.Join(keep...)
+	}
+	if isCancel(err) {
+		return nil
+	}
+	return err
 }
 
 func (a *App) logLine(msg string) {
@@ -329,6 +375,7 @@ func (a *App) emit(ev string) { a.shell.Emit(ev) }
 
 // refresh gets the status and the IPSet Filter mode and updates the main
 // window and the tray. When the mode cannot be read, the old mode stays.
+// Only the first of a series of status errors goes to the journal.
 // It always sends EvMain: the main window must show the busy state of now
 // also when the status cannot be read.
 func (a *App) refresh() {
@@ -345,6 +392,8 @@ func (a *App) refresh() {
 		a.emit(EvMain)
 		return
 	}
+	// The next error after a status that works goes to the journal again.
+	a.refreshErr = false
 	a.status = st
 	if ipErr == nil {
 		a.ipset = mode

@@ -221,7 +221,7 @@ func (a *App) ClickGames() {
 			a.fail(err)
 			return
 		}
-		a.afterGameChange("GamesHintInstall", "GamesHintRerun", "GamesNeedInstall")
+		a.afterGameChange("GamesHintInstall", "GamesHintRerun", "GamesNeedRerun", "GamesNeedInstall")
 	})
 }
 
