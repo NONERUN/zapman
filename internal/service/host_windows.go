@@ -363,10 +363,19 @@ func (windowsHost) Create(name, imagePath string, c *Config) error {
 		return err
 	}
 	defer windows.CloseServiceHandle(h) //nolint:errcheck // the service is made.
-	if err := writeRecovery(&mgr.Service{Name: name, Handle: h}, &c.Recovery); err != nil {
+	if err := configure(name, h, c); err != nil {
 		// Delete the service that is not complete: the next try makes it
 		// again.
 		_ = windows.DeleteService(h)
+		return err
+	}
+	return nil
+}
+
+// configure writes the failure actions, the description and the delayed
+// start of the service h that CreateService made.
+func configure(name string, h windows.Handle, c *Config) error {
+	if err := writeRecovery(&mgr.Service{Name: name, Handle: h}, &c.Recovery); err != nil {
 		return fmt.Errorf("write the failure actions: %w", err)
 	}
 	desc, err := windows.UTF16PtrFromString(c.Description)
@@ -375,13 +384,16 @@ func (windowsHost) Create(name, imagePath string, c *Config) error {
 	}
 	info := windows.SERVICE_DESCRIPTION{Description: desc}
 	if err := windows.ChangeServiceConfig2(h, windows.SERVICE_CONFIG_DESCRIPTION, (*byte)(unsafe.Pointer(&info))); err != nil { //nolint:gosec // G103: the API takes a pointer to SERVICE_DESCRIPTION as *byte.
-		return err
+		return fmt.Errorf("write the description: %w", err)
 	}
 	if !c.DelayedAutoStart {
 		return nil
 	}
 	delayed := windows.SERVICE_DELAYED_AUTO_START_INFO{IsDelayedAutoStartUp: 1}
-	return windows.ChangeServiceConfig2(h, windows.SERVICE_CONFIG_DELAYED_AUTO_START_INFO, (*byte)(unsafe.Pointer(&delayed))) //nolint:gosec // G103: the API takes a pointer to SERVICE_DELAYED_AUTO_START_INFO as *byte.
+	if err := windows.ChangeServiceConfig2(h, windows.SERVICE_CONFIG_DELAYED_AUTO_START_INFO, (*byte)(unsafe.Pointer(&delayed))); err != nil { //nolint:gosec // G103: the API takes a pointer to SERVICE_DELAYED_AUTO_START_INFO as *byte.
+		return fmt.Errorf("write the delayed start: %w", err)
+	}
+	return nil
 }
 
 func (windowsHost) Delete(name string) error {
