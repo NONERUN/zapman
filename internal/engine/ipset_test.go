@@ -123,6 +123,22 @@ func TestSetIPSetModeReplacesOldBackup(t *testing.T) {
 	}
 }
 
+// TestSetIPSetModeBackupFails: the backup cannot be written. The loaded list
+// stays.
+func TestSetIPSetModeBackupFails(t *testing.T) {
+	list := testList
+	l := ipsetLayout(t, &list)
+	if err := os.MkdirAll(filepath.Join(l.User, IPSetBackup, "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.SetIPSetMode(IPSetAny, IPSetBackup); err == nil {
+		t.Fatal("no error")
+	}
+	if got := readFile(t, l.IPSetPath()); got != testList {
+		t.Fatalf("list = %q", got)
+	}
+}
+
 func TestCopyIPSetModeAndRestore(t *testing.T) {
 	const name = "ipset-all.test-backup.txt"
 	list := testList
@@ -149,11 +165,13 @@ func TestCopyIPSetModeAndRestore(t *testing.T) {
 func TestCopyIPSetModeMissingList(t *testing.T) {
 	const name = "ipset-all.test-backup.txt"
 	l := ipsetLayout(t, nil)
-	if err := l.CopyIPSetMode(IPSetNone, name); err != nil {
+	if err := l.CopyIPSetMode(IPSetAny, name); err != nil {
 		t.Fatal(err)
 	}
-	if got := readFile(t, filepath.Join(l.User, name)); got != "" {
-		t.Fatalf("backup = %q, want empty", got)
+	wantMode(t, l, IPSetAny)
+	// The restore gives the mode of the missing list, not "any".
+	if err := l.RestoreIPSet(name); err != nil {
+		t.Fatal(err)
 	}
 	wantMode(t, l, IPSetNone)
 }

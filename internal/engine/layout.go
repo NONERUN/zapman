@@ -281,7 +281,8 @@ func (l Layout) UserFile(name string) (string, error) {
 }
 
 // writeNew makes the file path with data. When the file exists, it does
-// nothing.
+// nothing. When the write fails, it removes the part of the file: the next
+// call must not take it as complete.
 func writeNew(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
@@ -297,6 +298,9 @@ func writeNew(path string, data []byte) error {
 	_, err = f.Write(data)
 	if cerr := f.Close(); err == nil {
 		err = cerr
+	}
+	if err != nil {
+		_ = os.Remove(path)
 	}
 	return err
 }

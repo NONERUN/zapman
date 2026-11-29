@@ -24,7 +24,7 @@ func (r fakeRun) Stop() error {
 	r.e.mu.Lock()
 	defer r.e.mu.Unlock()
 	r.e.stops++
-	return nil
+	return r.e.stopErr
 }
 
 type fakeEngine struct {
@@ -35,7 +35,10 @@ type fakeEngine struct {
 	started  []string
 	stops    int
 	stopAll  int
-	onStart  func(name string)
+	stopErr  error
+	// stopAllErr is the error of StopAll after the first call.
+	stopAllErr error
+	onStart    func(name string)
 }
 
 func (e *fakeEngine) Names(spec.Engine) ([]string, error) { return e.names, e.namesErr }
@@ -57,16 +60,20 @@ func (e *fakeEngine) StopAll() error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.stopAll++
+	if e.stopAll > 1 {
+		return e.stopAllErr
+	}
 	return nil
 }
 
 type fakeSystem struct {
 	elevated, service bool
+	serviceErr        error
 	tsCalls           int
 }
 
 func (s *fakeSystem) Elevated() bool                  { return s.elevated }
-func (s *fakeSystem) ServiceInstalled() (bool, error) { return s.service, nil }
+func (s *fakeSystem) ServiceInstalled() (bool, error) { return s.service, s.serviceErr }
 func (s *fakeSystem) EnableTimestamps() error         { s.tsCalls++; return nil }
 
 type sink struct {
@@ -331,6 +338,36 @@ func TestPreflight(t *testing.T) {
 	s.has(t, "[ERROR] No strategies to test for winws.")
 	if err := tt.Run(context.Background(), Request{Type: "x"}, s); !errors.Is(err, ErrUnknownType) {
 		t.Fatalf("err %v", err)
+	}
+}
+
+func TestServiceCheckFails(t *testing.T) {
+	tt, e, sys := newTester(t, "good")
+	sys.serviceErr = errors.New("access denied")
+	s := &sink{}
+	if err := tt.Run(context.Background(), Request{Type: Standard}, s); !errors.Is(err, ErrPreflight) {
+		t.Fatalf("err %v", err)
+	}
+	s.has(t, "[ERROR] Check the Windows service 'zapret': access denied")
+	if len(e.started) != 0 {
+		t.Error("a strategy started")
+	}
+}
+
+// TestStopFails: a strategy does not stop. The run stops before the next
+// strategy.
+func TestStopFails(t *testing.T) {
+	tt, e, _ := newTester(t, "a", "b")
+	e.stopErr = errors.New("stop a")
+	e.stopAllErr = errors.New("winws.exe still runs")
+	s := &sink{}
+	if err := tt.Run(context.Background(), Request{Type: Standard}, s); err == nil || err.Error() != "winws.exe still runs" {
+		t.Fatalf("err %v", err)
+	}
+	s.has(t, "  > [WARN] Stop the config: stop a")
+	s.has(t, "[ERROR] Stop the engines: winws.exe still runs")
+	if !slices.Equal(e.started, []string{"a"}) {
+		t.Errorf("started %v", e.started)
 	}
 }
 
