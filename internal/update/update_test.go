@@ -355,6 +355,21 @@ func TestInstallManifestRollback(t *testing.T) {
 	}
 }
 
+// TestInstallUnfinished: after an update that did not end, Install stops
+// and keeps the old exe of the backup.
+func TestInstallUnfinished(t *testing.T) {
+	root, _ := release(t, "v1", v1)
+	writeTree(t, root, map[string]string{OldExeName: "exe0", backupDir + "/lists/a.txt": "a0"})
+	src, _ := release(t, "v2", map[string]string{"zapman.exe": "exe2"})
+	var f freeBin
+	if _, err := Install(src, root, f.fn); err == nil {
+		t.Fatal("Install gave no error")
+	}
+	if got := read(t, filepath.Join(root, OldExeName)); got != "exe0" {
+		t.Errorf("%s = %q", OldExeName, got)
+	}
+}
+
 func TestInstallBadSource(t *testing.T) {
 	root, _ := release(t, "v1", v1)
 	src, _ := release(t, "v2", map[string]string{"zapman.exe": "exe2"})

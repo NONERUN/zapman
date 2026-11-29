@@ -57,12 +57,14 @@ func Install(src, root string, freeBin FreeBin) (rep *Report, err error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := removeOldExe(root); err != nil {
-		return nil, fmt.Errorf("%w: close the old zapman and try again", err)
-	}
+	// After an update that did not end, OldExeName can be the old exe of the
+	// backup. Thus check the backup before the old exe is removed.
 	backup := filepath.Join(root, backupDir)
 	if _, err := os.Stat(backup); !errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("%s: an update did not end; move its files back into the folder, or delete it", backup)
+		return nil, fmt.Errorf("%s: an update did not end; move its files back into the folder (%s is the old %s), or delete it", backup, OldExeName, ExeName)
+	}
+	if err := removeOldExe(root); err != nil {
+		return nil, fmt.Errorf("%w: close the old zapman and try again", err)
 	}
 	pl, err := makePlan(root, cur, olds, true)
 	if err != nil {
