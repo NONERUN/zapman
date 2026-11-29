@@ -175,8 +175,17 @@ func readRecovery(s *mgr.Service) (Recovery, error) {
 func writeRecovery(s *mgr.Service, r *Recovery) error {
 	if len(r.Actions) > 0 {
 		actions := make([]mgr.RecoveryAction, 0, len(r.Actions))
+		reboot := false
 		for _, a := range r.Actions {
 			actions = append(actions, mgr.RecoveryAction{Type: int(a.Type), Delay: time.Duration(a.Delay) * time.Millisecond})
+			reboot = reboot || a.Type == windows.SC_ACTION_REBOOT
+		}
+		// ChangeServiceConfig2 needs SE_SHUTDOWN_NAME for SC_ACTION_REBOOT.
+		// An administrator has it, but it is not enabled.
+		if reboot {
+			if err := enablePrivilege("SeShutdownPrivilege"); err != nil {
+				return err
+			}
 		}
 		if err := s.SetRecoveryActions(actions, r.ResetPeriod); err != nil {
 			return err
@@ -194,6 +203,31 @@ func writeRecovery(s *mgr.Service, r *Recovery) error {
 	}
 	if r.NonCrash {
 		return s.SetRecoveryActionsOnNonCrashFailures(true)
+	}
+	return nil
+}
+
+// enablePrivilege enables the privilege name in the token of the process.
+func enablePrivilege(name string) error {
+	var t windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_ADJUST_PRIVILEGES|windows.TOKEN_QUERY, &t); err != nil {
+		return fmt.Errorf("open the process token: %w", err)
+	}
+	defer t.Close() //nolint:errcheck // a close of the token handle.
+	n, err := windows.UTF16PtrFromString(name)
+	if err != nil {
+		return err
+	}
+	tp := windows.Tokenprivileges{PrivilegeCount: 1}
+	tp.Privileges[0].Attributes = windows.SE_PRIVILEGE_ENABLED
+	if err := windows.LookupPrivilegeValue(nil, n, &tp.Privileges[0].Luid); err != nil {
+		return fmt.Errorf("find the %s privilege: %w", name, err)
+	}
+	// When the token does not have the privilege, AdjustTokenPrivileges
+	// does not fail. Then the next call that needs the privilege gives
+	// ERROR_PRIVILEGE_NOT_HELD.
+	if err := windows.AdjustTokenPrivileges(t, false, &tp, 0, nil, nil); err != nil {
+		return fmt.Errorf("enable the %s privilege: %w", name, err)
 	}
 	return nil
 }
