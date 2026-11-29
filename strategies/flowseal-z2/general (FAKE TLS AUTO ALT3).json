@@ -1,7 +1,7 @@
 {
   "$schema": "../schema/strategy.json",
   "spec": 2,
-  "upstream": "2.0.0-rc",
+  "upstream": "2.0.0-rc2",
   "rev": 1,
   "dialect": "lua",
   "rules": [
@@ -43,7 +43,11 @@
             },
             {
               "fn": "multisplit",
-              "args": { "pos": "1", "seqovl": 681, "seqovl_pattern": "cat:fakes/tls_clienthello_www_google_com.bin" }
+              "args": {
+                "pos": "1,midsld-1,endhost-1",
+                "seqovl": 717,
+                "seqovl_pattern": "cat:fakes/tls_clienthello_www_google_com_2.bin"
+              }
             }
           ]
         }
@@ -60,7 +64,7 @@
               "args": {
                 "blob": "builtin:fake_default_tls",
                 "ip_id": "zero",
-                "repeats": 8,
+                "repeats": 7,
                 "tcp_ts": -600000,
                 "tls_mod": "rnd,dupsid,sni=www.google.com"
               }
@@ -69,9 +73,9 @@
               "fn": "multisplit",
               "args": {
                 "ip_id": "zero",
-                "pos": "1",
-                "seqovl": 681,
-                "seqovl_pattern": "cat:fakes/tls_clienthello_www_google_com.bin"
+                "pos": "1,midsld-1,endhost-1",
+                "seqovl": 717,
+                "seqovl_pattern": "cat:fakes/tls_clienthello_www_google_com_2.bin"
               }
             }
           ]
@@ -95,7 +99,11 @@
             },
             {
               "fn": "multisplit",
-              "args": { "pos": "1", "seqovl": 681, "seqovl_pattern": "cat:fakes/tls_clienthello_www_google_com.bin" }
+              "args": {
+                "pos": "1,midsld-1,endhost-1",
+                "seqovl": 717,
+                "seqovl_pattern": "cat:fakes/tls_clienthello_www_google_com_2.bin"
+              }
             }
           ]
         },
@@ -108,7 +116,11 @@
             },
             {
               "fn": "multisplit",
-              "args": { "pos": "1", "seqovl": 681, "seqovl_pattern": "cat:fakes/tls_clienthello_www_google_com.bin" }
+              "args": {
+                "pos": "1,midsld-1,endhost-1",
+                "seqovl": 717,
+                "seqovl_pattern": "cat:fakes/tls_clienthello_www_google_com_2.bin"
+              }
             }
           ]
         }
@@ -140,7 +152,11 @@
             },
             {
               "fn": "multisplit",
-              "args": { "pos": "1", "seqovl": 681, "seqovl_pattern": "cat:fakes/tls_clienthello_www_google_com.bin" }
+              "args": {
+                "pos": "1,midsld-1,endhost-1",
+                "seqovl": 717,
+                "seqovl_pattern": "cat:fakes/tls_clienthello_www_google_com_2.bin"
+              }
             }
           ]
         },
@@ -153,7 +169,11 @@
             },
             {
               "fn": "multisplit",
-              "args": { "pos": "1", "seqovl": 681, "seqovl_pattern": "cat:fakes/tls_clienthello_www_google_com.bin" }
+              "args": {
+                "pos": "1,midsld-1,endhost-1",
+                "seqovl": 717,
+                "seqovl_pattern": "cat:fakes/tls_clienthello_www_google_com_2.bin"
+              }
             }
           ]
         }
@@ -177,7 +197,11 @@
             },
             {
               "fn": "multisplit",
-              "args": { "pos": "1", "seqovl": 681, "seqovl_pattern": "cat:fakes/tls_clienthello_www_google_com.bin" }
+              "args": {
+                "pos": "1,midsld-1,endhost-1",
+                "seqovl": 717,
+                "seqovl_pattern": "cat:fakes/tls_clienthello_www_google_com_2.bin"
+              }
             }
           ]
         },
@@ -190,7 +214,11 @@
             },
             {
               "fn": "multisplit",
-              "args": { "pos": "1", "seqovl": 681, "seqovl_pattern": "cat:fakes/tls_clienthello_www_google_com.bin" }
+              "args": {
+                "pos": "1,midsld-1,endhost-1",
+                "seqovl": 717,
+                "seqovl_pattern": "cat:fakes/tls_clienthello_www_google_com_2.bin"
+              }
             }
           ]
         },
@@ -211,9 +239,9 @@
               "fn": "multisplit",
               "args": {
                 "payload": ["all"],
-                "pos": "1",
-                "seqovl": 681,
-                "seqovl_pattern": "cat:fakes/tls_clienthello_www_google_com.bin"
+                "pos": "1,midsld-1,endhost-1",
+                "seqovl": 717,
+                "seqovl_pattern": "cat:fakes/tls_clienthello_www_google_com_2.bin"
               }
             }
           ]

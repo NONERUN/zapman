@@ -180,11 +180,11 @@ PR [#18202 «Переход на zapret2»](https://github.com/Flowseal/zapret-d
 **Импорт (`dev/import-flowseal`):** **Перенесено**.
 
 - `-origin flowseal-z1` (по умолчанию) сверяет старые стратегии с веткой `upstream/zapret1`;
-- `-origin flowseal-z2` читает `.bat` zapret2 (`--lua-desync` → поля JSON) из тега `2.0.0-rc`: 24 стратегии `strategies/flowseal-z2/*.json` для winws2, с ALT14 и FAKE TLS AUTO ALT4 ([`dev.md`](../dev.md#zapret2--origin-flowseal-z2)).
+- `-origin flowseal-z2` читает `.bat` zapret2 (`--lua-desync` → поля JSON) из тега `2.0.0-rc2`: 26 стратегий `strategies/flowseal-z2/*.json` для winws2, с ALT14, FAKE TLS AUTO ALT4, YouTube WS и YouTube WS2 ([`dev.md`](../dev.md#zapret2--origin-flowseal-z2)).
 
 Таблицу `derive.go` поправить вместе с пунктом про HTTP.
 
-### Открыто: следующая сверка с upstream
+### Сверка с upstream после слияния
 
 После слияния, 2026-11-27, upstream уже ушёл вперёд:
 
@@ -192,4 +192,4 @@ PR [#18202 «Переход на zapret2»](https://github.com/Flowseal/zapret-d
 - [`f6e7223`](https://github.com/Flowseal/zapret-discord-youtube/commit/f6e722372173005b658ee9f9df0a1f05083428c8) «strategies update»: новые ALT14 и FAKE TLS AUTO ALT4; изменены ALT, ALT4, ALT5, ALT11, ALT13, FAKE TLS AUTO*; строка в `list-general.txt`; новый `lua/quic-upgrade.lua` (не стоковый — нужен отдельный разбор).
 - [`bf16828`](https://github.com/Flowseal/zapret-discord-youtube/commit/bf168284d61aca3ed4e4b4146399b3673c43c6cb): pre-release, тег `2.0.0-rc`.
 
-Эти три коммита вошли в `flowseal-z2` (тег `2.0.0-rc`), с `quic-upgrade.lua`. Тег `upstream` у `flowseal-z1/*.json` (сейчас 1.10.x) считается по ветке `upstream/zapret1`, у `flowseal-z2/*.json` — по тегу `2.0.0-rc`: `dev/upstream-versions` берёт ref по происхождению (`-origin`).
+Эти три коммита вошли в `flowseal-z2` (тег `2.0.0-rc`), с `quic-upgrade.lua`. Тег `upstream` у `flowseal-z1/*.json` (сейчас 1.10.x) считается по ветке `upstream/zapret1`, у `flowseal-z2/*.json` — по тегу `2.0.0-rc2` (следующий pre-release, разбор — [`2.0.0-rc2.md`](2.0.0-rc2.md)): `dev/upstream-versions` берёт ref по происхождению (`-origin`).

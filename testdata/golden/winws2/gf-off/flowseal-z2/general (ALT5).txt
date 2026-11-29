@@ -1,4 +1,4 @@
-# version: flowseal z2 2.0.0-rc r1
+# version: flowseal z2 2.0.0-rc2 r1
 --wf-tcp-out=80,443,2053,2083,2087,2096,8443,12 --wf-udp-out=443,19294-19344,50000-50100,12
 --ipcache-hostname=1 --ipcache-lifetime=86400
 --lua-init=@"C:\zapman\bin\lua\zapret-lib.lua" --lua-init=@"C:\zapman\bin\lua\zapret-antidpi.lua"

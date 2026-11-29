@@ -332,7 +332,9 @@
             "send",
             "syndata",
             "tls_client_hello_clone",
-            "udplen"
+            "udplen",
+            "wssize",
+            "wssize_compensate"
           ]
         },
         "args": {
@@ -1347,12 +1349,107 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "fn": {
+                "const": "wssize"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "type": "object",
+                "properties": {
+                  "dir": {
+                    "type": "string",
+                    "enum": [
+                      "any",
+                      "in",
+                      "out"
+                    ]
+                  },
+                  "payload": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "all",
+                        "bt_handshake",
+                        "dht",
+                        "discord_ip_discovery",
+                        "dns_query",
+                        "dns_response",
+                        "dtls_client_hello",
+                        "dtls_server_hello",
+                        "empty",
+                        "http_reply",
+                        "http_req",
+                        "known",
+                        "mtproto_initial",
+                        "quic_initial",
+                        "stun",
+                        "tls_client_hello",
+                        "tls_server_hello",
+                        "unknown",
+                        "utp_bt_handshake",
+                        "wireguard_cookie",
+                        "wireguard_data",
+                        "wireguard_initiation",
+                        "wireguard_keepalive",
+                        "wireguard_response",
+                        "xmpp_features",
+                        "xmpp_proceed",
+                        "xmpp_starttls",
+                        "xmpp_stream"
+                      ]
+                    },
+                    "minItems": 1
+                  },
+                  "scale": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 14
+                  },
+                  "wsize": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 65535
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "fn": {
+                "const": "wssize_compensate"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
         }
       ]
     },
     "luaGlobals": {
       "type": "object",
       "properties": {
+        "wfTcpEmpty": {
+          "description": "--wf-tcp-empty=1: winws2 also gets the TCP packets with no data (empty ACK)",
+          "type": "boolean"
+        },
         "ipcacheHostname": {
           "description": "--ipcache-hostname=1: the IP cache keeps the host name of each IP",
           "type": "boolean"

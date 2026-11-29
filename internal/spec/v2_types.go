@@ -280,6 +280,7 @@ func (a *LuaArg) UnmarshalJSON(b []byte) error {
 
 // LuaGlobals are the global flags of winws2 that a lua strategy can set.
 type LuaGlobals struct {
+	WfTCPEmpty      bool `json:"wfTcpEmpty,omitempty" doc:"--wf-tcp-empty=1: winws2 also gets the TCP packets with no data (empty ACK)"`
 	IpcacheHostname bool `json:"ipcacheHostname,omitempty" doc:"--ipcache-hostname=1: the IP cache keeps the host name of each IP"`
 	IpcacheLifetime *int `json:"ipcacheLifetime,omitempty" doc:"--ipcache-lifetime=: seconds that an IP cache entry stays" schema:"min=1,max=31536000"`
 }

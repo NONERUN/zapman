@@ -199,7 +199,9 @@ Lua для winws2 — стоковые `bin/lua/zapret-lib.lua` и `bin/lua/zapr
 | `syndata` | `blob`, `tls_mod` |
 | `tls_client_hello_clone` | `blob` (имя нового blob, обязателен), `sni_del`, `sni_first`, `sni_last` |
 | `udplen` | `min`, `max` (0–65535), `increment` (−65535…65535), `pattern` |
+| `wssize` | `wsize` (0–65535), `scale` (0–14) |
 | `quic_upgrade` | нет; функция из `strategies/lua/quic-upgrade.lua` |
+| `wssize_compensate` | нет; функция из `strategies/lua/wssize-compensate.lua` |
 
 Ссылки на blob (`blob`, `pattern`, `seqovl_pattern`):
 
@@ -209,7 +211,7 @@ Lua для winws2 — стоковые `bin/lua/zapret-lib.lua` и `bin/lua/zapr
 | `builtin:<имя>` | встроенный blob winws2: `fake_default_tls`, `fake_default_http`, `fake_default_quic` |
 | `clone:<имя>` | blob, который сделал `tls_client_hello_clone` с тем же `blob` раньше в этом правиле; только в `blob` |
 
-`globals` — глобальные флаги winws2, только у `lua`: `ipcacheHostname` (`--ipcache-hostname=1`) и `ipcacheLifetime` (секунды, 1–31536000, `--ipcache-lifetime=`). Они идут отдельной строкой argv после `--wf-*-out` и до `--lua-init`. Пустой `globals` — ошибка. `luaexec` и `--lua-init=<код>` запрещены: своего Lua-кода в JSON нет, только вызовы функций из таблицы.
+`globals` — глобальные флаги winws2, только у `lua`: `wfTcpEmpty` (`--wf-tcp-empty=1`: winws2 получает и TCP-пакеты без данных, пустые ACK; с ним счёт `-nN` на TCP — как у winws, но нагрузка на CPU выше, см. ниже), `ipcacheHostname` (`--ipcache-hostname=1`) и `ipcacheLifetime` (секунды, 1–31536000, `--ipcache-lifetime=`). Они идут отдельной строкой argv после `--wf-*-out` и до `--lua-init`. Пустой `globals` — ошибка. `luaexec` и `--lua-init=<код>` запрещены: своего Lua-кода в JSON нет, только вызовы функций из таблицы.
 
 Игра всегда `desync`: блоки `lua` в игре — ошибка загрузки (схема игры их пропускает, но загрузка нет).
 
@@ -393,7 +395,7 @@ SHA256 считается после замены CRLF на LF (`.gitattributes`
 Берутся только публичные адреса: IPv4 → `/32`, IPv6 → `/128`; частные, loopback, link-local, multicast и `0.0.0.0/8` отбрасываются. Файл списка дописывается атомарно, строки и комментарии пользователя остаются, перевод строк (CRLF / LF) — как в файле. Добавленные адреса и ошибки (одна и та же — один раз) пишутся в журнал главного окна. Сети обновление не использует. Код — [`internal/tools/logips`](../internal/tools/logips/), запуск — `Backend.RunUpdater` в `internal/app`.
 ## Версии стратегий и игр
 
-Версия отвечает на вопрос «чей это argv и с какой правки». В Go: `Strategy.Version()` / `Game.Version()` — строка для людей (`Flowseal z1 1.10.4 r2`, `Flowseal z2 2.0.0-rc r1`, `Zapman 3`), `Origin()` — `flowseal-z1`, `flowseal-z2` или `zapman` (у игр всегда `zapman`). Версия видна в GUI и записывается в ключ службы, чтобы zapman понимал, что служба устарела.
+Версия отвечает на вопрос «чей это argv и с какой правки». В Go: `Strategy.Version()` / `Game.Version()` — строка для людей (`Flowseal z1 1.10.4 r2`, `Flowseal z2 2.0.0-rc2 r1`, `Zapman 3`), `Origin()` — `flowseal-z1`, `flowseal-z2` или `zapman` (у игр всегда `zapman`). Версия видна в GUI и записывается в ключ службы, чтобы zapman понимал, что служба устарела.
 
 | Где | Поля | Смысл |
 |---|---|---|
@@ -439,7 +441,7 @@ Golden-файлы — эталонный argv каждой стратегии: `
 | Происхождение | Ref | Почему |
 |---|---|---|
 | `flowseal-z1` | `upstream/zapret1` | ветка `.bat` zapret1 |
-| `flowseal-z2` | тег `2.0.0-rc` | первый релиз на zapret2; в `main` бывают правки, которых нет ни в одном релизе |
+| `flowseal-z2` | тег `2.0.0-rc2` | последний релиз на zapret2; в `main` бывают правки, которых нет ни в одном релизе |
 
 `-ref` задаёт другую ветку или тег.
 
@@ -485,7 +487,7 @@ go run ./dev/import-flowseal [-git .] [-origin flowseal-z1|flowseal-z2] [-ref R]
 
 После таблицы программа печатает заметки (`note:`) — изменения импорта, которые не меняют смысла (например, список, который дважды попал в профиль), — и списки `lists/*.txt` upstream, которых нет ни в одном наборе `lists.json` (читаются только имена файлов). Такой список — повод добавить набор, а не ошибка.
 
-На теге `1.10.4` (и на ветке `flowseal/processed`) все 22 файла `flowseal-z1` дают `same`; тег `1.10.4` проверяет `TestImport`. На теге `2.0.0-rc` все 24 файла `flowseal-z2` дают `same`; это проверяет `TestImportZ2`. Оба теста пропускаются, если нет git или тега.
+На теге `1.10.4` (и на ветке `flowseal/processed`) все 22 файла `flowseal-z1` дают `same`; тег `1.10.4` проверяет `TestImport`. На теге `2.0.0-rc2` все 26 файлов `flowseal-z2` дают `same`; это проверяет `TestImportZ2`. Оба теста пропускаются, если нет git или тега.
 
 #### Две добавки к `.bat`
 
@@ -514,6 +516,7 @@ go run ./dev/import-flowseal [-git .] [-origin flowseal-z1|flowseal-z2] [-ref R]
 |---|---|
 | `--wf-tcp-out=`, `--wf-udp-out=` | ничего: `wf` выводит сборка (сравнение — как множества; `%GameFilterTCP%` / `%GameFilterUDP%` — `$gameFilter`) |
 | `--debug=0` | ничего (другое значение — ошибка) |
+| `--wf-tcp-empty=1` | `globals.wfTcpEmpty` (другое значение — ошибка) |
 | `--ipcache-hostname=1`, `--ipcache-lifetime=N` | `globals.ipcacheHostname`, `globals.ipcacheLifetime` |
 | `--lua-init=@"%LUA%zapret-lib.lua"`, `…zapret-antidpi.lua` | ничего: стоковые файлы сборка пишет сама |
 | `--lua-init=@"%LUA%<имя>.lua"` | ничего: файл `strategies/lua/<имя>.lua` сборка пишет сама, если стратегия вызывает его функцию. Файл upstream (с LF) должен иметь SHA256 pin из `catalog.json` `lua`; файл без pin — ошибка |
@@ -543,7 +546,7 @@ go run ./dev/import-flowseal [-git .] [-origin flowseal-z1|flowseal-z2] [-ref R]
 
 | Тип | Аргументы |
 |---|---|
-| целое | `repeats`, `ip_ttl`, `ip6_ttl`, `tcp_seq`, `tcp_ack`, `tcp_ts`, `seqovl`, `min`, `max`, `increment` |
+| целое | `repeats`, `ip_ttl`, `ip6_ttl`, `tcp_seq`, `tcp_ack`, `tcp_ts`, `seqovl`, `min`, `max`, `increment`, `wsize`, `scale` |
 | флаг (без `=`) | `tcp_ts_up`, `tcp_md5`, `optional`, `sni_del` |
 | список через запятую | `payload` |
 | blob (ссылка по таблице выше) | `blob`, `pattern`, `seqovl_pattern`; у `tls_client_hello_clone` `blob` — имя нового blob |

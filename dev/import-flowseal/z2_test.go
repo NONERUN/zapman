@@ -9,7 +9,7 @@ import (
 )
 
 // testTagZ2 is the upstream tag of the zapret2 import test.
-const testTagZ2 = "2.0.0-rc"
+const testTagZ2 = "2.0.0-rc2"
 
 // TestImportZ2 imports the zapret2 .bat files of testTagZ2 from git. Each
 // file must map, pass the round trip and be the same as its flowseal-z2/
@@ -24,8 +24,8 @@ func TestImportZ2(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Log(log.String())
-	if len(res) != 24 {
-		t.Errorf("got %d results, want 24", len(res))
+	if len(res) != 26 {
+		t.Errorf("got %d results, want 26", len(res))
 	}
 	for _, r := range res {
 		if r.Status != statusSame {

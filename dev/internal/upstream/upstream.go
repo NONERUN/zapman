@@ -19,11 +19,11 @@ import (
 // refs are the git refs of the upstream, one for each origin with an
 // upstream. The zapret1 .bat files of flowseal-z1/ are in the branch
 // zapret1. The zapret2 .bat files of flowseal-z2/ are in the branch main;
-// the ref is the tag 2.0.0-rc, because main can have changes that are not
+// the ref is the tag 2.0.0-rc2 (the last release), because main can have changes that are not
 // in a release yet.
 var refs = map[spec.Origin]string{
 	spec.OriginFlowsealZ1: "upstream/zapret1",
-	spec.OriginFlowsealZ2: "2.0.0-rc",
+	spec.OriginFlowsealZ2: "2.0.0-rc2",
 }
 
 // Ref gives the git ref of the upstream branch of the origin.

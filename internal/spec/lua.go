@@ -123,6 +123,12 @@ var luaFns = map[string]luaFnSpec{
 		"min": {kind: argInt, min: 0, max: 65535}, "max": {kind: argInt, min: 0, max: 65535},
 		"increment": {kind: argInt, min: -65535, max: 65535}, "pattern": {kind: argPattern},
 	})},
+	"wssize": {args: withArgs(luaFilterArgs, map[string]luaArgSpec{
+		"wsize": {kind: argInt, min: 0, max: 65535}, "scale": {kind: argInt, min: 0, max: 14},
+	})},
+	// wssize_compensate is in the Lua file of the catalog wssize-compensate.lua.
+	// It has no args.
+	"wssize_compensate": {luaFile: "wssize-compensate.lua"},
 	// quic_upgrade is in the Lua file of the catalog quic-upgrade.lua. It has
 	// no args.
 	"quic_upgrade": {luaFile: "quic-upgrade.lua"},
@@ -479,7 +485,7 @@ func luaBlobName(ref string, reg *blobRegistry) (string, error) {
 
 // check checks the globals of a lua strategy.
 func (g *LuaGlobals) check() error {
-	if !g.IpcacheHostname && g.IpcacheLifetime == nil {
+	if !g.WfTCPEmpty && !g.IpcacheHostname && g.IpcacheLifetime == nil {
 		return errors.New("globals is empty")
 	}
 	if g.IpcacheLifetime != nil && (*g.IpcacheLifetime < 1 || *g.IpcacheLifetime > 31536000) {
@@ -491,6 +497,9 @@ func (g *LuaGlobals) check() error {
 // argv gives the winws2 argv items of the globals.
 func (g *LuaGlobals) argv() []string {
 	var out []string
+	if g.WfTCPEmpty {
+		out = append(out, "--wf-tcp-empty=1")
+	}
 	if g.IpcacheHostname {
 		out = append(out, "--ipcache-hostname=1")
 	}

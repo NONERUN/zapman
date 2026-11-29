@@ -224,6 +224,11 @@ func (a *z2Argv) global(x arg, prefixes []prefix, seen map[string]bool) (bool, e
 			return true, fmt.Errorf("--blob %s: only 0x<hex> or @file is supported", name)
 		}
 		return true, a.addBlob(name, strings.ToLower(val))
+	case "--wf-tcp-empty":
+		if v != "1" {
+			return true, errors.New("--wf-tcp-empty: only 1 is supported")
+		}
+		a.globals().WfTCPEmpty = true
 	case "--ipcache-hostname":
 		if v != "1" {
 			return true, errors.New("--ipcache-hostname: only 1 is supported")
@@ -338,12 +343,13 @@ const (
 var z2Fns = map[string]bool{
 	"fake": true, "multisplit": true, "multidisorder": true, "fakedsplit": true, "hostfakesplit": true,
 	"syndata": true, "send": true, "tls_client_hello_clone": true, "udplen": true, "quic_upgrade": true,
+	"wssize": true, "wssize_compensate": true,
 }
 
 // z2Args are the types of the Lua args.
 var z2Args = map[string]z2ArgKind{
 	"repeats": z2Int, "ip_ttl": z2Int, "ip6_ttl": z2Int, "tcp_seq": z2Int, "tcp_ack": z2Int, "tcp_ts": z2Int,
-	"seqovl": z2Int, "min": z2Int, "max": z2Int, "increment": z2Int,
+	"seqovl": z2Int, "min": z2Int, "max": z2Int, "increment": z2Int, "wsize": z2Int, "scale": z2Int,
 	"tcp_ts_up": z2Flag, "tcp_md5": z2Flag, "optional": z2Flag, "sni_del": z2Flag,
 	"payload": z2List,
 	"blob":    z2Blob, "pattern": z2Blob, "seqovl_pattern": z2Blob,
