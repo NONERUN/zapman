@@ -1,5 +1,5 @@
 // The tests window.
-import { $, call, init, t, table } from "./common.js";
+import { $, call, init, split, t, table } from "./common.js";
 
 // SUM is the key of the summary item in the list.
 const SUM = "\u0000sum";
@@ -11,13 +11,6 @@ let sel = "";
 let userSel = false;
 let shown = "";
 let view = null;
-
-// split gives the folder and the short name of the strategy key
-// "<folder>/<name>".
-function split(name) {
-  const i = name.indexOf("/");
-  return i < 0 ? ["", name] : [name.slice(0, i), name.slice(i + 1)];
-}
 
 function hasSum(v) {
   return (v.Summary?.Headers ?? []).length > 0;

@@ -101,6 +101,12 @@ textarea {
 .list .game-row button { flex: none; margin: 2px 4px 0 0; padding: 0 8px; height: 22px; }
 .list label.check.option { padding-left: 24px; }
 .list label.check.option.disabled small { color: #a0a0a0; }
+/* The header of a catalog folder in a list of strategies. */
+.group-hdr { padding: 4px 6px 1px; color: dimgray; font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list label.check.group-hdr { padding: 4px 4px 1px; }
+.list label.check.in-group { padding-left: 20px; }
+.list .item.in-group { padding-left: 14px; }
+.list label.check span { overflow: hidden; text-overflow: ellipsis; }
 
 /* Page with a grid layout, for the windows that can change size. */
 .page {
@@ -155,7 +161,6 @@ progress.step { height: 8px; }
 .tabs .tablist .item.sel { background: #cce8ff; }
 .tabs .tablist .item.bad { color: firebrick; }
 .tabs .tablist .item.sum { font-weight: 600; border-bottom: 1px solid #d9d9d9; }
-.tabs .tablist .group-hdr { padding: 4px 6px 1px; color: dimgray; font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tabs .pane-head { padding: 4px 6px; font-weight: 600; overflow-wrap: anywhere; }
 .tabs .pane-head:empty { display: none; }
 /* In the summary, the long names wrap. */

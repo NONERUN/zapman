@@ -1,5 +1,5 @@
 // The Strategy dialog.
-import { $, call, init } from "./common.js";
+import { $, call, init, split } from "./common.js";
 
 let engine = "";
 let view = null;
@@ -22,7 +22,7 @@ function update() {
   $("btnNone").disabled = busy;
   $("rbWinws").disabled = busy;
   $("rbWinws2").disabled = busy;
-  for (const el of $("list").children) {
+  for (const el of $("list").querySelectorAll(".item")) {
     el.classList.toggle("sel", el.dataset.name === picked);
   }
 }
@@ -45,10 +45,24 @@ async function refresh() {
     el.textContent = v.Note;
     list.append(el);
   }
+  // The strategies are under the header of their catalog folder, with the
+  // short name. The tooltip gives the full name.
+  let folder = null;
   for (const it of v.Items) {
+    const [dir, short] = split(it.Name);
+    if (dir !== folder) {
+      folder = dir;
+      if (dir !== "") {
+        const h = document.createElement("div");
+        h.className = "group-hdr";
+        h.textContent = dir;
+        list.append(h);
+      }
+    }
     const el = document.createElement("div");
-    el.className = "item";
-    el.textContent = it.Label;
+    el.className = "item" + (dir !== "" ? " in-group" : "");
+    el.textContent = short + it.Label.slice(it.Name.length);
+    el.title = it.Label;
     el.dataset.name = it.Name;
     el.addEventListener("click", () => {
       picked = it.Name;
