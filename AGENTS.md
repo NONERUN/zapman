@@ -82,7 +82,7 @@ go test ./internal/spec -run "Golden|Edge" -update
 
 | Команда | Роль |
 |---|---|
-| `go run ./dev/update-zapret` | Официальные zip zapret / zapret2 → `bin/` + `bin/versions.json`; сверка с `sha256sum.txt` релиза. `-dry-run`, `-zapret-tag`, `-zapret2-tag`, `-force`. Останавливает службу `zapret` и winws |
+| `go run ./dev/update-zapret` | Официальные zip zapret / zapret2 → `bin/` + `bin/versions.json`; сверка с `sha256sum.txt` релиза. `-dry-run`, `-zapret-tag`, `-zapret2-tag`, `-force`. Останавливает службу `zapret`, winws и WinDivert |
 | `go run ./dev/import-flowseal` | `general*.bat` из git-ref upstream → `strategies/<origin>/*.json` (`-write`); `-origin flowseal-z1` (по умолчанию, `winws.exe`, `upstream/zapret1`) или `flowseal-z2` (`winws2.exe`, тег `2.0.0-rc2`) |
 | `go run ./dev/upstream-versions` | Сверка `upstream`-тегов стратегий Flowseal с upstream, обоих происхождений или одного (`-origin`, `-write`) |
 | `go run ./dev/dist` | Папка релизного архива из закоммиченного HEAD → `.local/dist/` (`-zip`, `-tag`, `-ref`); список файлов — как в `release.yml`; `-install <папка>` обновляет рабочую папку до сборки через `<папка>\.update` (UAC) |

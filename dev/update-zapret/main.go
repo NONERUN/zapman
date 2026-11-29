@@ -8,7 +8,8 @@
 // Without a tag it takes the latest release. When the tags in
 // bin/versions.json are already the same, it does nothing; -force extracts
 // the files again and writes bin/versions.json again. Before it replaces
-// the files, it stops the zapret service and the winws / winws2 processes.
+// the files, it stops the zapret service, the winws / winws2 processes and
+// the WinDivert drivers (as administrator). It does not start them again.
 package main
 
 import (
@@ -23,13 +24,12 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
 
-	"github.com/NONERUN/zapman/internal/tools/command"
+	"github.com/NONERUN/zapman/internal/service"
 )
 
 // userAgent is the User-Agent of the GitHub requests.
@@ -179,7 +179,9 @@ func run(o options, w io.Writer) error {
 		}
 		sums[s.ID] = parseSums(b)
 	}
-	stopBinLocks(w)
+	if err := freeBin(w); err != nil {
+		return err
+	}
 	files, err := extract(zips, sums, o.Bin, w)
 	if err != nil {
 		return err
@@ -429,8 +431,9 @@ func parseSums(b []byte) map[string]string {
 // and gives the entries of versions.json. sums is source id → parseSums map.
 // An engineFile with Summed must be in the sums of its source, and each entry
 // in the sums must have the same SHA256. All entries are read and compared
-// before bin is changed. extract writes each file through writeFile and
-// then reads it again with fileSHA256.
+// before bin is changed. extract writes all files to a ".part" file first,
+// and only then gives them their names: a write error does not change bin.
+// It reads each file again with fileSHA256.
 func extract(zips map[string]string, sums map[string]map[string]string, bin string, w io.Writer) ([]File, error) {
 	readers := map[string]*zip.ReadCloser{}
 	defer func() {
@@ -467,12 +470,17 @@ func extract(zips map[string]string, sums map[string]map[string]string, bin stri
 		data[i] = b
 		files = append(files, File{Path: ef.Dest, SHA256: sum, Source: ef.Source})
 	}
+	dests := make([]string, len(engineFiles))
 	for i, ef := range engineFiles {
-		dest := filepath.Join(bin, filepath.FromSlash(ef.Dest))
-		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-			return nil, err
-		}
-		if err := writeFile(dest, data[i]); err != nil {
+		dests[i] = filepath.Join(bin, filepath.FromSlash(ef.Dest))
+	}
+	if err := writeParts(dests, data); err != nil {
+		return nil, err
+	}
+	for i, ef := range engineFiles {
+		dest := dests[i]
+		if err := os.Rename(dest+".part", dest); err != nil {
+			removeParts(dests[i:])
 			return nil, err
 		}
 		got, err := fileSHA256(dest)
@@ -485,6 +493,32 @@ func extract(zips map[string]string, sums map[string]map[string]string, bin stri
 		fmt.Fprintf(w, "OK %s  %s\n", ef.Dest, files[i].SHA256)
 	}
 	return files, nil
+}
+
+// writeParts writes data[i] to dests[i]+".part". After an error it removes
+// the parts.
+func writeParts(dests []string, data [][]byte) error {
+	for i, dest := range dests {
+		err := os.MkdirAll(filepath.Dir(dest), 0o755)
+		if err == nil {
+			err = os.WriteFile(dest+".part", data[i], 0o644)
+		}
+		if err != nil {
+			removeParts(dests)
+			return err
+		}
+	}
+	return nil
+}
+
+// removeParts removes the ".part" files of dests. A missing part or a part
+// that is not a file stays.
+func removeParts(dests []string) {
+	for _, dest := range dests {
+		if fi, err := os.Lstat(dest + ".part"); err == nil && fi.Mode().IsRegular() {
+			_ = os.Remove(dest + ".part")
+		}
+	}
 }
 
 // readEntry gives the name (with /) and the data of the zip entry that ends
@@ -506,29 +540,25 @@ func readEntry(z *zip.Reader, suffix string) (string, []byte, error) {
 	return strings.ReplaceAll(f.Name, `\`, "/"), b, nil
 }
 
-// stopBinLocks stops the zapret service and the winws / winws2 processes,
-// so that the files in bin/ can be replaced.
-func stopBinLocks(w io.Writer) {
+// freeBin stops the zapret service, the engine processes and the WinDivert
+// drivers, so that the files in bin/ can be replaced. A loaded driver locks
+// WinDivert64.sys. Without administrator rights it only tells it: when a
+// file is locked, extract gives an error and bin/ does not change.
+func freeBin(w io.Writer) error {
 	if runtime.GOOS != "windows" {
-		return
+		return nil
 	}
-	out, err := exec.Command(command.System32("sc.exe"), "query", "zapret").Output()
-	if err == nil && !strings.Contains(string(out), "STOPPED") {
-		fmt.Fprintln(w, "Stopping zapret service so bin files can be replaced.")
-		_ = exec.Command(command.System32("net.exe"), "stop", "zapret").Run()
+	m := &service.Manager{Host: service.NewHost()}
+	err := m.FreeBin()
+	if errors.Is(err, service.ErrNotElevated) {
+		fmt.Fprintln(w, "Not elevated: the zapret service, winws / winws2 and WinDivert are not stopped.")
+		return nil
 	}
-	running := false
-	for _, name := range []string{"winws.exe", "winws2.exe"} {
-		out, err := exec.Command(command.System32("tasklist.exe"), "/FI", "IMAGENAME eq "+name, "/NH", "/FO", "CSV").Output()
-		if err == nil && strings.Contains(strings.ToLower(string(out)), `"`+name+`"`) {
-			running = true
-		}
+	if err != nil {
+		return fmt.Errorf("stop the engines: %w", err)
 	}
-	if running {
-		fmt.Fprintln(w, "Stopping winws / winws2.")
-		_ = exec.Command(command.System32("taskkill.exe"), "/F", "/IM", "winws.exe", "/IM", "winws2.exe").Run()
-		time.Sleep(500 * time.Millisecond)
-	}
+	fmt.Fprintln(w, "Stopped the zapret service, winws / winws2 and WinDivert. Start them again when the update is done.")
+	return nil
 }
 
 // fileSHA256 gives the SHA256 of a file in bin/ as versions.json has it.
