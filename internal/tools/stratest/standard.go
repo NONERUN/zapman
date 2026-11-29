@@ -186,6 +186,7 @@ func (t *Tester) runStd(ctx context.Context, targets []StdTarget, nameLen int) [
 	t.line("  > Running tests...")
 	wait := time.Duration(t.Settings.StdTimeout*3+5) * time.Second
 	chans := parallel(ctx, len(targets), t.Settings.StdParallel, wait, func(ctx context.Context, i int) stdResult {
+		defer t.targetDone()
 		return t.checkStd(ctx, targets[i])
 	})
 	out := make([]stdResult, 0, len(targets))

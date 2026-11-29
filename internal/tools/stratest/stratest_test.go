@@ -81,11 +81,13 @@ type sink struct {
 	lines   []string
 	results []Result
 	sum     *Summary
+	prog    []Progress
 }
 
-func (s *sink) Line(t string)     { s.mu.Lock(); s.lines = append(s.lines, t); s.mu.Unlock() }
-func (s *sink) Strategy(r Result) { s.results = append(s.results, r) }
-func (s *sink) Summary(x Summary) { s.sum = &x }
+func (s *sink) Line(t string)       { s.mu.Lock(); s.lines = append(s.lines, t); s.mu.Unlock() }
+func (s *sink) Progress(p Progress) { s.mu.Lock(); s.prog = append(s.prog, p); s.mu.Unlock() }
+func (s *sink) Strategy(r Result)   { s.results = append(s.results, r) }
+func (s *sink) Summary(x Summary)   { s.sum = &x }
 
 func (s *sink) has(t *testing.T, line string) {
 	t.Helper()
@@ -205,6 +207,22 @@ func TestStandard(t *testing.T) {
 	if s.sum == nil || s.sum.Best != want.Best || !slices.Equal(s.sum.Rows, want.Rows) {
 		t.Errorf("summary %+v", s.sum)
 	}
+	// Each strategy: the start of the strategy, the start of the engine, and
+	// 18 targets. The engine of "broken" does not start.
+	if len(s.prog) != 20+1+20 {
+		t.Fatalf("progress %d: %+v", len(s.prog), s.prog)
+	}
+	if want := (Progress{Strategy: "broken", N: 2, Of: 3, Steps: 19}); s.prog[20] != want {
+		t.Errorf("progress of broken %+v", s.prog[20])
+	}
+	if want := (Progress{Strategy: "bad", N: 3, Of: 3, Done: 19, Steps: 19}); s.prog[40] != want {
+		t.Errorf("last progress %+v", s.prog[40])
+	}
+	for i, p := range s.prog[23:41] {
+		if p.Done != i+2 {
+			t.Errorf("progress %d done %d", 23+i, p.Done)
+		}
+	}
 	if sys.tsCalls != 3 || e.stops != 2 || e.stopAll != 4 {
 		t.Errorf("timestamps %d stops %d stopAll %d", sys.tsCalls, e.stops, e.stopAll)
 	}
@@ -259,6 +277,9 @@ func TestDPI(t *testing.T) {
 	}
 	if want := (Target{Name: "US.CF-01", HTTP: "OK", TLS12: "LIKELY_BLOCKED", TLS13: "OK"}); s.results[1].Targets[0] != want {
 		t.Errorf("target %+v", s.results[1].Targets[0])
+	}
+	if want := (Progress{Strategy: "bad", N: 2, Of: 2, Done: 3, Steps: 3}); len(s.prog) != 8 || s.prog[7] != want {
+		t.Errorf("progress %+v", s.prog)
 	}
 	if s.sum.Type != DPI || s.sum.Rows[1] != (SumRow{Name: "bad", OK: 4, Blocked: 2}) {
 		t.Errorf("summary %+v", s.sum)

@@ -114,6 +114,10 @@ textarea {
 .page .foot { display: flex; justify-content: flex-end; gap: 6px; }
 
 progress { width: 100%; height: 18px; }
+/* The status lines and the bars of the tests window keep their height. */
+.page .status { flex: none; min-height: 1.3em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.page .keep { flex: none; }
+progress.step { height: 8px; }
 
 /* The groups of the tests window. */
 .box {
@@ -138,7 +142,11 @@ progress { width: 100%; height: 18px; }
 
 .tabs { display: flex; gap: 6px; min-height: 0; }
 .tabs .tablist {
-  flex: 0 0 180px;
+  flex: none;
+  width: 220px;
+  min-width: 120px;
+  max-width: 60%;
+  resize: horizontal;
   overflow-y: auto;
   background: #fff;
   border: 1px solid #828790;
@@ -146,6 +154,12 @@ progress { width: 100%; height: 18px; }
 .tabs .tablist .item { padding: 2px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .tabs .tablist .item.sel { background: #cce8ff; }
 .tabs .tablist .item.bad { color: firebrick; }
+.tabs .tablist .item.sum { font-weight: 600; border-bottom: 1px solid #d9d9d9; }
+.tabs .tablist .group-hdr { padding: 4px 6px 1px; color: dimgray; font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tabs .pane-head { padding: 4px 6px; font-weight: 600; overflow-wrap: anywhere; }
+.tabs .pane-head:empty { display: none; }
+/* In the summary, the long names wrap. */
+.tabs .pane td:first-child { white-space: normal; overflow-wrap: anywhere; }
 .tabs .pane { flex: 1 1 auto; overflow: auto; background: #fff; border: 1px solid #828790; }
 
 table { border-collapse: collapse; width: 100%; background: #fff; }

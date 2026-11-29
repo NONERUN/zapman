@@ -63,9 +63,11 @@ type sinkRec struct {
 	lines   []string
 	results []backend.TestResult
 	sums    []backend.TestSummary
+	prog    []backend.TestProgress
 }
 
 func (s *sinkRec) Line(text string)                { s.lines = append(s.lines, text) }
+func (s *sinkRec) Progress(p backend.TestProgress) { s.prog = append(s.prog, p) }
 func (s *sinkRec) Strategy(r backend.TestResult)   { s.results = append(s.results, r) }
 func (s *sinkRec) Summary(sum backend.TestSummary) { s.sums = append(s.sums, sum) }
 
@@ -195,6 +197,7 @@ func TestRunTestsSink(t *testing.T) {
 	e, _, ft := wiredEnv(t)
 	ft.feed = func(s stratest.Sink) {
 		s.Line("head")
+		s.Progress(stratest.Progress{Strategy: "a", N: 1, Of: 2, Done: 1, Steps: 3})
 		s.Strategy(stratest.Result{Name: "a", Kind: stratest.KindFail, Error: "bad"})
 		s.Strategy(stratest.Result{Name: "b", Kind: string(stratest.Standard), Targets: []stratest.Target{
 			{Name: "x", HTTP: "OK", TLS12: "ERROR", TLS13: "UNSUP", Ping: "12ms"},
@@ -211,7 +214,8 @@ func TestRunTestsSink(t *testing.T) {
 		{Name: "a", Kind: "fail", Error: "bad"},
 		{Name: "b", Kind: "standard", Targets: []backend.TestTarget{{Name: "x", HTTP: "OK", TLS12: "ERROR", TLS13: "UNSUP", Ping: "12ms"}}},
 	}
-	if !slices.Equal(rec.lines, []string{"head"}) || len(rec.results) != 2 || len(rec.sums) != 1 {
+	if !slices.Equal(rec.lines, []string{"head"}) || len(rec.results) != 2 || len(rec.sums) != 1 ||
+		!slices.Equal(rec.prog, []backend.TestProgress{{Strategy: "a", N: 1, Of: 2, Done: 1, Steps: 3}}) {
 		t.Fatalf("sink: %+v", rec)
 	}
 	for i := range want {

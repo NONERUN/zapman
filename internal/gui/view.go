@@ -415,22 +415,6 @@ func summaryTable(lang string, s backend.TestSummary) Table {
 	return tb
 }
 
-var reTestStep = regexp.MustCompile(`\[(\d+)/(\d+)\]`)
-
-// testStep finds "[n/m]" in a test line.
-func testStep(line string) (n, m int, ok bool) {
-	sm := reTestStep.FindStringSubmatch(line)
-	if sm == nil {
-		return 0, 0, false
-	}
-	n, err1 := strconv.Atoi(sm[1])
-	m, err2 := strconv.Atoi(sm[2])
-	if err1 != nil || err2 != nil || m <= 0 {
-		return 0, 0, false
-	}
-	return n, m, true
-}
-
 // fakeSlot is the combo box of a fake slot.
 type fakeSlot struct {
 	Items    []string

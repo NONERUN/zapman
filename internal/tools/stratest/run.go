@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -22,12 +23,31 @@ type record struct {
 // runState is the state of a run.
 type runState struct {
 	sink Sink
+	// mu keeps prog: the targets end in more than one goroutine.
+	mu   sync.Mutex
+	prog Progress
 }
 
 func (t *Tester) line(s string) {
 	if t.out != nil {
 		t.out.sink.Line(s)
 	}
+}
+
+// progress sets the stage of the strategy with set and sends it to the sink.
+func (t *Tester) progress(set func(p *Progress)) {
+	if t.out == nil {
+		return
+	}
+	t.out.mu.Lock()
+	defer t.out.mu.Unlock()
+	set(&t.out.prog)
+	t.out.sink.Progress(t.out.prog)
+}
+
+// targetDone adds the end of one target to the stage of the strategy.
+func (t *Tester) targetDone() {
+	t.progress(func(p *Progress) { p.Done = min(p.Done+1, p.Steps) })
 }
 
 // Run runs the tests of req. The log, the results and the summary go to
@@ -119,12 +139,17 @@ func (t *Tester) Run(ctx context.Context, req Request, sink Sink) error {
 	defer t.stopAll()
 	t.line("[WARNING] Tests may take several minutes to complete. Please wait...")
 
+	steps := 1 + len(stdTargets)
+	if req.Type == DPI {
+		steps = 1 + len(dpiTargets)
+	}
 	var recs []record
 	for i, name := range names {
 		if err := ctx.Err(); err != nil {
 			t.line("[INFO] Tests cancelled.")
 			return err
 		}
+		t.progress(func(p *Progress) { *p = Progress{Strategy: name, N: i + 1, Of: len(names), Steps: steps} })
 		t.line("")
 		t.line("------------------------------------------------------------")
 		t.line(fmt.Sprintf("  [%d/%d] %s", i+1, len(names), name))
@@ -147,6 +172,7 @@ func (t *Tester) Run(ctx context.Context, req Request, sink Sink) error {
 			sink.Strategy(Result{Name: name, Kind: KindFail, Error: rec.err})
 			continue
 		}
+		t.progress(func(p *Progress) { p.Done = 1 })
 		rec := record{name: name, kind: string(req.Type)}
 		res := Result{Name: name, Kind: string(req.Type)}
 		if req.Type == Standard {

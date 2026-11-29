@@ -265,6 +265,10 @@ type testSink struct{ s backend.TestSink }
 
 func (t testSink) Line(text string) { t.s.Line(text) }
 
+func (t testSink) Progress(p stratest.Progress) {
+	t.s.Progress(backend.TestProgress{Strategy: p.Strategy, N: p.N, Of: p.Of, Done: p.Done, Steps: p.Steps})
+}
+
 func (t testSink) Strategy(r stratest.Result) {
 	out := backend.TestResult{Name: r.Name, Kind: r.Kind, Error: r.Error}
 	for _, g := range r.Targets {
