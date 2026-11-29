@@ -633,7 +633,12 @@ func (m *Manager) startOnce() (uint32, error) {
 		return 0, fmt.Errorf("start the zapret service: %w", err)
 	}
 	if err := m.waitState(Name, Running, or(m.StartTimeout, 15*time.Second)); err != nil {
-		return m.exitCode(), err
+		// Only a stopped service has the exit code of this start. After a
+		// timeout the code is from an earlier run.
+		if ss, qerr := m.Host.Query(Name); qerr == nil && ss.State == Stopped {
+			return ss.ExitCode, err
+		}
+		return 0, err
 	}
 	m.sleep(or(m.Settle, 2*time.Second))
 	ss, err := m.Host.Query(Name)

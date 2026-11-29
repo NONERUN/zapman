@@ -54,6 +54,8 @@ type fakeHost struct {
 	// stopped with this code; else the status does not change.
 	startErr     error
 	startErrCode uint32
+	// startPending: Start leaves the service in StartPending.
+	startPending bool
 }
 
 func newFake() *fakeHost {
@@ -155,6 +157,10 @@ func (h *fakeHost) Start(name string) error {
 	}
 	if code != 0 {
 		s.status = ServiceStatus{State: Stopped, ExitCode: code}
+		return nil
+	}
+	if h.startPending {
+		s.status.State = StartPending
 		return nil
 	}
 	s.status = ServiceStatus{State: Running}
@@ -658,6 +664,23 @@ func TestStartFailsExitCode(t *testing.T) {
 	err = m.Start()
 	if err == nil || !strings.Contains(err.Error(), "0x00000007") {
 		t.Fatalf("new code: %v", err)
+	}
+}
+
+// TestStartTimeoutOldCode: the service stays in StartPending, and the exit
+// code is STATUS_DLL_INIT_FAILED from an earlier run. Start gives the
+// timeout and does not start the service a second time.
+func TestStartTimeoutOldCode(t *testing.T) {
+	h := newFake()
+	h.add(Name, Stopped, oldRecord()).status.ExitCode = engine.StatusDLLInitFailed
+	h.startPending = true
+	m := newManager(h)
+	err := m.Start()
+	if err == nil || !strings.Contains(err.Error(), "not running") {
+		t.Fatalf("got %v", err)
+	}
+	if n := strings.Count(strings.Join(h.log, "\n"), "start "+Name); n != 1 {
+		t.Errorf("%d starts, log %v", n, h.log)
 	}
 }
 
