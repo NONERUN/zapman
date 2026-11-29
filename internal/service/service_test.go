@@ -173,6 +173,9 @@ func (h *fakeHost) Stop(name string) error {
 	if err != nil {
 		return err
 	}
+	if s.status.State == StartPending {
+		return errors.New("ERROR_SERVICE_CANNOT_ACCEPT_CTRL")
+	}
 	s.status.State = Stopped
 	if name == h.goneOnStop {
 		delete(h.services, name)
@@ -221,6 +224,10 @@ func (h *fakeHost) KillEngines() (int, error) {
 	h.log = append(h.log, "kill")
 	if h.killFails {
 		return 0, errors.New("access denied")
+	}
+	// The SCM stops a service when its process stops.
+	if s := h.services[Name]; s != nil && s.status.State == StartPending {
+		s.status.State = Stopped
 	}
 	n := h.engines
 	h.engines = 0
@@ -681,6 +688,20 @@ func TestStartTimeoutOldCode(t *testing.T) {
 	}
 	if n := strings.Count(strings.Join(h.log, "\n"), "start "+Name); n != 1 {
 		t.Errorf("%d starts, log %v", n, h.log)
+	}
+}
+
+// TestStopStartPending: a service in StartPending does not accept the stop
+// control. Stop stops the engine process, and then the service is stopped.
+func TestStopStartPending(t *testing.T) {
+	h := newFake()
+	h.add(Name, StartPending, oldRecord())
+	m := newManager(h)
+	if err := m.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	if s := h.services[Name]; s.status.State != Stopped || !slices.Contains(h.log, "kill") {
+		t.Errorf("state %v, log %v", s.status.State, h.log)
 	}
 }
 

@@ -720,7 +720,8 @@ func (m *Manager) Start() error {
 }
 
 // Stop stops the service and waits until it is stopped. It does not stop
-// an engine of a foreground run.
+// an engine of a foreground run, but when the service is in StartPending:
+// then Stop stops all engine processes.
 func (m *Manager) Stop() error {
 	if !m.Host.Elevated() {
 		return ErrNotElevated
@@ -770,6 +771,15 @@ func (m *Manager) stopAndWait(name string) error {
 	}
 	if ss.State == Stopped {
 		return nil
+	}
+	// A service in StartPending does not accept the stop control
+	// (ERROR_SERVICE_CANNOT_ACCEPT_CTRL). Stop the engine process: then the
+	// SCM sets the service to stopped.
+	if ss.State == StartPending && name == Name {
+		if _, err := m.Host.KillEngines(); err != nil {
+			return fmt.Errorf("stop the engine processes: %w", err)
+		}
+		return m.waitState(name, Stopped, or(m.StopTimeout, 8*time.Second))
 	}
 	// A service can go while it stops: the WinDivert driver deletes its
 	// service when it unloads. A service that is gone is stopped.
