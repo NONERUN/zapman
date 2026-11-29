@@ -394,6 +394,7 @@ func (a *App) refresh() {
 	}
 	// The next error after a status that works goes to the journal again.
 	a.refreshErr = false
+	exit := st.RunExit
 	a.status = st
 	if ipErr == nil {
 		a.ipset = mode
@@ -402,6 +403,9 @@ func (a *App) refresh() {
 	tray := a.settings.TrayWatch
 	_, alert := a.iconLocked()
 	a.mu.Unlock()
+	if exit != "" {
+		a.logLine(a.t("RunExited", exit))
+	}
 	a.syncIcon()
 	a.shell.SetTray(trayView(lang, st, alert), tray)
 	a.emit(EvMain)

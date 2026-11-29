@@ -115,7 +115,8 @@ func (b *Backend) RemoveServices(context.Context) error {
 
 // Run implements backend.Backend. It stops the service and all engine
 // processes, turns on the TCP timestamps and starts the engine. The Backend
-// keeps the process: Stop stops it.
+// keeps the process: Stop stops it. When the engine does not start, the
+// service starts again if it ran.
 func (b *Backend) Run(ctx context.Context, name string, e spec.Engine) error {
 	b.op.Lock()
 	defer b.op.Unlock()
@@ -126,6 +127,8 @@ func (b *Backend) Run(ctx context.Context, name string, e spec.Engine) error {
 	if err != nil {
 		return err
 	}
+	ss, qerr := b.mgr.Host.Query(service.Name)
+	svcRan := qerr == nil && ss.State == service.Running
 	if err := b.stopEngines(); err != nil {
 		return err
 	}
@@ -134,12 +137,29 @@ func (b *Backend) Run(ctx context.Context, name string, e spec.Engine) error {
 	}
 	r, err := b.runner.Run(bd)
 	if err != nil {
-		return backend.Msg("EngineStartFailText", filepath.Base(bd.Exe), err.Error())
+		err = backend.Msg("EngineStartFailText", filepath.Base(bd.Exe), err.Error())
+		// Do not leave the computer without the bypass: start the service
+		// that ran before again.
+		if svcRan {
+			if serr := b.mgr.Start(); serr != nil {
+				err = errors.Join(err, mapErr(serr))
+			}
+		}
+		return err
 	}
 	b.mu.Lock()
 	b.run, b.runName, b.runEngine = r, name, e
 	b.mu.Unlock()
-	return b.keepSelection(name, e)
+	return notSaved(b.keepSelection(name, e))
+}
+
+// notSaved gives SelectionNotSaved for an error of keepSelection: the engine
+// runs, only the choice is not in user\config.json.
+func notSaved(err error) error {
+	if err == nil {
+		return nil
+	}
+	return backend.Msg(backend.SelectionNotSaved, err.Error())
 }
 
 // Install implements backend.Backend. service.Manager.Install stops the
@@ -150,7 +170,7 @@ func (b *Backend) Install(ctx context.Context, name string, e spec.Engine) error
 	if err := b.install(ctx, name, e); err != nil {
 		return err
 	}
-	return b.keepSelection(name, e)
+	return notSaved(b.keepSelection(name, e))
 }
 
 func (b *Backend) install(ctx context.Context, name string, e spec.Engine) error {

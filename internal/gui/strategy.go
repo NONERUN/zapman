@@ -141,7 +141,7 @@ func (a *App) StrategyRun(name, engine string) {
 			return
 		}
 		a.action("BtnRunSelected", func(ctx context.Context) error {
-			if err := a.be.Run(ctx, name, e); err != nil {
+			if err := a.warnNotSaved(a.be.Run(ctx, name, e)); err != nil {
 				return err
 			}
 			a.reloadSettings()
@@ -166,7 +166,7 @@ func (a *App) StrategyInstall(name, engine string) {
 			return
 		}
 		done := a.action("BtnInstall", func(ctx context.Context) error {
-			if err := a.be.Install(ctx, name, e); err != nil {
+			if err := a.warnNotSaved(a.be.Install(ctx, name, e)); err != nil {
 				return err
 			}
 			a.reloadSettings()
