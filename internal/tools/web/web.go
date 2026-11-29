@@ -172,17 +172,22 @@ func (c *Client) DownloadIPSet(ctx context.Context, dst string, p Progress) erro
 // a prefix (1.2.3.0/24). It ignores empty lines and lines that start with #.
 func checkIPSet(body []byte) error {
 	body = bytes.TrimPrefix(body, []byte("\xef\xbb\xbf"))
+	n := 0
 	for i, line := range strings.Split(string(body), "\n") {
 		s := strings.TrimSpace(line)
 		if s == "" || strings.HasPrefix(s, "#") {
 			continue
 		}
+		n++
 		if _, err := netip.ParsePrefix(s); err == nil {
 			continue
 		}
 		if _, err := netip.ParseAddr(s); err != nil {
 			return fmt.Errorf("the downloaded ipset: line %d is not an IP address or a prefix: %q", i+1, s)
 		}
+	}
+	if n == 0 {
+		return errors.New("the downloaded ipset has no IP addresses")
 	}
 	return nil
 }

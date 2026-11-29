@@ -56,7 +56,10 @@ func (t *Tester) Run(ctx context.Context, req Request, sink Sink) error {
 	} else {
 		t.line("[OK] curl.exe found")
 	}
-	if on, err := t.System.ServiceInstalled(); err == nil && on {
+	if on, err := t.System.ServiceInstalled(); err != nil {
+		t.line("[ERROR] Check the Windows service 'zapret': " + err.Error())
+		bad = true
+	} else if on {
 		t.line("[ERROR] Windows service 'zapret' is installed")
 		t.line("         Remove the service before running tests")
 		bad = true
@@ -126,7 +129,11 @@ func (t *Tester) Run(ctx context.Context, req Request, sink Sink) error {
 		t.line("------------------------------------------------------------")
 		t.line(fmt.Sprintf("  [%d/%d] %s", i+1, len(names), name))
 		t.line("------------------------------------------------------------")
-		t.stopAll()
+		// A strategy that still runs changes the results of the next one.
+		if err := t.Engine.StopAll(); err != nil {
+			t.line("[ERROR] Stop the engines: " + err.Error())
+			return err
+		}
 		t.line(fmt.Sprintf("  > Starting config (%s)...", req.Engine))
 		run, err := t.start(ctx, name, req)
 		if err != nil {
@@ -153,7 +160,9 @@ func (t *Tester) Run(ctx context.Context, req Request, sink Sink) error {
 				res.Targets = append(res.Targets, rec.dpi[i].Target())
 			}
 		}
-		_ = run.Stop()
+		if err := run.Stop(); err != nil {
+			t.line("  > [WARN] Stop the config: " + err.Error())
+		}
 		if cerr := ctx.Err(); cerr != nil {
 			t.line("[INFO] Tests cancelled.")
 			return cerr
