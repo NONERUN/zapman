@@ -420,7 +420,10 @@ func (b *Backend) Status(context.Context) (backend.Status, error) {
 	case svc.Engine != "":
 		st.BypassName = backend.ExeName(svc.Engine)
 	default:
+		// A read during config.Save can make its rename fail on Windows.
+		b.cfg.Lock()
 		c, _ := b.loadConfig()
+		b.cfg.Unlock()
 		e := c.Engine
 		if e == "" {
 			e = spec.Winws
