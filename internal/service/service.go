@@ -60,6 +60,11 @@ var (
 	// adds the service name before it.
 	ErrNotInstalled = errors.New("the service is not installed")
 	ErrNotElevated  = errors.New("administrator rights are necessary to change the zapret service. Start zapman as administrator")
+	// ErrDeletePending: the service is marked for delete, but it is still
+	// there. An open handle (for example of the Services window) keeps it.
+	// The service goes when the handle closes; until then it cannot be made
+	// again.
+	ErrDeletePending = errors.New("the service is marked for delete")
 )
 
 // State is the state of a service. The values are the SERVICE_* values of
@@ -471,7 +476,9 @@ func (m *Manager) Install(p Plan) error {
 
 // keepOld puts the old service back after the error err of a step before
 // Install makes the new service. When the old service is still there,
-// keepOld starts it if it ran; when it is gone, keepOld makes it again.
+// keepOld starts it if it ran; when it is gone, keepOld makes it again. A
+// service that is marked for delete (ErrDeletePending) is also gone: Query
+// still finds it, but it cannot start. Then restore waits for it again.
 func (m *Manager) keepOld(old *Snapshot, err error) error {
 	if !old.Installed {
 		return err
@@ -479,7 +486,7 @@ func (m *Manager) keepOld(old *Snapshot, err error) error {
 	var rerr error
 	ss, qerr := m.Host.Query(Name)
 	switch {
-	case errors.Is(qerr, ErrNotInstalled):
+	case errors.Is(qerr, ErrNotInstalled) || errors.Is(err, ErrDeletePending):
 		rerr = m.restore(old)
 	case qerr != nil:
 		rerr = qerr
@@ -792,7 +799,7 @@ func (m *Manager) deleteAndWait(name string) error {
 			return err
 		}
 		if !m.now().Before(end) {
-			return fmt.Errorf("the %s service is still there after the delete. Close the Services window and try again", name)
+			return fmt.Errorf("the %s service is still there after the delete. Close the Services window and try again: %w", name, ErrDeletePending)
 		}
 		m.sleep(or(m.Poll, 250*time.Millisecond))
 	}

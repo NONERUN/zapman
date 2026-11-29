@@ -140,6 +140,9 @@ func (h *fakeHost) Start(name string) error {
 	if err != nil {
 		return err
 	}
+	if s.gone >= 0 {
+		return errors.New("ERROR_SERVICE_MARKED_FOR_DELETE")
+	}
 	if h.startErr != nil {
 		if h.startErrCode != 0 {
 			s.status = ServiceStatus{State: Stopped, ExitCode: h.startErrCode}
@@ -587,8 +590,25 @@ func TestDeleteTimeout(t *testing.T) {
 	h := newFake()
 	h.add(Name, Stopped, oldRecord()).gone = 1 << 30
 	m := newManager(h)
-	if err := m.Remove(); err == nil || !strings.Contains(err.Error(), "still there") {
+	if err := m.Remove(); !errors.Is(err, ErrDeletePending) || !strings.Contains(err.Error(), "still there") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// TestInstallDeletePending: the delete of the old service waits too long (a
+// handle keeps the service). The old service cannot start, but it goes
+// later: Install waits for it again and makes it again.
+func TestInstallDeletePending(t *testing.T) {
+	h := newFake()
+	h.add(Name, Running, oldRecord()).gone = 40
+	m := newManager(h)
+	err := m.Install(testPlan())
+	if !errors.Is(err, ErrDeletePending) || strings.Contains(err.Error(), "restore") {
+		t.Fatalf("got %v", err)
+	}
+	s := h.services[Name]
+	if s == nil || s.gone >= 0 || s.status.State != Running || s.rec.ImagePath != oldRecord().ImagePath {
+		t.Fatalf("the old service is not back: %+v, log %v", s, h.log)
 	}
 }
 

@@ -738,6 +738,30 @@ func TestSuspendRemoveFails(t *testing.T) {
 	}
 }
 
+// TestSuspendRestoreFails: Remove fails after the service is gone, and the
+// service does not start again. SuspendService gives the snapshot with the
+// error: a restore later makes the service again.
+func TestSuspendRestoreFails(t *testing.T) {
+	e := newEnv(t)
+	if err := e.b.Install(ctx, testStrategy, spec.Winws); err != nil {
+		t.Fatal(err)
+	}
+	e.h.deleteErr = map[string]error{service.DriverServices[0]: errors.New("driver is locked")}
+	e.h.startErr = errors.New("access is denied")
+	snap, err := e.b.SuspendService(ctx)
+	if err == nil || !snap.Installed || snap.Strategy != testStrategy {
+		t.Fatalf("got %+v, %v", snap, err)
+	}
+	e.h.startErr = nil
+	if err := e.b.RestoreService(ctx, snap); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := e.b.Status(ctx)
+	if st.Service != backend.ServiceRunning || st.Installed != testStrategy {
+		t.Errorf("the service is not back: %+v", st)
+	}
+}
+
 func TestInstallFailText(t *testing.T) {
 	e := newEnv(t)
 	e.h.startErr = errors.New("access is denied by the antivirus")

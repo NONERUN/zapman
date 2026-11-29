@@ -176,15 +176,17 @@ func (w *wired) RunTests(ctx context.Context, req backend.TestRequest, sink back
 	b.mu.Lock()
 	runEngine := b.runEngine
 	b.mu.Unlock()
-	snap, err := b.suspend()
-	if err != nil {
-		return err
-	}
+	// suspend can stop the process of Run and then fail: start it again
+	// also then.
 	if runName != "" {
 		defer func() { err = errors.Join(err, b.restart(bg, runName, runEngine)) }()
 	}
+	snap, err := b.suspend()
 	if s, ok := snap.Data.(service.Snapshot); ok && snap.Installed {
 		defer func() { err = errors.Join(err, b.restore(&s)) }()
+	}
+	if err != nil {
+		return err
 	}
 	// Stop the process of Run also when no service was there.
 	if err := b.stopRun(); err != nil {

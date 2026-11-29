@@ -169,14 +169,17 @@ func (b *Backend) install(ctx context.Context, name string, e spec.Engine) error
 
 // SuspendService implements backend.Backend. It keeps an exact copy of the
 // zapret service (also of a service of an other program) and then removes
-// the service and the WinDivert drivers.
+// the service and the WinDivert drivers. On an error the snapshot is empty,
+// but when the service is gone and could not be made again.
 func (b *Backend) SuspendService(context.Context) (backend.ServiceSnapshot, error) {
 	b.op.Lock()
 	defer b.op.Unlock()
 	return b.suspend()
 }
 
-// suspend is SuspendService. The caller holds b.op.
+// suspend is SuspendService. The caller holds b.op. On an error the snapshot
+// is empty, but when the service is gone and the restore failed: then the
+// snapshot is there and the caller must restore it.
 func (b *Backend) suspend() (backend.ServiceSnapshot, error) {
 	if err := b.elevated(); err != nil {
 		return backend.ServiceSnapshot{}, err
@@ -197,10 +200,10 @@ func (b *Backend) suspend() (backend.ServiceSnapshot, error) {
 	}
 	if err := b.mgr.Remove(); err != nil {
 		// Remove can fail after the service is gone, for example on a
-		// driver. The caller gets no snapshot, thus make the service
-		// again here.
+		// driver. Make the service again here. When that also fails, the
+		// caller gets the snapshot with the error and can restore later.
 		if rerr := b.restore(&s); rerr != nil {
-			return backend.ServiceSnapshot{}, errors.Join(mapErr(err), rerr)
+			return snap, errors.Join(mapErr(err), rerr)
 		}
 		return backend.ServiceSnapshot{}, mapErr(err)
 	}
