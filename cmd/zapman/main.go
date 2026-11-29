@@ -32,6 +32,7 @@ import (
 	"github.com/NONERUN/zapman/internal/engine"
 	"github.com/NONERUN/zapman/internal/gui"
 	"github.com/NONERUN/zapman/internal/gui/backend"
+	"github.com/NONERUN/zapman/internal/webview2"
 )
 
 // rsrc_windows_amd64.syso has the icon, the manifest (admin rights, common
@@ -54,6 +55,11 @@ func main() {
 }
 
 func run() error {
+	// Before all: the child processes (the update, the takeover start) get
+	// the clean environment too.
+	if err := webview2.ClearEnv(); err != nil {
+		return err
+	}
 	tray := flag.Bool(trayFlag[2:], false, "start in the tray, with the main window hidden")
 	root := flag.String("root", "", "the folder with bin, strategies, lists and user (default: the folder of zapman.exe)")
 	useFake := flag.Bool("fake", false, "use the in-memory fake backend: no admin rights, no changes to the system")
