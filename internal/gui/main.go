@@ -172,15 +172,16 @@ func (a *App) SetGameFilter(idx int) {
 			a.fail(err)
 			return
 		}
-		a.afterGameChange("GameHintInstall", "GameHintRerun", "FilterNeedInstall")
+		a.afterGameChange("GameHintInstall", "GameHintRerun", "FilterNeedRerun", "FilterNeedInstall")
 	})
 }
 
 // afterGameChange tells how to apply a change of the game rules. With a
 // service of a strategy of the catalog, it can install the same strategy
 // with the same engine again. For an other service, the journal tells to
-// install the service again.
-func (a *App) afterGameChange(hintInstall, hintRerun, askKey string) {
+// install the service again. Without a service, a message box (rerunKey)
+// shows only when a bypass runs: else the next Run takes the change.
+func (a *App) afterGameChange(hintInstall, hintRerun, rerunKey, askKey string) {
 	svc := a.hasService()
 	if svc {
 		a.logLine(a.t(hintInstall))
@@ -189,7 +190,9 @@ func (a *App) afterGameChange(hintInstall, hintRerun, askKey string) {
 	}
 	a.emit(EvMain)
 	if !svc {
-		a.shell.Info(a.t("FilterNeedRerun"))
+		if a.statusNow().BypassRunning {
+			a.shell.Info(a.t(rerunKey))
+		}
 		return
 	}
 	a.mu.Lock()
@@ -263,6 +266,10 @@ func (a *App) SetAutoUpdate(on bool) {
 // it changes the task first; when the task fails, the box does not change.
 func (a *App) SetTrayWatch(on bool) {
 	a.goTask(func() {
+		// Two fast clicks: the task and the box change in the order of
+		// the clicks.
+		a.trayMu.Lock()
+		defer a.trayMu.Unlock()
 		if err := a.be.SetTrayAtLogon(a.ctx, on); err != nil {
 			a.fail(backend.Msg("TrayTaskFail", a.errText(err)))
 			a.emit(EvMain)
@@ -316,7 +323,7 @@ func (a *App) ClickHosts() {
 				return nil
 			}
 			if err != nil {
-				return backend.Msg("HostsFail")
+				return backend.Msg("HostsFail", a.errText(err))
 			}
 			if !hc.NeedsUpdate {
 				a.shell.Info(a.t("HostsOk"))
@@ -395,8 +402,11 @@ func (a *App) TrayOpen() {
 	a.shell.OpenWindow(WinMain, a.t("AppTitle", a.be.Version().App))
 }
 
-// TrayStart starts the service from the tray menu.
-func (a *App) TrayStart() { a.goTask(a.startService) }
+// TrayStart starts the service from the tray menu. As the buttons of the
+// main window, it does nothing when an other flow runs (for example the
+// tests).
+func (a *App) TrayStart() { a.goFlow(a.startService) }
 
-// TrayStop stops the bypass from the tray menu.
-func (a *App) TrayStop() { a.goTask(a.stopBypass) }
+// TrayStop stops the bypass from the tray menu. It does nothing when an
+// other flow runs.
+func (a *App) TrayStop() { a.goFlow(a.stopBypass) }

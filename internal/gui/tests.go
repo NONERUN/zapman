@@ -74,8 +74,11 @@ func (a *App) testsFlow(e spec.Engine) {
 	if a.hasService() {
 		a.logLine(a.t("TestsNeedNoService"))
 	}
-	a.testsRun(*choice)
-	a.logLine(a.t("TestsFinished"))
+	if a.testsRun(*choice) {
+		a.logLine(a.t("TestsCancelled"))
+	} else {
+		a.logLine(a.t("TestsFinished"))
+	}
 }
 
 // testsSetup shows the Run Tests dialog, as Show-GuiTestsSetup does. It
@@ -146,8 +149,8 @@ func (a *App) TestsStart(typ string, names []string) {
 }
 
 // testsRun opens the tests window, runs the tests and waits until the user
-// closes the window.
-func (a *App) testsRun(c setupChoice) {
+// closes the window. It gives true when the user cancelled the tests.
+func (a *App) testsRun(c setupChoice) (cancelled bool) {
 	ctx, cancel := context.WithCancel(a.ctx)
 	defer cancel()
 	a.mu.Lock()
@@ -160,13 +163,16 @@ func (a *App) testsRun(c setupChoice) {
 	a.mu.Unlock()
 	d := a.openDialog(WinTests, "TestsTitle")
 	if d == nil {
-		return
+		return false
 	}
 	err := a.be.RunTests(ctx, backend.TestRequest{Type: c.typ, Strategies: c.names, Engine: e}, testSink{a})
 	a.mu.Lock()
 	ts := &a.tests
-	if err != nil && !isCancel(err) {
-		ts.view.Head += a.errText(err) + "\n"
+	text := ""
+	if err := withoutCancel(err); err != nil {
+		text = a.errTextLocked(err)
+		ts.view.Head += text + "\n"
+		a.lastError = text
 	}
 	ts.running = false
 	ts.view.Done = true
@@ -174,15 +180,20 @@ func (a *App) testsRun(c setupChoice) {
 		ts.view.Max = 1
 	}
 	ts.view.Value = ts.view.Max
-	if ts.cancelled {
+	cancelled = ts.cancelled
+	if cancelled {
 		ts.view.Status = a.tLocked("TestsCancelledShort")
 	} else {
 		ts.view.Status = a.tLocked("TestsFinishedLog")
 	}
 	a.mu.Unlock()
+	if text != "" {
+		a.logLine(text)
+	}
 	a.emit(EvTests)
 	a.waitDialog(WinTests, d)
 	a.refresh()
+	return cancelled
 }
 
 // testsCancel cancels the tests when they run. It gives false when they do

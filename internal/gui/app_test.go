@@ -1,6 +1,8 @@
 package gui
 
 import (
+	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -581,6 +583,34 @@ func TestTestsCloseCancels(t *testing.T) {
 	}
 }
 
+// TestTestsError checks that a RunTests error does not freeze the GUI, and
+// that the error goes to the tests window, the journal and the banner. A
+// restore error that is joined with a cancel is not hidden.
+func TestTestsError(t *testing.T) {
+	a, f, sh := start(t, nil)
+	f.FailNext("RunTests", errors.Join(context.Canceled, backend.Msg("NoStrategies")))
+	sh.on(WinStrategy, func() { a.StrategyTests(string(spec.Winws)) })
+	sh.on(WinTestsSetup, func() { a.TestsStart("standard", []string{"flowseal-z1/general"}) })
+	sh.on(WinTests, func() {
+		go func() {
+			eventually(t, func() bool { return a.TestsView().Done })
+			a.CloseDialog(WinTests)
+		}()
+	})
+	a.ClickStrategy()
+	a.wait()
+	want := en("NoStrategies")
+	if v := a.TestsView(); !strings.Contains(v.Head, want) {
+		t.Errorf("head = %q", v.Head)
+	}
+	if s := a.StatusText(); !strings.Contains(s, want) || !strings.Contains(s, en("TestsFinished")) {
+		t.Errorf("journal:\n%s", s)
+	}
+	if b := a.Main().Status.Banner.Text; b != en("BannerLastError") {
+		t.Errorf("banner = %q", b)
+	}
+}
+
 func TestTestsNeedOne(t *testing.T) {
 	a, f, sh := start(t, nil)
 	sh.on(WinStrategy, func() { a.StrategyTests(string(spec.Winws)) })
@@ -653,7 +683,7 @@ func TestHostsNeedsUpdate(t *testing.T) {
 	f.FailNext("CheckHosts", errSample)
 	a.ClickHosts()
 	a.wait()
-	if got := sh.get(&sh.errors); !slices.Equal(got, []string{en("HostsFail")}) {
+	if got := sh.get(&sh.errors); !slices.Equal(got, []string{en("HostsFail", errSample)}) {
 		t.Errorf("errors = %q", got)
 	}
 }
@@ -770,7 +800,8 @@ func TestGamesNoChange(t *testing.T) {
 }
 
 func TestGamesApply(t *testing.T) {
-	a, f, sh := start(t, nil)
+	// A bypass of Run: the change needs a new Run, thus a message box.
+	a, f, sh := start(t, func(f *backend.Fake) { f.Update(func(d *backend.FakeData) { d.Status.BypassRunning = true }) })
 	sh.on(WinGames, func() {
 		v := a.GamesView()
 		if len(v) != 2 || v[0].Checked {
@@ -795,7 +826,7 @@ func TestGamesApply(t *testing.T) {
 	if !reflect.DeepEqual(s.GameOptions, map[string]map[string]bool{"photon": {"ipset": true}}) {
 		t.Errorf("game options = %v", s.GameOptions)
 	}
-	if got := sh.get(&sh.infos); !slices.Equal(got, []string{en("FilterNeedRerun")}) {
+	if got := sh.get(&sh.infos); !slices.Equal(got, []string{en("GamesNeedRerun")}) {
 		t.Errorf("infos = %q", got)
 	}
 
