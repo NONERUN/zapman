@@ -16,6 +16,7 @@
 | `internal/gui/` | Логика окон GUI без Wails; `backend/` — интерфейс бэкенда и фейк, `i18n/` — строки |
 | `internal/app/` | Настоящий бэкенд GUI поверх `config`, `engine`, `service`; задача трея `zapman-tray`; `Tools` — сеть, hosts, загрузки, диагностика и тесты из `internal/tools` (`NewTools`, подключён в `cmd/zapman`) |
 | `internal/update/` | Обновление в той же папке: `manifest-<тег>.json`, очистка старых файлов при старте (`Clean`), установка из другой папки (`Install`, `zapman.exe -install-to`) |
+| `internal/webview2/` | `ClearEnv`: при старте удаляет переменные среды `WEBVIEW2_*` (их может задать пользователь без прав администратора) |
 | `internal/tools/` | `command` (запуск программ без окна), `netreset`, `web` (последний релиз GitHub, IPSet, hosts), `diag`, `stratest` (тесты стратегий) |
 | `strategies/` | Сток-каталог: `catalog.json`, `lists.json`, `targets.json`, `actions.json`; `flowseal-z1/` — стратегии Flowseal для zapret1 (winws, диалект `desync`); `flowseal-z2/` — стратегии Flowseal для zapret2 (winws2, диалект `lua`); `games/` — игровые модули; `fakes/` — fake и паттерны `.bin`; `lua/` — свои Lua-файлы для winws2, каждый с pin в `catalog.json` `lua`; `schema/` — JSON Schema (генерируется) |
 | `lists/` | Сток-списки (`list-*.txt`, `ipset-*.txt`, `*.default.txt`) |
