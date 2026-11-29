@@ -81,6 +81,20 @@ func TestManifestRoundTrip(t *testing.T) {
 	}
 }
 
+// TestMakeBad: Make rejects a folder that gives a manifest that Load rejects.
+func TestMakeBad(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"user file":   {"zapman.exe": "exe", "user": "x"},
+		"backup file": {"zapman.exe": "exe", ".update-backup": "x"},
+	} {
+		dir := t.TempDir()
+		writeTree(t, dir, files)
+		if _, err := Make(dir, "v1"); err == nil {
+			t.Errorf("%s: Make gave no error", name)
+		}
+	}
+}
+
 func TestBadManifest(t *testing.T) {
 	sum := "0000000000000000000000000000000000000000000000000000000000000000"
 	bad := map[string]Manifest{
