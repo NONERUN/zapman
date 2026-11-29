@@ -81,6 +81,20 @@ func TestManifestRoundTrip(t *testing.T) {
 	}
 }
 
+// TestMakeBad: Make rejects a folder that gives a manifest that Load rejects.
+func TestMakeBad(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"user file":   {"zapman.exe": "exe", "user": "x"},
+		"backup file": {"zapman.exe": "exe", ".update-backup": "x"},
+	} {
+		dir := t.TempDir()
+		writeTree(t, dir, files)
+		if _, err := Make(dir, "v1"); err == nil {
+			t.Errorf("%s: Make gave no error", name)
+		}
+	}
+}
+
 func TestBadManifest(t *testing.T) {
 	sum := "0000000000000000000000000000000000000000000000000000000000000000"
 	bad := map[string]Manifest{
@@ -352,6 +366,76 @@ func TestInstallManifestRollback(t *testing.T) {
 	}
 	if !exists(filepath.Join(root, "manifest-v1.json")) {
 		t.Error("the old manifest is removed")
+	}
+}
+
+// TestInstallUnfinished: after an update that did not end, Install stops
+// and keeps the old exe of the backup.
+func TestInstallUnfinished(t *testing.T) {
+	root, _ := release(t, "v1", v1)
+	writeTree(t, root, map[string]string{OldExeName: "exe0", backupDir + "/lists/a.txt": "a0"})
+	src, _ := release(t, "v2", map[string]string{"zapman.exe": "exe2"})
+	var f freeBin
+	if _, err := Install(src, root, f.fn); err == nil {
+		t.Fatal("Install gave no error")
+	}
+	if got := read(t, filepath.Join(root, OldExeName)); got != "exe0" {
+		t.Errorf("%s = %q", OldExeName, got)
+	}
+}
+
+// TestInstallTypeChange: a path can change from a file to a folder and
+// back between two versions.
+func TestInstallTypeChange(t *testing.T) {
+	root, _ := release(t, "v1", map[string]string{"zapman.exe": "exe1", "docs/ui": "file", "docs/a/b.txt": "b"})
+	src, _ := release(t, "v2", map[string]string{"zapman.exe": "exe2", "docs/ui/x.svg": "svg", "docs/a": "file"})
+	var f freeBin
+	if _, err := Install(src, root, f.fn); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, filepath.Join(root, "docs/ui/x.svg")); got != "svg" {
+		t.Errorf("docs/ui/x.svg = %q", got)
+	}
+	if got := read(t, filepath.Join(root, "docs/a")); got != "file" {
+		t.Errorf("docs/a = %q", got)
+	}
+}
+
+// TestInstallTypeChangeRollback: after an error, the old file and the old
+// folder come back to the paths of the new folder and the new file.
+func TestInstallTypeChangeRollback(t *testing.T) {
+	v1 := map[string]string{"zapman.exe": "exe1", "docs/ui": "file", "docs/a/b.txt": "b"}
+	root, _ := release(t, "v1", v1)
+	src, _ := release(t, "v2", map[string]string{"zapman.exe": "exe2", "docs/ui/x.svg": "svg", "docs/a": "file", "z.txt": "z"})
+	if err := os.MkdirAll(filepath.Join(root, "z.txt"+newSuffix, "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var f freeBin
+	if _, err := Install(src, root, f.fn); err == nil {
+		t.Fatal("Install gave no error")
+	}
+	for p, body := range v1 {
+		if got := read(t, filepath.Join(root, filepath.FromSlash(p))); got != body {
+			t.Errorf("%s = %q, want %q", p, got, body)
+		}
+	}
+	if exists(filepath.Join(root, backupDir)) {
+		t.Error("the backup is in the folder after the rollback")
+	}
+}
+
+// TestInstallUserFolder: a folder with files of the user at the path of a
+// new file stops the update, and the folder stays.
+func TestInstallUserFolder(t *testing.T) {
+	root, _ := release(t, "v1", v1)
+	writeTree(t, root, map[string]string{"z/mine.txt": "mine"})
+	src, _ := release(t, "v2", map[string]string{"zapman.exe": "exe2", "z": "file"})
+	var f freeBin
+	if _, err := Install(src, root, f.fn); err == nil {
+		t.Fatal("Install gave no error")
+	}
+	if got := read(t, filepath.Join(root, "z/mine.txt")); got != "mine" {
+		t.Errorf("z/mine.txt = %q", got)
 	}
 }
 

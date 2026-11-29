@@ -3,6 +3,7 @@ package update
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -81,7 +82,7 @@ func makePlan(root string, cur *Manifest, olds []*Manifest, writes bool) (*plan,
 	}
 	if writes {
 		for _, p := range sortedKeys(cur.Files) {
-			disk, err := diskSHA256(filepath.Join(root, filepath.FromSlash(p)))
+			disk, err := fileSHA256At(root, p)
 			if err != nil {
 				return nil, err
 			}
@@ -103,7 +104,7 @@ func makePlan(root string, cur *Manifest, olds []*Manifest, writes bool) (*plan,
 				continue
 			}
 			done[k] = true
-			disk, err := diskSHA256(filepath.Join(root, filepath.FromSlash(p)))
+			disk, err := fileSHA256At(root, p)
 			if err != nil {
 				return nil, err
 			}
@@ -118,6 +119,37 @@ func makePlan(root string, cur *Manifest, olds []*Manifest, writes bool) (*plan,
 	}
 	slices.Sort(pl.keep)
 	return &pl, nil
+}
+
+// fileSHA256At gives the SHA256 of the file of the manifest path p in root.
+// It gives "" when no file is at p: the path is missing, a folder is at p,
+// or a file is at a folder of p (the old version had a file with the name
+// of a new folder). A link or a junction at p or at a folder of p is an
+// error: the update runs as administrator and must not change the files
+// that a link points to.
+func fileSHA256At(root, p string) (string, error) {
+	cur := root
+	parts := strings.Split(p, "/")
+	for i, part := range parts {
+		cur = filepath.Join(cur, part)
+		fi, err := os.Lstat(cur)
+		if errors.Is(err, fs.ErrNotExist) {
+			return "", nil
+		}
+		if err != nil {
+			return "", err
+		}
+		if fi.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
+			return "", fmt.Errorf("%s: a link or a junction; the update does not change files through it", cur)
+		}
+		if i < len(parts)-1 && !fi.IsDir() {
+			return "", nil
+		}
+		if i == len(parts)-1 && !fi.Mode().IsRegular() {
+			return "", nil
+		}
+	}
+	return diskSHA256(cur)
 }
 
 func sortedKeys(m map[string]string) []string {
@@ -168,7 +200,10 @@ func removeEmptyDirs(root string, deleted []string) {
 	// A longer path is deeper: remove it first.
 	slices.SortFunc(dirs, func(a, b string) int { return len(b) - len(a) })
 	for _, d := range dirs {
-		_ = os.Remove(filepath.Join(root, d)) // a folder that is not empty stays.
+		// A new version can have a file at the path of an old folder.
+		if fi, err := os.Lstat(filepath.Join(root, d)); err == nil && fi.IsDir() {
+			_ = os.Remove(filepath.Join(root, d)) // a folder that is not empty stays.
+		}
 	}
 }
 

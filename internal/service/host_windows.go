@@ -5,9 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -17,6 +15,8 @@ import (
 	"golang.org/x/sys/windows/registry"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
+
+	"github.com/NONERUN/zapman/internal/tools/command"
 )
 
 // NewHost gives the Host of this computer. The tests must not use it: it
@@ -504,7 +504,7 @@ func (windowsHost) WriteRecord(name string, r *Record) error {
 
 // netsh runs System32\netsh.exe with args and no window.
 func netsh(args ...string) ([]byte, error) {
-	exe := filepath.Join(os.Getenv("SystemRoot"), "System32", "netsh.exe")
+	exe := command.System32("netsh.exe")
 	cmd := exec.Command(exe, args...) //nolint:gosec // G204: the args are constants of this file.
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
 	out, err := cmd.CombinedOutput()

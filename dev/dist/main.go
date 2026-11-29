@@ -47,6 +47,8 @@ import (
 	"unicode/utf16"
 
 	"github.com/NONERUN/zapman/internal/update"
+
+	toolcmd "github.com/NONERUN/zapman/internal/tools/command"
 )
 
 // The files and folders of the bundle, as in "Prepare release bundle" of the
@@ -333,10 +335,7 @@ func encodeCommand(script string) string {
 // powershell gives the path of Windows PowerShell in the system folder, so
 // that the elevated step does not take an other powershell.exe from PATH.
 func powershell() string {
-	if r := os.Getenv("SystemRoot"); r != "" {
-		return filepath.Join(r, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
-	}
-	return "powershell"
+	return filepath.Join(toolcmd.SystemDir(), "WindowsPowerShell", "v1.0", "powershell.exe")
 }
 
 // archive writes the files of the git ref to the folder dir.

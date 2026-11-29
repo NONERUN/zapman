@@ -33,6 +33,16 @@ func Run(ctx context.Context, exe string, args ...string) (Result, error) {
 	return Result{Output: decodeOEM(out)}, nil
 }
 
+// SystemDir gives the system folder of Windows (System32) from
+// GetSystemDirectory. It does not use the SystemRoot variable: the
+// environment of an elevated process can come from the user.
+func SystemDir() string {
+	if d, err := windows.GetSystemDirectory(); err == nil && d != "" {
+		return d
+	}
+	return `C:\Windows\System32`
+}
+
 // cpOEM is CP_OEMCP: the OEM code page of the system.
 const cpOEM = 1
 

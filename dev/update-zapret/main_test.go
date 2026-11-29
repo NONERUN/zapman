@@ -144,6 +144,28 @@ func TestExtract(t *testing.T) {
 		t.Error("bad SHA256: bin changed")
 	}
 
+	// A write error is an error, and bin does not change: all files are
+	// written before the first rename.
+	if err := os.WriteFile(filepath.Join(bin, "winws.exe"), []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	block := filepath.Join(bin, "lua", "zapret-antidpi.lua.part")
+	if err := os.MkdirAll(block, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := extract(zips, sums, bin, io.Discard); err == nil {
+		t.Error("write error: no error")
+	}
+	if b, _ := os.ReadFile(filepath.Join(bin, "winws.exe")); string(b) != "old" {
+		t.Errorf("write error: winws.exe is %q", b)
+	}
+	if _, err := os.Stat(filepath.Join(bin, "winws.exe.part")); err == nil {
+		t.Error("write error: a .part file stays in bin")
+	}
+	if err := os.Remove(block); err != nil {
+		t.Fatal(err)
+	}
+
 	// A binary that is not in the sums is an error.
 	if _, err := extract(zips, map[string]map[string]string{"zapret": sums["zapret"]}, bin, io.Discard); err == nil || !strings.Contains(err.Error(), "winws2.exe is not in") {
 		t.Errorf("no SHA256: error %v", err)

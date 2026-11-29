@@ -16,9 +16,10 @@ func TestLines(t *testing.T) {
 	}
 }
 
+// TestSystem32 checks that System32 does not take the SystemRoot variable.
 func TestSystem32(t *testing.T) {
 	t.Setenv("SystemRoot", `D:\Win`)
-	if got := System32("netsh.exe"); !strings.HasSuffix(got, "netsh.exe") || !strings.HasPrefix(got, `D:\Win`) {
+	if got := System32("netsh.exe"); !strings.HasSuffix(got, "netsh.exe") || strings.HasPrefix(got, `D:\Win`) {
 		t.Errorf("System32 = %q", got)
 	}
 }

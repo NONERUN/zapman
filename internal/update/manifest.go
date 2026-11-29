@@ -68,7 +68,8 @@ func isManifestName(name string) bool {
 
 // Make gives the manifest of the files in dir. It does not include the
 // manifests in the root of dir and the folders user, DownloadDir and the
-// backup folder of Install.
+// backup folder of Install. It checks the manifest as Load does: a manifest
+// that Load rejects cannot install.
 func Make(dir, version string) (*Manifest, error) {
 	if _, err := ManifestName(version); err != nil {
 		return nil, err
@@ -103,6 +104,9 @@ func Make(dir, version string) (*Manifest, error) {
 		return nil
 	})
 	if err != nil {
+		return nil, err
+	}
+	if err := m.check(); err != nil {
 		return nil, err
 	}
 	return m, nil

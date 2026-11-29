@@ -57,12 +57,14 @@ func Install(src, root string, freeBin FreeBin) (rep *Report, err error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := removeOldExe(root); err != nil {
-		return nil, fmt.Errorf("%w: close the old zapman and try again", err)
-	}
+	// After an update that did not end, OldExeName can be the old exe of the
+	// backup. Thus check the backup before the old exe is removed.
 	backup := filepath.Join(root, backupDir)
 	if _, err := os.Stat(backup); !errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("%s: an update did not end; move its files back into the folder, or delete it", backup)
+		return nil, fmt.Errorf("%s: an update did not end; move its files back into the folder (%s is the old %s), or delete it", backup, OldExeName, ExeName)
+	}
+	if err := removeOldExe(root); err != nil {
+		return nil, fmt.Errorf("%w: close the old zapman and try again", err)
 	}
 	pl, err := makePlan(root, cur, olds, true)
 	if err != nil {
@@ -110,7 +112,6 @@ func Install(src, root string, freeBin FreeBin) (rep *Report, err error) {
 		}
 	}
 	_ = os.RemoveAll(backup) // the old files: Install does not need them now.
-	removeEmptyDirs(root, pl.del)
 	rep.Written, rep.Deleted = pl.write, pl.del
 	return rep, nil
 }
@@ -181,15 +182,19 @@ type step struct {
 func (t *txn) path(p string) string   { return filepath.Join(t.root, filepath.FromSlash(p)) }
 func (t *txn) backed(p string) string { return filepath.Join(t.backup, filepath.FromSlash(p)) }
 
+// apply does the deletes first, and then the writes. Thus a path can change
+// from a file to a folder (or back) between two versions: the old file or
+// the old folder goes away before the new one comes.
 func (t *txn) apply(pl *plan) error {
-	for _, p := range pl.write {
-		if err := t.write(p); err != nil {
-			return err
-		}
-	}
 	for _, p := range pl.del {
 		if err := t.moveAway(&step{p: p}); err != nil {
 			return fmt.Errorf("remove %s: %w", p, err)
+		}
+	}
+	removeEmptyDirs(t.root, pl.del)
+	for _, p := range pl.write {
+		if err := t.write(p); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -200,12 +205,18 @@ func (t *txn) apply(pl *plan) error {
 func (t *txn) write(p string) error {
 	dst := t.path(p)
 	tmp := dst + newSuffix
+	_ = os.Remove(tmp) // a file of an update that did not end.
 	if err := copyFile(filepath.Join(t.src, filepath.FromSlash(p)), tmp); err != nil {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("write %s: %w", p, err)
 	}
 	s := step{p: p}
-	if _, err := os.Lstat(dst); err == nil {
+	if fi, err := os.Lstat(dst); err == nil {
+		// A folder that is not empty after the deletes has files of the user.
+		if fi.IsDir() {
+			_ = os.Remove(tmp)
+			return fmt.Errorf("replace %s: a folder with other files is at this path", p)
+		}
 		s.exe = strings.EqualFold(p, ExeName)
 		if err := t.moveAway(&s); err != nil {
 			_ = os.Remove(tmp)
@@ -256,6 +267,15 @@ func (t *txn) rollback() error {
 				errs = append(errs, err)
 				continue
 			}
+			// A new folder of the file can be at the path of an old file.
+			removeEmptyDirs(t.root, []string{s.p})
+		}
+		if s.exe || s.backed {
+			// The deletes can remove a folder that an old file needs.
+			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+				errs = append(errs, err)
+				continue
+			}
 		}
 		switch {
 		case s.exe:
@@ -283,7 +303,8 @@ func copyFile(src, dst string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
-	out, err := os.Create(dst)
+	// O_EXCL: a link at dst is not followed. The caller removes an old dst.
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}
