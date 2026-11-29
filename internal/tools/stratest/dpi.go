@@ -237,6 +237,7 @@ func (t *Tester) runDPI(ctx context.Context, targets []DPITarget) ([]dpiResult, 
 	defer os.Remove(payload) //nolint:errcheck // a temp file; a failure leaves only a small file.
 	wait := time.Duration(s.DPITimeout*3+5) * time.Second
 	chans := parallel(ctx, len(targets), s.DPIParallel, wait, func(ctx context.Context, i int) dpiResult {
+		defer t.targetDone()
 		return t.checkDPI(ctx, targets[i], payload)
 	})
 	warn := false

@@ -42,17 +42,6 @@ func TestTrayTooltip(t *testing.T) {
 	}
 }
 
-func TestTestStep(t *testing.T) {
-	if n, m, ok := testStep("[3/7] general"); !ok || n != 3 || m != 7 {
-		t.Errorf("got %d %d %v", n, m, ok)
-	}
-	for _, s := range []string{"general", "[1/0]", "[a/2]"} {
-		if _, _, ok := testStep(s); ok {
-			t.Errorf("testStep(%q) is a step", s)
-		}
-	}
-}
-
 func TestJournalLimit(t *testing.T) {
 	var j journal
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)

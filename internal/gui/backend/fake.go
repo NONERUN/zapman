@@ -808,8 +808,12 @@ func (f *Fake) RunTests(ctx context.Context, req TestRequest, sink TestSink) err
 		if err := f.wait(ctx); err != nil {
 			return err
 		}
+		sink.Progress(TestProgress{Strategy: name, N: i + 1, Of: n, Steps: 4})
 		sink.Line(fmt.Sprintf("[%d/%d] %s", i+1, n, name))
 		r := fakeResult(req.Type, i, name)
+		if r.Kind != "fail" {
+			sink.Progress(TestProgress{Strategy: name, N: i + 1, Of: n, Done: 4, Steps: 4})
+		}
 		sink.Strategy(r)
 		if r.Kind == "fail" {
 			continue

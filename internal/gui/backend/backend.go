@@ -427,14 +427,28 @@ type CleanReport struct {
 	Kept []string
 }
 
-// TestSink gets the output of RunTests.
+// TestSink gets the output of RunTests. Progress can come from other
+// goroutines, at the same time as the other methods.
 type TestSink interface {
 	// Line is a line of the test log.
 	Line(text string)
+	// Progress is the stage of the strategy that runs.
+	Progress(p TestProgress)
 	// Strategy is the result of a strategy.
 	Strategy(r TestResult)
 	// Summary is the result of all strategies.
 	Summary(s TestSummary)
+}
+
+// TestProgress is the stage of the strategy that runs.
+type TestProgress struct {
+	// Strategy is the name of the strategy. N is its number from 1, and Of
+	// is the number of strategies.
+	Strategy string
+	N, Of    int
+	// Done is the number of the steps that ended, from 0 to Steps. The first
+	// step is the start of the engine, each next step is one target.
+	Done, Steps int
 }
 
 // TestResult is the result of a strategy.

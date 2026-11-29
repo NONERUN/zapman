@@ -317,6 +317,7 @@ type sink struct {
 }
 
 func (s *sink) Line(text string)      { s.lines = append(s.lines, text) }
+func (s *sink) Progress(TestProgress) {}
 func (s *sink) Strategy(r TestResult) { s.results = append(s.results, r) }
 func (s *sink) Summary(x TestSummary) { s.sum = &x }
 

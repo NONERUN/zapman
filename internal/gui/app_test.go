@@ -557,6 +557,67 @@ func TestTestsFlowKeepsService(t *testing.T) {
 	}
 }
 
+// TestTestsToDPI checks that the DPI test after a standard test gets only
+// the strategies with OK results and no errors.
+func TestTestsToDPI(t *testing.T) {
+	a, f, sh := start(t, nil)
+	// The fake: the first strategy has no errors, the second does not start.
+	names := []string{"flowseal-z1/general", "flowseal-z1/general (ALT)"}
+	sh.on(WinStrategy, func() { a.StrategyTests(string(spec.Winws)) })
+	sh.on(WinTestsSetup, func() { a.TestsStart("standard", names) })
+	runs := 0
+	sh.on(WinTests, func() {
+		runs++
+		n := runs
+		go func() {
+			eventually(t, func() bool { return a.TestsView().Done })
+			v := a.TestsView()
+			if n == 1 {
+				if v.Recheck != 1 {
+					t.Errorf("recheck = %d", v.Recheck)
+				}
+				a.TestsToDPI()
+				return
+			}
+			if v.Recheck != 0 || len(v.Tabs) != 1 || v.Tabs[0].Name != names[0] {
+				t.Errorf("DPI view = %+v", v)
+			}
+			a.TestsToDPI()
+			a.CloseDialog(WinTests)
+		}()
+	})
+	a.ClickStrategy()
+	a.wait()
+	if runs != 2 {
+		t.Errorf("runs = %d", runs)
+	}
+	if calls := f.Calls(); !slices.Equal(calls, []string{"RunTests", "RunTests"}) {
+		t.Errorf("calls = %v", calls)
+	}
+}
+
+func TestTestsProgress(t *testing.T) {
+	a, _, _ := start(t, nil)
+	a.tests = testsState{phase: "head"}
+	s := testSink{a}
+	s.Line("setup")
+	s.Progress(backend.TestProgress{Strategy: "a/b", N: 2, Of: 3, Steps: 5})
+	s.Line("not in the head")
+	v := a.TestsView()
+	if v.Head != "setup\n" || v.Value != 1 || v.Max != 3 || v.StepValue != 0 || v.StepMax != 5 ||
+		v.Status != en("TestsProgress", 2, 3, "a/b") || v.Step != en("TestsStepStart") {
+		t.Errorf("start: %+v", v)
+	}
+	s.Progress(backend.TestProgress{Strategy: "a/b", N: 2, Of: 3, Done: 3, Steps: 5})
+	if v := a.TestsView(); v.Value != 1 || v.StepValue != 3 || v.Step != en("TestsStepTargets", 2, 4) {
+		t.Errorf("targets: %+v", v)
+	}
+	s.Progress(backend.TestProgress{Strategy: "a/b", N: 2, Of: 3, Done: 5, Steps: 5})
+	if v := a.TestsView(); v.Value != 2 || v.StepValue != 5 {
+		t.Errorf("end: %+v", v)
+	}
+}
+
 func TestTestsCloseCancels(t *testing.T) {
 	a, f, sh := start(t, nil)
 	f.Delay = time.Hour
