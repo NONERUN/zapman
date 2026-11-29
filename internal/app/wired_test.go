@@ -12,6 +12,7 @@ import (
 	"github.com/NONERUN/zapman/internal/config"
 	"github.com/NONERUN/zapman/internal/engine"
 	"github.com/NONERUN/zapman/internal/gui/backend"
+	"github.com/NONERUN/zapman/internal/service"
 	"github.com/NONERUN/zapman/internal/spec"
 	"github.com/NONERUN/zapman/internal/tools/stratest"
 )
@@ -98,6 +99,30 @@ func TestRunTestsRestoreRun(t *testing.T) {
 	}
 	if len(e.cmdLines) != 2 || e.cmdLines[0] != e.cmdLines[1] {
 		t.Errorf("command lines: %q", e.cmdLines)
+	}
+}
+
+// TestRunTestsSuspendFails: suspend stops the process of Run and then fails
+// on a driver. RunTests starts the process of Run again.
+func TestRunTestsSuspendFails(t *testing.T) {
+	e, _, ft := wiredEnv(t)
+	if err := e.b.Install(ctx, testStrategy, spec.Winws); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.b.Run(ctx, testStrategy, spec.Winws); err != nil {
+		t.Fatal(err)
+	}
+	e.h.deleteErr = map[string]error{service.DriverServices[0]: errors.New("driver is locked")}
+	req := backend.TestRequest{Type: backend.TestStandard, Engine: spec.Winws}
+	if err := e.b.RunTests(ctx, req, &sinkRec{}); err == nil || !strings.Contains(err.Error(), "driver is locked") {
+		t.Fatalf("got %v", err)
+	}
+	if ft.got != nil {
+		t.Error("the tests ran")
+	}
+	st, _ := e.b.Status(ctx)
+	if st.Running != testStrategy || !st.HasService() {
+		t.Errorf("the run or the service is not back: %+v", st)
 	}
 }
 

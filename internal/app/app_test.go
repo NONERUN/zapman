@@ -266,6 +266,8 @@ type env struct {
 	// exitCode is the exit code of the next engine process; zero runs.
 	exitCode uint32
 	cmdLines []string
+	// last is the last engine process.
+	last *fakeProc
 }
 
 // newEnv gives a Backend on the stock catalog, the lists and bin of the
@@ -291,6 +293,7 @@ func newEnv(t *testing.T) *env {
 			if e.exitCode != 0 {
 				close(p.stop)
 			}
+			e.last = p
 			return p, nil
 		},
 	}
@@ -584,6 +587,63 @@ func TestRunErrors(t *testing.T) {
 	}
 }
 
+// TestRunFailsStartsService: the engine of Run does not start. The service
+// that ran before starts again.
+func TestRunFailsStartsService(t *testing.T) {
+	e := newEnv(t)
+	if err := e.b.Install(ctx, testStrategy, spec.Winws); err != nil {
+		t.Fatal(err)
+	}
+	e.exitCode = 1
+	if k := msgKey(e.b.Run(ctx, testStrategy, spec.Winws)); k != "EngineStartFailText" {
+		t.Fatalf("got %q", k)
+	}
+	if st, _ := e.b.Status(ctx); st.Service != backend.ServiceRunning || st.Running != testStrategy {
+		t.Errorf("the service did not start again: %+v", st)
+	}
+}
+
+// TestRunExit: the process of Run stops later. One Status gives its error.
+func TestRunExit(t *testing.T) {
+	e := newEnv(t)
+	if err := e.b.Run(ctx, testStrategy, spec.Winws); err != nil {
+		t.Fatal(err)
+	}
+	r, _ := e.b.liveRun()
+	e.last.code = 5
+	if err := e.last.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	<-r.Done()
+	st, _ := e.b.Status(ctx)
+	if st.Running != "" || !strings.Contains(st.RunExit, "winws.exe stopped with code 0x00000005") {
+		t.Fatalf("got %+v", st)
+	}
+	if st, _ := e.b.Status(ctx); st.RunExit != "" {
+		t.Errorf("a second Status: %q", st.RunExit)
+	}
+}
+
+// TestRunNotSaved: user\config.json cannot change. The engine runs, and Run
+// gives the warning SelectionNotSaved.
+func TestRunNotSaved(t *testing.T) {
+	e := newEnv(t)
+	if err := e.b.Run(ctx, testStrategy, spec.Winws); err != nil {
+		t.Fatal(err)
+	}
+	path := e.l.ConfigPath()
+	if err := os.Chmod(path, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o600) })
+	if k := msgKey(e.b.Run(ctx, testStrategy, spec.Winws)); k != backend.SelectionNotSaved {
+		t.Fatalf("got %q", k)
+	}
+	if st, _ := e.b.Status(ctx); st.Running != testStrategy {
+		t.Errorf("the engine does not run: %+v", st)
+	}
+}
+
 func TestInstall(t *testing.T) {
 	e := newEnv(t)
 	if err := e.b.Install(ctx, testStrategy, spec.Winws); err != nil {
@@ -731,6 +791,30 @@ func TestSuspendRemoveFails(t *testing.T) {
 	snap, err := e.b.SuspendService(ctx)
 	if err == nil || !strings.Contains(err.Error(), "driver is locked") || snap.Installed {
 		t.Fatalf("got %+v, %v", snap, err)
+	}
+	st, _ := e.b.Status(ctx)
+	if st.Service != backend.ServiceRunning || st.Installed != testStrategy {
+		t.Errorf("the service is not back: %+v", st)
+	}
+}
+
+// TestSuspendRestoreFails: Remove fails after the service is gone, and the
+// service does not start again. SuspendService gives the snapshot with the
+// error: a restore later makes the service again.
+func TestSuspendRestoreFails(t *testing.T) {
+	e := newEnv(t)
+	if err := e.b.Install(ctx, testStrategy, spec.Winws); err != nil {
+		t.Fatal(err)
+	}
+	e.h.deleteErr = map[string]error{service.DriverServices[0]: errors.New("driver is locked")}
+	e.h.startErr = errors.New("access is denied")
+	snap, err := e.b.SuspendService(ctx)
+	if err == nil || !snap.Installed || snap.Strategy != testStrategy {
+		t.Fatalf("got %+v, %v", snap, err)
+	}
+	e.h.startErr = nil
+	if err := e.b.RestoreService(ctx, snap); err != nil {
+		t.Fatal(err)
 	}
 	st, _ := e.b.Status(ctx)
 	if st.Service != backend.ServiceRunning || st.Installed != testStrategy {

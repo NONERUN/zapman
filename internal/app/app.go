@@ -84,11 +84,14 @@ type Backend struct {
 	op sync.Mutex
 	// cfg makes the changes of user\config.json run one at a time.
 	cfg sync.Mutex
-	// mu protects run, runName and runEngine.
+	// mu protects run, runName, runEngine and runExit.
 	mu        sync.Mutex
 	run       *engine.Run
 	runName   string
 	runEngine spec.Engine
+	// runExit is the error of the process of Run that stopped by itself.
+	// Status gives it one time.
+	runExit string
 }
 
 var _ backend.Backend = (*Backend)(nil)
@@ -316,6 +319,8 @@ func (b *Backend) liveRun() (*engine.Run, string) {
 	}
 	select {
 	case <-b.run.Done():
+		// The process is stopped: Wait does not wait.
+		b.runExit = b.run.Wait().Error()
 		b.run, b.runName, b.runEngine = nil, "", ""
 		return nil, ""
 	default:
@@ -420,14 +425,21 @@ func (b *Backend) Status(context.Context) (backend.Status, error) {
 	case svc.Engine != "":
 		st.BypassName = backend.ExeName(svc.Engine)
 	default:
+		// A read during config.Save can make its rename fail on Windows.
+		b.cfg.Lock()
 		c, _ := b.loadConfig()
+		b.cfg.Unlock()
 		e := c.Engine
 		if e == "" {
 			e = spec.Winws
 		}
 		st.BypassName = backend.ExeName(e)
 	}
-	if r, name := b.liveRun(); r != nil {
+	r, name := b.liveRun()
+	b.mu.Lock()
+	st.RunExit, b.runExit = b.runExit, ""
+	b.mu.Unlock()
+	if r != nil {
 		st.Running = name
 	} else if svc.Installed && svc.State == service.Running {
 		st.Running = svc.Record.Strategy

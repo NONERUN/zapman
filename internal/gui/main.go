@@ -3,6 +3,7 @@ package gui
 import (
 	"cmp"
 	"context"
+	"errors"
 	"regexp"
 	"slices"
 	"strconv"
@@ -207,13 +208,25 @@ func (a *App) afterGameChange(hintInstall, hintRerun, rerunKey, askKey string) {
 	}
 }
 
+// warnNotSaved writes an error with the key backend.SelectionNotSaved to the
+// journal and gives nil: the engine or the service works. It gives other
+// errors as they are.
+func (a *App) warnNotSaved(err error) error {
+	var m *backend.MsgError
+	if errors.As(err, &m) && m.Key == backend.SelectionNotSaved {
+		a.logLine(a.errText(err))
+		return nil
+	}
+	return err
+}
+
 // reinstall installs the service again with the strategy and the engine.
 func (a *App) reinstall(name string, e spec.Engine) {
 	if !a.foreignOK() {
 		return
 	}
 	a.action("BtnInstall", func(ctx context.Context) error {
-		if err := a.be.Install(ctx, name, e); err != nil {
+		if err := a.warnNotSaved(a.be.Install(ctx, name, e)); err != nil {
 			return err
 		}
 		a.reloadSettings()

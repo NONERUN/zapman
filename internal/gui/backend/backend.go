@@ -64,10 +64,12 @@ type Backend interface {
 	RemoveServices(ctx context.Context) error
 	// Run starts the strategy with the engine as a process, not as a service.
 	// It turns on the TCP timestamps before the start, as the PS version
-	// does (service.Manager.EnableTCPTimestamps on branch go).
+	// does (service.Manager.EnableTCPTimestamps on branch go). An error with
+	// the key SelectionNotSaved is a warning: the engine runs.
 	Run(ctx context.Context, strategy string, e spec.Engine) error
 	// Install installs and starts the zapret service with the strategy. It
-	// turns on the TCP timestamps first.
+	// turns on the TCP timestamps first. An error with the key
+	// SelectionNotSaved is a warning: the service works.
 	Install(ctx context.Context, strategy string, e spec.Engine) error
 	// SuspendService removes the service for the tests. Restore puts it back.
 	SuspendService(ctx context.Context) (ServiceSnapshot, error)
@@ -240,7 +242,16 @@ type Status struct {
 	// are the Outdated* constants. A service of an other program is not
 	// outdated.
 	Outdated string
+	// RunExit is the error of the process of Run that stopped by itself
+	// after the last Status, or empty. Only one Status gives it.
+	RunExit string
 }
+
+// SelectionNotSaved is the MsgError key of Run and Install when the engine
+// or the service works, but user\config.json did not keep the strategy and
+// the engine. Its argument is the error text. It is a warning, not a
+// failure.
+const SelectionNotSaved = "SelectionNotSaved"
 
 // The values of Status.Outdated.
 const (

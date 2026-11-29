@@ -175,8 +175,17 @@ func readRecovery(s *mgr.Service) (Recovery, error) {
 func writeRecovery(s *mgr.Service, r *Recovery) error {
 	if len(r.Actions) > 0 {
 		actions := make([]mgr.RecoveryAction, 0, len(r.Actions))
+		reboot := false
 		for _, a := range r.Actions {
 			actions = append(actions, mgr.RecoveryAction{Type: int(a.Type), Delay: time.Duration(a.Delay) * time.Millisecond})
+			reboot = reboot || a.Type == windows.SC_ACTION_REBOOT
+		}
+		// ChangeServiceConfig2 needs SE_SHUTDOWN_NAME for SC_ACTION_REBOOT.
+		// An administrator has it, but it is not enabled.
+		if reboot {
+			if err := enablePrivilege("SeShutdownPrivilege"); err != nil {
+				return err
+			}
 		}
 		if err := s.SetRecoveryActions(actions, r.ResetPeriod); err != nil {
 			return err
@@ -194,6 +203,31 @@ func writeRecovery(s *mgr.Service, r *Recovery) error {
 	}
 	if r.NonCrash {
 		return s.SetRecoveryActionsOnNonCrashFailures(true)
+	}
+	return nil
+}
+
+// enablePrivilege enables the privilege name in the token of the process.
+func enablePrivilege(name string) error {
+	var t windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_ADJUST_PRIVILEGES|windows.TOKEN_QUERY, &t); err != nil {
+		return fmt.Errorf("open the process token: %w", err)
+	}
+	defer t.Close() //nolint:errcheck // a close of the token handle.
+	n, err := windows.UTF16PtrFromString(name)
+	if err != nil {
+		return err
+	}
+	tp := windows.Tokenprivileges{PrivilegeCount: 1}
+	tp.Privileges[0].Attributes = windows.SE_PRIVILEGE_ENABLED
+	if err := windows.LookupPrivilegeValue(nil, n, &tp.Privileges[0].Luid); err != nil {
+		return fmt.Errorf("find the %s privilege: %w", name, err)
+	}
+	// When the token does not have the privilege, AdjustTokenPrivileges
+	// does not fail. Then the next call that needs the privilege gives
+	// ERROR_PRIVILEGE_NOT_HELD.
+	if err := windows.AdjustTokenPrivileges(t, false, &tp, 0, nil, nil); err != nil {
+		return fmt.Errorf("enable the %s privilege: %w", name, err)
 	}
 	return nil
 }
@@ -363,10 +397,19 @@ func (windowsHost) Create(name, imagePath string, c *Config) error {
 		return err
 	}
 	defer windows.CloseServiceHandle(h) //nolint:errcheck // the service is made.
-	if err := writeRecovery(&mgr.Service{Name: name, Handle: h}, &c.Recovery); err != nil {
+	if err := configure(name, h, c); err != nil {
 		// Delete the service that is not complete: the next try makes it
 		// again.
 		_ = windows.DeleteService(h)
+		return err
+	}
+	return nil
+}
+
+// configure writes the failure actions, the description and the delayed
+// start of the service h that CreateService made.
+func configure(name string, h windows.Handle, c *Config) error {
+	if err := writeRecovery(&mgr.Service{Name: name, Handle: h}, &c.Recovery); err != nil {
 		return fmt.Errorf("write the failure actions: %w", err)
 	}
 	desc, err := windows.UTF16PtrFromString(c.Description)
@@ -375,13 +418,16 @@ func (windowsHost) Create(name, imagePath string, c *Config) error {
 	}
 	info := windows.SERVICE_DESCRIPTION{Description: desc}
 	if err := windows.ChangeServiceConfig2(h, windows.SERVICE_CONFIG_DESCRIPTION, (*byte)(unsafe.Pointer(&info))); err != nil { //nolint:gosec // G103: the API takes a pointer to SERVICE_DESCRIPTION as *byte.
-		return err
+		return fmt.Errorf("write the description: %w", err)
 	}
 	if !c.DelayedAutoStart {
 		return nil
 	}
 	delayed := windows.SERVICE_DELAYED_AUTO_START_INFO{IsDelayedAutoStartUp: 1}
-	return windows.ChangeServiceConfig2(h, windows.SERVICE_CONFIG_DELAYED_AUTO_START_INFO, (*byte)(unsafe.Pointer(&delayed))) //nolint:gosec // G103: the API takes a pointer to SERVICE_DELAYED_AUTO_START_INFO as *byte.
+	if err := windows.ChangeServiceConfig2(h, windows.SERVICE_CONFIG_DELAYED_AUTO_START_INFO, (*byte)(unsafe.Pointer(&delayed))); err != nil { //nolint:gosec // G103: the API takes a pointer to SERVICE_DELAYED_AUTO_START_INFO as *byte.
+		return fmt.Errorf("write the delayed start: %w", err)
+	}
+	return nil
 }
 
 func (windowsHost) Delete(name string) error {

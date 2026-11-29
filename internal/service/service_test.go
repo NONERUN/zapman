@@ -54,6 +54,8 @@ type fakeHost struct {
 	// stopped with this code; else the status does not change.
 	startErr     error
 	startErrCode uint32
+	// startPending: Start leaves the service in StartPending.
+	startPending bool
 }
 
 func newFake() *fakeHost {
@@ -140,6 +142,9 @@ func (h *fakeHost) Start(name string) error {
 	if err != nil {
 		return err
 	}
+	if s.gone >= 0 {
+		return errors.New("ERROR_SERVICE_MARKED_FOR_DELETE")
+	}
 	if h.startErr != nil {
 		if h.startErrCode != 0 {
 			s.status = ServiceStatus{State: Stopped, ExitCode: h.startErrCode}
@@ -154,6 +159,10 @@ func (h *fakeHost) Start(name string) error {
 		s.status = ServiceStatus{State: Stopped, ExitCode: code}
 		return nil
 	}
+	if h.startPending {
+		s.status.State = StartPending
+		return nil
+	}
 	s.status = ServiceStatus{State: Running}
 	return nil
 }
@@ -163,6 +172,9 @@ func (h *fakeHost) Stop(name string) error {
 	s, err := h.get(name)
 	if err != nil {
 		return err
+	}
+	if s.status.State == StartPending {
+		return errors.New("ERROR_SERVICE_CANNOT_ACCEPT_CTRL")
 	}
 	s.status.State = Stopped
 	if name == h.goneOnStop {
@@ -212,6 +224,10 @@ func (h *fakeHost) KillEngines() (int, error) {
 	h.log = append(h.log, "kill")
 	if h.killFails {
 		return 0, errors.New("access denied")
+	}
+	// The SCM stops a service when its process stops.
+	if s := h.services[Name]; s != nil && s.status.State == StartPending {
+		s.status.State = Stopped
 	}
 	n := h.engines
 	h.engines = 0
@@ -587,8 +603,25 @@ func TestDeleteTimeout(t *testing.T) {
 	h := newFake()
 	h.add(Name, Stopped, oldRecord()).gone = 1 << 30
 	m := newManager(h)
-	if err := m.Remove(); err == nil || !strings.Contains(err.Error(), "still there") {
+	if err := m.Remove(); !errors.Is(err, ErrDeletePending) || !strings.Contains(err.Error(), "still there") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// TestInstallDeletePending: the delete of the old service waits too long (a
+// handle keeps the service). The old service cannot start, but it goes
+// later: Install waits for it again and makes it again.
+func TestInstallDeletePending(t *testing.T) {
+	h := newFake()
+	h.add(Name, Running, oldRecord()).gone = 40
+	m := newManager(h)
+	err := m.Install(testPlan())
+	if !errors.Is(err, ErrDeletePending) || strings.Contains(err.Error(), "restore") {
+		t.Fatalf("got %v", err)
+	}
+	s := h.services[Name]
+	if s == nil || s.gone >= 0 || s.status.State != Running || s.rec.ImagePath != oldRecord().ImagePath {
+		t.Fatalf("the old service is not back: %+v, log %v", s, h.log)
 	}
 }
 
@@ -638,6 +671,37 @@ func TestStartFailsExitCode(t *testing.T) {
 	err = m.Start()
 	if err == nil || !strings.Contains(err.Error(), "0x00000007") {
 		t.Fatalf("new code: %v", err)
+	}
+}
+
+// TestStartTimeoutOldCode: the service stays in StartPending, and the exit
+// code is STATUS_DLL_INIT_FAILED from an earlier run. Start gives the
+// timeout and does not start the service a second time.
+func TestStartTimeoutOldCode(t *testing.T) {
+	h := newFake()
+	h.add(Name, Stopped, oldRecord()).status.ExitCode = engine.StatusDLLInitFailed
+	h.startPending = true
+	m := newManager(h)
+	err := m.Start()
+	if err == nil || !strings.Contains(err.Error(), "not running") {
+		t.Fatalf("got %v", err)
+	}
+	if n := strings.Count(strings.Join(h.log, "\n"), "start "+Name); n != 1 {
+		t.Errorf("%d starts, log %v", n, h.log)
+	}
+}
+
+// TestStopStartPending: a service in StartPending does not accept the stop
+// control. Stop stops the engine process, and then the service is stopped.
+func TestStopStartPending(t *testing.T) {
+	h := newFake()
+	h.add(Name, StartPending, oldRecord())
+	m := newManager(h)
+	if err := m.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	if s := h.services[Name]; s.status.State != Stopped || !slices.Contains(h.log, "kill") {
+		t.Errorf("state %v, log %v", s.status.State, h.log)
 	}
 }
 

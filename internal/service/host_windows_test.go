@@ -110,3 +110,14 @@ func TestReadConfigZapret(t *testing.T) {
 		t.Fatalf("ReadConfig(zapret) = %+v", c)
 	}
 }
+
+// TestEnablePrivilege enables a privilege in the token of the test process.
+// An unknown name gives an error.
+func TestEnablePrivilege(t *testing.T) {
+	if err := enablePrivilege("SeShutdownPrivilege"); err != nil {
+		t.Fatal(err)
+	}
+	if err := enablePrivilege("SeNoSuchPrivilege"); err == nil {
+		t.Error("an unknown privilege: no error")
+	}
+}

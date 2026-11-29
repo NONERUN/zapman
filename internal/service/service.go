@@ -60,6 +60,11 @@ var (
 	// adds the service name before it.
 	ErrNotInstalled = errors.New("the service is not installed")
 	ErrNotElevated  = errors.New("administrator rights are necessary to change the zapret service. Start zapman as administrator")
+	// ErrDeletePending: the service is marked for delete, but it is still
+	// there. An open handle (for example of the Services window) keeps it.
+	// The service goes when the handle closes; until then it cannot be made
+	// again.
+	ErrDeletePending = errors.New("the service is marked for delete")
 )
 
 // State is the state of a service. The values are the SERVICE_* values of
@@ -471,7 +476,9 @@ func (m *Manager) Install(p Plan) error {
 
 // keepOld puts the old service back after the error err of a step before
 // Install makes the new service. When the old service is still there,
-// keepOld starts it if it ran; when it is gone, keepOld makes it again.
+// keepOld starts it if it ran; when it is gone, keepOld makes it again. A
+// service that is marked for delete (ErrDeletePending) is also gone: Query
+// still finds it, but it cannot start. Then restore waits for it again.
 func (m *Manager) keepOld(old *Snapshot, err error) error {
 	if !old.Installed {
 		return err
@@ -479,7 +486,7 @@ func (m *Manager) keepOld(old *Snapshot, err error) error {
 	var rerr error
 	ss, qerr := m.Host.Query(Name)
 	switch {
-	case errors.Is(qerr, ErrNotInstalled):
+	case errors.Is(qerr, ErrNotInstalled) || errors.Is(err, ErrDeletePending):
 		rerr = m.restore(old)
 	case qerr != nil:
 		rerr = qerr
@@ -626,7 +633,12 @@ func (m *Manager) startOnce() (uint32, error) {
 		return 0, fmt.Errorf("start the zapret service: %w", err)
 	}
 	if err := m.waitState(Name, Running, or(m.StartTimeout, 15*time.Second)); err != nil {
-		return m.exitCode(), err
+		// Only a stopped service has the exit code of this start. After a
+		// timeout the code is from an earlier run.
+		if ss, qerr := m.Host.Query(Name); qerr == nil && ss.State == Stopped {
+			return ss.ExitCode, err
+		}
+		return 0, err
 	}
 	m.sleep(or(m.Settle, 2*time.Second))
 	ss, err := m.Host.Query(Name)
@@ -708,7 +720,8 @@ func (m *Manager) Start() error {
 }
 
 // Stop stops the service and waits until it is stopped. It does not stop
-// an engine of a foreground run.
+// an engine of a foreground run, but when the service is in StartPending:
+// then Stop stops all engine processes.
 func (m *Manager) Stop() error {
 	if !m.Host.Elevated() {
 		return ErrNotElevated
@@ -759,6 +772,15 @@ func (m *Manager) stopAndWait(name string) error {
 	if ss.State == Stopped {
 		return nil
 	}
+	// A service in StartPending does not accept the stop control
+	// (ERROR_SERVICE_CANNOT_ACCEPT_CTRL). Stop the engine process: then the
+	// SCM sets the service to stopped.
+	if ss.State == StartPending && name == Name {
+		if _, err := m.Host.KillEngines(); err != nil {
+			return fmt.Errorf("stop the engine processes: %w", err)
+		}
+		return m.waitState(name, Stopped, or(m.StopTimeout, 8*time.Second))
+	}
 	// A service can go while it stops: the WinDivert driver deletes its
 	// service when it unloads. A service that is gone is stopped.
 	if err := m.Host.Stop(name); err != nil {
@@ -792,7 +814,7 @@ func (m *Manager) deleteAndWait(name string) error {
 			return err
 		}
 		if !m.now().Before(end) {
-			return fmt.Errorf("the %s service is still there after the delete. Close the Services window and try again", name)
+			return fmt.Errorf("the %s service is still there after the delete. Close the Services window and try again: %w", name, ErrDeletePending)
 		}
 		m.sleep(or(m.Poll, 250*time.Millisecond))
 	}
