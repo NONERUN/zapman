@@ -74,7 +74,7 @@ strategies/
   schema/              JSON Schema (генерируется)
 ```
 
-Происхождение стратегии (`Origin()`: `flowseal-z1`, `flowseal-z2` или `zapman`) определяется папкой, а не полем JSON. Имя стратегии — имя файла без `.json`, а ключ стратегии — `<происхождение>/<имя>`, например `flowseal-z1/general (ALT3)` (`Strategy.Key()`, `Catalog.StrategyKeys()`, `Catalog.Strategy(key)`). Ключом стратегия называется везде: `strategy` в `user/config.json`, значение `zapman` в ключе службы, тесты стратегий, GUI, golden-файлы. Поэтому имя должно быть уникальным только внутри своей папки: `flowseal-z1/general` и `zapman/general` — разные стратегии. Ключ без `/`, с неизвестным происхождением или с вторым `/` — ошибка. Любой другой `*.json` в корне каталога, кроме `catalog.json` и кирпичей, тоже ошибка: стратегия должна лежать в папке своего происхождения.
+Происхождение стратегии (`Origin()`: `flowseal-z1`, `flowseal-z2` или `zapman`) определяется папкой, а не полем JSON. Имя стратегии — имя файла без `.json` (без `\/:*?"<>|`, `..` и пробелов по краям: `Catalog.Strategy` не выходит за папку происхождения), а ключ стратегии — `<происхождение>/<имя>`, например `flowseal-z1/general (ALT3)` (`Strategy.Key()`, `Catalog.StrategyKeys()`, `Catalog.Strategy(key)`). Ключом стратегия называется везде: `strategy` в `user/config.json`, значение `zapman` в ключе службы, тесты стратегий, GUI, golden-файлы. Поэтому имя должно быть уникальным только внутри своей папки: `flowseal-z1/general` и `zapman/general` — разные стратегии. Ключ без `/`, с неизвестным происхождением или с вторым `/` — ошибка. Любой другой `*.json` в корне каталога, кроме `catalog.json` и кирпичей, тоже ошибка: стратегия должна лежать в папке своего происхождения.
 
 JSON Schema в `strategies/schema/` генерируется из структур Go (см. [«Что запускать после правки каталога»](#что-запускать-после-правки-каталога)); у каждого файла каталога есть `$schema` с относительным путём к схеме, поэтому редактор подсказывает поля.
 
@@ -190,7 +190,7 @@ Lua для winws2 — стоковые `bin/lua/zapret-lib.lua` и `bin/lua/zapr
 
 | Функция | Аргументы |
 |---|---|
-| общие для всех | `payload` (список имён), `dir` (`any`, `in`, `out`) |
+| общие для всех, кроме `wssize` | `payload` (список имён), `dir` (`any`, `in`, `out`) |
 | отправка: `fake`, `multisplit`, `multidisorder`, `fakedsplit`, `hostfakesplit`, `syndata`, `send` | `repeats` (1–100), `ip_id` (`none`, `rnd`, `seq`, `zero`), `ip_ttl`, `ip6_ttl` (1–255), `tcp_seq`, `tcp_ack`, `tcp_ts` (int32), `tcp_ts_up`, `tcp_md5` (флаги) |
 | `fake` | `blob` (обязателен), `optional`, `tls_mod` |
 | `multisplit`, `multidisorder` | `pos`, `seqovl` (0–65535), `seqovl_pattern` |
@@ -199,7 +199,7 @@ Lua для winws2 — стоковые `bin/lua/zapret-lib.lua` и `bin/lua/zapr
 | `syndata` | `blob`, `tls_mod` |
 | `tls_client_hello_clone` | `blob` (имя нового blob, обязателен), `sni_del`, `sni_first`, `sni_last` |
 | `udplen` | `min`, `max` (0–65535), `increment` (−65535…65535), `pattern` |
-| `wssize` | `wsize` (0–65535), `scale` (0–14) |
+| `wssize` | `dir`, `wsize` (0–65535), `scale` (0–14); `payload` нет: функция zapret2 его не проверяет |
 | `quic_upgrade` | нет; функция из `strategies/lua/quic-upgrade.lua` |
 | `wssize_compensate` | нет; функция из `strategies/lua/wssize-compensate.lua` |
 
@@ -211,7 +211,7 @@ Lua для winws2 — стоковые `bin/lua/zapret-lib.lua` и `bin/lua/zapr
 | `builtin:<имя>` | встроенный blob winws2: `fake_default_tls`, `fake_default_http`, `fake_default_quic` |
 | `clone:<имя>` | blob, который сделал `tls_client_hello_clone` с тем же `blob` раньше в этом правиле; только в `blob` |
 
-`globals` — глобальные флаги winws2, только у `lua`: `wfTcpEmpty` (`--wf-tcp-empty=1`: winws2 получает и TCP-пакеты без данных, пустые ACK; с ним счёт `-nN` на TCP — как у winws, но нагрузка на CPU выше, см. ниже), `ipcacheHostname` (`--ipcache-hostname=1`) и `ipcacheLifetime` (секунды, 1–31536000, `--ipcache-lifetime=`). Они идут отдельной строкой argv после `--wf-*-out` и до `--lua-init`. Пустой `globals` — ошибка. `luaexec` и `--lua-init=<код>` запрещены: своего Lua-кода в JSON нет, только вызовы функций из таблицы.
+`globals` — глобальные флаги winws2, только у `lua`: `wfTcpEmpty` (`--wf-tcp-empty=1`: winws2 получает и TCP-пакеты без данных, пустые ACK; с ним счёт `-nN` на TCP — как у winws, но нагрузка на CPU выше, см. ниже), `ipcacheHostname` (`--ipcache-hostname=1`) и `ipcacheLifetime` (секунды, 1–31536000, `--ipcache-lifetime=`). Они идут отдельной строкой argv после `--wf-*-out` и до `--lua-init`. Пустой `globals` — ошибка; у флагов `wfTcpEmpty` и `ipcacheHostname` значение только `true` (выключенного флага в JSON нет), как у флагов Lua-аргументов. `luaexec` и `--lua-init=<код>` запрещены: своего Lua-кода в JSON нет, только вызовы функций из таблицы.
 
 Игра всегда `desync`: блоки `lua` в игре — ошибка загрузки (схема игры их пропускает, но загрузка нет).
 
@@ -300,7 +300,7 @@ SHA256 считается после замены CRLF на LF (`.gitattributes`
 
 #### Почему cutoff на winws2 — `-nN`
 
-`--out-range=-nN` у winws2 считает пакеты, как `--dpi-desync-cutoff=nN` у winws. На UDP счёт совпадает полностью. На TCP winws2 по умолчанию не перехватывает пустые ACK (`--wf-tcp-empty=0`, zapret2 `manual.en.md:1071`, `readme.md:314`), поэтому cutoff наступает на 1–2 пакета с данными позже, чем у winws, — но раньше, чем при прежнем `-dN`. Точное совпадение дал бы глобальный `--wf-tcp-empty=1`, но он примерно вдвое поднимает нагрузку на CPU при загрузках с включённым Game Filter. Поэтому его не пишем и об этой разнице не предупреждаем. Неявный `-d10` для TCP/QUIC без `cutoff` остаётся.
+`--out-range=-nN` у winws2 считает пакеты, как `--dpi-desync-cutoff=nN` у winws. На UDP счёт совпадает полностью. На TCP winws2 по умолчанию не перехватывает пустые ACK (`--wf-tcp-empty=0`, zapret2 `manual.en.md:1071`, `readme.md:314`), поэтому cutoff наступает на 1–2 пакета с данными позже, чем у winws, — но раньше, чем при прежнем `-dN`. Точное совпадение дал бы глобальный `--wf-tcp-empty=1`, но он примерно вдвое поднимает нагрузку на CPU при загрузках с включённым Game Filter. Поэтому диалект `desync` его не пишет и об этой разнице не предупреждает; стратегия `lua` включает его сама полем `globals.wfTcpEmpty` (у Flowseal — YouTube WS и YouTube WS2). Неявный `-d10` для TCP/QUIC без `cutoff` остаётся.
 
 ### Fooling
 

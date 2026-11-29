@@ -302,9 +302,11 @@ func StrategyKey(o Origin, name string) string { return string(o) + "/" + name }
 
 // SplitStrategyKey gives the origin and the name of a strategy key. The key
 // must be <origin>/<name> with a known origin and a name that is not empty.
+// The name is a file name in the origin folder: it cannot have the characters
+// that Windows does not accept in a file name, or "..", or spaces at the ends.
 func SplitStrategyKey(key string) (Origin, string, error) {
 	o, name, ok := strings.Cut(key, "/")
-	if !ok || isBlank(name) || strings.Contains(name, "/") {
+	if !ok || isBlank(name) || strings.ContainsAny(name, `/\:*?"<>|`) || strings.Contains(name, "..") || strings.TrimSpace(name) != name {
 		return "", "", fmt.Errorf("strategy %q must be <origin>/<name>, for example %s", key, StrategyKey(OriginFlowsealZ1, "general"))
 	}
 	if !slices.Contains(Origins, Origin(o)) {
