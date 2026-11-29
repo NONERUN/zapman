@@ -122,7 +122,7 @@ func main() {
 	var o options
 	flag.StringVar(&o.Git, "git", ".", "git folder with the upstream ref")
 	flag.StringVar(&o.Origin, "origin", string(spec.OriginFlowsealZ1), "origin of the strategy files: flowseal-z1 (winws.exe) or flowseal-z2 (winws2.exe)")
-	flag.StringVar(&o.Ref, "ref", "", "upstream ref or tag with the .bat files; empty: the ref of the origin (upstream/zapret1 or 2.0.0-rc)")
+	flag.StringVar(&o.Ref, "ref", "", "upstream ref or tag with the .bat files; empty: the ref of the origin (upstream/zapret1 or 2.0.0-rc2)")
 	flag.StringVar(&o.Dir, "dir", "strategies", "catalog folder")
 	flag.BoolVar(&o.Write, "write", false, "write the changed and new strategy files")
 	flag.Parse()

@@ -7,3 +7,4 @@
 | Файл | О чём |
 |---|---|
 | [`zapret2-migration.md`](zapret2-migration.md) | PR [#18202](https://github.com/Flowseal/zapret-discord-youtube/pull/18202) «Переход на zapret2» (слит 2026-11-26): замечания из обсуждения и ревью, таблица zapret1 → zapret2, что это значит для zapman |
+| [`2.0.0-rc2.md`](2.0.0-rc2.md) | Тег `2.0.0-rc2` (2026-11-28): коммиты после `2.0.0-rc`, YouTube WS/WS2 с `wssize`, `--wf-tcp-empty`, что взять в тесты стратегий |

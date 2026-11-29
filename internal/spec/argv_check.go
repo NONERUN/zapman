@@ -14,7 +14,7 @@ var argvFlags = map[string]bool{
 	"--hostlist": true, "--hostlist-exclude": true, "--ipset": true, "--ipset-exclude": true,
 	"--hostlist-domains": true, "--hostlist-exclude-domains": true,
 	"--ip-id": true, "--out-range": true, "--in-range": true, "--payload": true, "--lua-desync": true,
-	"--ipcache-hostname": true, "--ipcache-lifetime": true,
+	"--ipcache-hostname": true, "--ipcache-lifetime": true, "--wf-tcp-empty": true,
 	"--dpi-desync": true, "--dpi-desync-repeats": true, "--dpi-desync-ttl": true,
 	"--dpi-desync-any-protocol": true, "--dpi-desync-cutoff": true,
 	"--dpi-desync-split-seqovl": true, "--dpi-desync-split-pos": true,
@@ -31,7 +31,7 @@ var argvFlags = map[string]bool{
 var luaFlags = map[string]bool{
 	"--lua-init": true, "--lua-desync": true, "--blob": true, "--chdir": true,
 	"--out-range": true, "--in-range": true, "--payload": true,
-	"--ipcache-hostname": true, "--ipcache-lifetime": true,
+	"--ipcache-hostname": true, "--ipcache-lifetime": true, "--wf-tcp-empty": true,
 }
 
 // CheckArgv checks the argv lines before the join into one command line.

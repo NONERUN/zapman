@@ -9,7 +9,7 @@
 // yet.
 //
 // Each origin has its ref (see upstream.Ref): upstream/zapret1 for
-// flowseal-z1 and the tag 2.0.0-rc for flowseal-z2. -ref sets another ref;
+// flowseal-z1 and the tag 2.0.0-rc2 for flowseal-z2. -ref sets another ref;
 // it needs -origin, because the refs of the origins are different.
 //
 // With -write it sets upstream to the computed tag and rev to 1 in each
