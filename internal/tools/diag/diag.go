@@ -98,17 +98,10 @@ func New(root, bin string) *Checker {
 		Run:       command.Run,
 		Root:      root,
 		Bin:       bin,
-		HostsPath: filepath.Join(windowsDir(), "System32", "drivers", "etc", "hosts"),
+		HostsPath: filepath.Join(command.SystemDir(), "drivers", "etc", "hosts"),
 		AppData:   os.Getenv("APPDATA"),
 		OneDrive:  os.Getenv("OneDrive"),
 	}
-}
-
-func windowsDir() string {
-	if d := os.Getenv("SystemRoot"); d != "" {
-		return d
-	}
-	return `C:\Windows`
 }
 
 // The services of other bypass tools that conflict with zapret.

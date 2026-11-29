@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/NONERUN/zapman/internal/tools/command"
 )
 
 // HostsCheck is the result of CheckHosts.
@@ -20,13 +22,9 @@ type HostsCheck struct {
 	Template string
 }
 
-// HostsPath gives %SystemRoot%\System32\drivers\etc\hosts.
+// HostsPath gives drivers\etc\hosts in the system folder.
 func HostsPath() string {
-	root := os.Getenv("SystemRoot")
-	if root == "" {
-		root = `C:\Windows`
-	}
-	return filepath.Join(root, "System32", "drivers", "etc", "hosts")
+	return filepath.Join(command.SystemDir(), "drivers", "etc", "hosts")
 }
 
 // HostsTemplate downloads the hosts template of the repository.

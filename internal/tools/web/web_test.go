@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/NONERUN/zapman/internal/tools/command"
 )
 
 // server serves body at all paths and records the last request.
@@ -191,7 +193,7 @@ func TestTimeout(t *testing.T) {
 
 func TestHostsPath(t *testing.T) {
 	t.Setenv("SystemRoot", filepath.FromSlash("/win"))
-	if got, want := HostsPath(), filepath.Join(filepath.FromSlash("/win"), "System32", "drivers", "etc", "hosts"); got != want {
+	if got, want := HostsPath(), filepath.Join(command.SystemDir(), "drivers", "etc", "hosts"); got != want {
 		t.Errorf("HostsPath = %q, want %q", got, want)
 	}
 }

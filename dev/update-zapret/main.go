@@ -28,6 +28,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/NONERUN/zapman/internal/tools/command"
 )
 
 // userAgent is the User-Agent of the GitHub requests.
@@ -510,21 +512,21 @@ func stopBinLocks(w io.Writer) {
 	if runtime.GOOS != "windows" {
 		return
 	}
-	out, err := exec.Command("sc.exe", "query", "zapret").Output()
+	out, err := exec.Command(command.System32("sc.exe"), "query", "zapret").Output()
 	if err == nil && !strings.Contains(string(out), "STOPPED") {
 		fmt.Fprintln(w, "Stopping zapret service so bin files can be replaced.")
-		_ = exec.Command("net.exe", "stop", "zapret").Run()
+		_ = exec.Command(command.System32("net.exe"), "stop", "zapret").Run()
 	}
 	running := false
 	for _, name := range []string{"winws.exe", "winws2.exe"} {
-		out, err := exec.Command("tasklist.exe", "/FI", "IMAGENAME eq "+name, "/NH", "/FO", "CSV").Output()
+		out, err := exec.Command(command.System32("tasklist.exe"), "/FI", "IMAGENAME eq "+name, "/NH", "/FO", "CSV").Output()
 		if err == nil && strings.Contains(strings.ToLower(string(out)), `"`+name+`"`) {
 			running = true
 		}
 	}
 	if running {
 		fmt.Fprintln(w, "Stopping winws / winws2.")
-		_ = exec.Command("taskkill.exe", "/F", "/IM", "winws.exe", "/IM", "winws2.exe").Run()
+		_ = exec.Command(command.System32("taskkill.exe"), "/F", "/IM", "winws.exe", "/IM", "winws2.exe").Run()
 		time.Sleep(500 * time.Millisecond)
 	}
 }

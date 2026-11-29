@@ -6,8 +6,9 @@ import (
 	"errors"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"syscall"
+
+	"github.com/NONERUN/zapman/internal/tools/command"
 )
 
 // createNoWindow is CREATE_NO_WINDOW: the console process has no window.
@@ -55,7 +56,7 @@ func (Schtasks) Unregister(ctx context.Context) error {
 // exit code and the output (stdout, then stderr). The error is for a
 // failure of the start.
 func schtasks(ctx context.Context, args string) (int, string, error) {
-	exe := filepath.Join(os.Getenv("SystemRoot"), "System32", "schtasks.exe")
+	exe := command.System32("schtasks.exe")
 	if _, err := os.Stat(exe); err != nil {
 		exe = "schtasks.exe"
 	}
