@@ -38,8 +38,12 @@ var winSpecs = map[string]winSpec{
 // dialogTitle is the title of the message boxes, as in the PS GUI.
 const dialogTitle = "Zapret"
 
-// stopTimeout is the time limit of gui.Stop at the end of the program.
-const stopTimeout = 5 * time.Second
+// stopTimeout is the time limit of gui.Stop at the end of the program. A
+// cancel of the strategy tests puts back the service and the foreground run
+// before the flow ends. That can take approximately 35 s (stop 8 s, delete
+// 8 s, create, start 15 s, settle 2 s). The program must not end before it:
+// else the service is lost.
+const stopTimeout = 45 * time.Second
 
 // shell implements gui.Shell with Wails windows, message boxes and the tray
 // icon.
