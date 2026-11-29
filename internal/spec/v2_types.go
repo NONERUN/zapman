@@ -278,11 +278,24 @@ func (a *LuaArg) UnmarshalJSON(b []byte) error {
 	return fmt.Errorf("Lua arg must be a string, an integer, an array of strings or true: %s", b)
 }
 
+// LuaFlag is a flag of LuaGlobals. The only JSON value is true: false is an
+// error, because a flag that is off is not in the JSON.
+type LuaFlag bool
+
+// UnmarshalJSON accepts only true.
+func (f *LuaFlag) UnmarshalJSON(b []byte) error {
+	if string(b) != "true" {
+		return fmt.Errorf("a globals flag must be true: %s", b)
+	}
+	*f = true
+	return nil
+}
+
 // LuaGlobals are the global flags of winws2 that a lua strategy can set.
 type LuaGlobals struct {
-	WfTCPEmpty      bool `json:"wfTcpEmpty,omitempty" doc:"--wf-tcp-empty=1: winws2 also gets the TCP packets with no data (empty ACK)"`
-	IpcacheHostname bool `json:"ipcacheHostname,omitempty" doc:"--ipcache-hostname=1: the IP cache keeps the host name of each IP"`
-	IpcacheLifetime *int `json:"ipcacheLifetime,omitempty" doc:"--ipcache-lifetime=: seconds that an IP cache entry stays" schema:"min=1,max=31536000"`
+	WfTCPEmpty      LuaFlag `json:"wfTcpEmpty,omitempty" doc:"--wf-tcp-empty=1: winws2 also gets the TCP packets with no data (empty ACK)"`
+	IpcacheHostname LuaFlag `json:"ipcacheHostname,omitempty" doc:"--ipcache-hostname=1: the IP cache keeps the host name of each IP"`
+	IpcacheLifetime *int    `json:"ipcacheLifetime,omitempty" doc:"--ipcache-lifetime=: seconds that an IP cache entry stays" schema:"min=1,max=31536000"`
 }
 
 // CatalogInfo is the JSON of catalog.json, in the root of a catalog folder.

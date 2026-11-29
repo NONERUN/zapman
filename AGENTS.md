@@ -34,7 +34,7 @@
 - Не разбирать строку флагов вне `internal/spec`.
 - Не добавлять чтение второго файла «если первого нет», тихий fallback на другой `engine`, предупреждение об устаревании, которое оставляет оба поведения.
 - Не писать атаки вне списка в [`docs/dev.md`](docs/dev.md).
-- Не ставить относительные ссылки на `docs/dev.md` и `AGENTS.md` в файлах архива релиза (`README.md`, `docs/usage.md`, `docs/troubleshooting.md`, `docs/ui/`): этих файлов в архиве нет. Только полный адрес GitHub (`blob/main`).
+- Не ставить относительные ссылки на `docs/dev.md` и `AGENTS.md` в файлах архива релиза (`README.md`, `docs/usage.md`, `docs/troubleshooting.md`, `docs/ui/`, `CHANGELOG.md`): этих файлов в архиве нет. Только полный адрес GitHub (`blob/main`; в `CHANGELOG.md` для удалённых файлов — `blob/<тег>`).
 - Не делать `git push`: пушит человек.
 
 Новые стратегии не выдумывать. Смысл атак брать из [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube). Свой набор файлов — только после явного решения в чате или issue.

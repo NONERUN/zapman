@@ -351,6 +351,10 @@ func (g *schemaGen) object(t reflect.Type) *jsonObj {
 		o.set("required", required)
 	}
 	o.set("additionalProperties", false)
+	if t == reflect.TypeFor[LuaGlobals]() {
+		// An empty globals is an error (LuaGlobals.check).
+		o.set("minProperties", 1)
+	}
 	return o
 }
 
@@ -398,6 +402,8 @@ func (g *schemaGen) field(t reflect.Type, tags map[string]string) *jsonObj {
 			n, _ := strconv.Atoi(v)
 			s.set("maximum", n)
 		}
+	case t == reflect.TypeFor[LuaFlag]():
+		s.set("const", true)
 	case t.Kind() == reflect.Bool:
 		s.set("type", "boolean")
 	case t.Kind() == reflect.Slice:

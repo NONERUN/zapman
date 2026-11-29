@@ -123,9 +123,11 @@ var luaFns = map[string]luaFnSpec{
 		"min": {kind: argInt, min: 0, max: 65535}, "max": {kind: argInt, min: 0, max: 65535},
 		"increment": {kind: argInt, min: -65535, max: 65535}, "pattern": {kind: argPattern},
 	})},
-	"wssize": {args: withArgs(luaFilterArgs, map[string]luaArgSpec{
+	// The Lua function wssize does not check the payload: it has only dir.
+	"wssize": {args: map[string]luaArgSpec{
+		"dir":   luaFilterArgs["dir"],
 		"wsize": {kind: argInt, min: 0, max: 65535}, "scale": {kind: argInt, min: 0, max: 14},
-	})},
+	}},
 	// wssize_compensate is in the Lua file of the catalog wssize-compensate.lua.
 	// It has no args.
 	"wssize_compensate": {luaFile: "wssize-compensate.lua"},

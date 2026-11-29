@@ -592,7 +592,9 @@ func (pr *V01Profile) winws2Parts(p Paths, gf GameFilter, reg *blobRegistry) ([]
 	parts := pr.commonFilters(p, gf)
 	// The cutoff nN counts packets (-nN), as winws --dpi-desync-cutoff=nN.
 	// winws2 does not see empty ACK by default (--wf-tcp-empty=0). Thus on
-	// TCP the cutoff comes 1-2 data packets later than on winws.
+	// TCP the cutoff comes 1-2 data packets later than on winws. The desync
+	// dialect does not write --wf-tcp-empty=1; a lua strategy can set it in
+	// globals.wfTcpEmpty.
 	if n, ok := matchCutoffN(pr.Cutoff); ok {
 		parts = append(parts, "--out-range=-n"+n)
 	} else if pr.needOutRange() {

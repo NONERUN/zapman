@@ -366,3 +366,18 @@ func readStrategies(cat *Catalog) error {
 	}
 	return nil
 }
+
+func TestSplitStrategyKey(t *testing.T) {
+	if o, name, err := SplitStrategyKey("flowseal-z1/general (ALT3)"); err != nil || o != OriginFlowsealZ1 || name != "general (ALT3)" {
+		t.Fatalf("got %q %q %v", o, name, err)
+	}
+	for _, key := range []string{
+		"flowseal-z1", "flowseal-z1/", "flowseal-z1/ ", "other/general",
+		"flowseal-z1/a/b", `flowseal-z1/..\..\x`, "flowseal-z1/..", "flowseal-z1/c:x",
+		"flowseal-z1/a*", "flowseal-z1/a ", "flowseal-z1/ a",
+	} {
+		if _, _, err := SplitStrategyKey(key); err == nil {
+			t.Errorf("%q: no error", key)
+		}
+	}
+}

@@ -70,6 +70,8 @@ func TestLuaErrors(t *testing.T) {
 		{"unknown dialect", `{"spec":2,"version":1,"dialect":"z2","rules":[{"target":"google","action":"x"}]}`, OriginZapman, "unknown dialect"},
 		{"globals on desync", `{"spec":2,"version":1,"globals":{"ipcacheHostname":true},"rules":[{"target":"google","action":"x"}]}`, OriginZapman, "globals need the dialect lua"},
 		{"empty globals", `{"spec":2,"version":1,"dialect":"lua","globals":{},"rules":[{"target":"google","lua":[{"calls":[{"fn":"multisplit"}]}]}]}`, OriginZapman, "globals is empty"},
+		{"false globals flag", `{"spec":2,"version":1,"dialect":"lua","globals":{"wfTcpEmpty":false,"ipcacheHostname":true},"rules":[{"target":"google","lua":[{"calls":[{"fn":"multisplit"}]}]}]}`, OriginZapman, "globals flag must be true"},
+		{"payload in wssize", luaStrategy(`[{"calls":[{"fn":"wssize","args":{"payload":["all"],"wsize":1}}]}]`), OriginZapman, `unknown arg "payload"`},
 		{"bad ipcache lifetime", `{"spec":2,"version":1,"dialect":"lua","globals":{"ipcacheLifetime":0},"rules":[{"target":"google","lua":[{"calls":[{"fn":"multisplit"}]}]}]}`, OriginZapman, "ipcacheLifetime"},
 		{"flowseal-z1 lua", `{"spec":2,"upstream":"1.0.0","rev":1,"dialect":"lua","rules":[{"target":"google","lua":[{"calls":[{"fn":"multisplit"}]}]}]}`, OriginFlowsealZ1, "must have the dialect desync"},
 		{"flowseal-z2 desync", `{"spec":2,"upstream":"2.0.0-rc","rev":1,"rules":[{"target":"google","action":"multisplit-sni"}]}`, OriginFlowsealZ2, "a flowseal-z2/ strategy must have the dialect lua"},
