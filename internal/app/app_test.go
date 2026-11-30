@@ -806,8 +806,7 @@ func TestStatusOutdated(t *testing.T) {
 }
 
 // TestStatusEngineMissing: with no exe of the service engine in bin, Status
-// tells the exe and not an outdated service, and StartService of a stopped
-// service gives the message of CheckEngine.
+// tells the exe and not an outdated service.
 func TestStatusEngineMissing(t *testing.T) {
 	e := newEnv(t)
 	if err := e.b.Install(ctx, testStrategy, spec.Winws); err != nil {
@@ -816,7 +815,12 @@ func TestStatusEngineMissing(t *testing.T) {
 	if err := e.b.Stop(ctx); err != nil {
 		t.Fatal(err)
 	}
-	e.b.l.Bin = t.TempDir()
+	// The service must use the new bin: else it is the service of an other
+	// folder.
+	bin := t.TempDir()
+	svc := e.h.svcs[service.Name]
+	svc.rec.ImagePath = strings.Replace(svc.rec.ImagePath, e.b.l.Bin, bin, 1)
+	e.b.l.Bin = bin
 	st, err := e.b.Status(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -824,8 +828,37 @@ func TestStatusEngineMissing(t *testing.T) {
 	if st.EngineMissing != "winws.exe" || st.Outdated != "" {
 		t.Errorf("got EngineMissing %q, Outdated %q", st.EngineMissing, st.Outdated)
 	}
-	if k := msgKey(e.b.StartService(ctx)); k != "EngineNoWinws" {
-		t.Errorf("start: %q", k)
+}
+
+// TestStartServiceEngine: for a stopped service with the exe in bin of this
+// zapman and no exe there, Status tells the exe and StartService gives the
+// message of CheckEngine. A service with the exe in an other folder has no
+// EngineMissing and starts with no check of bin.
+func TestStartServiceEngine(t *testing.T) {
+	bin := t.TempDir()
+	for _, c := range []struct {
+		name, imagePath, key, missing string
+	}{
+		{"local", `"` + strings.ToUpper(bin) + `\.\winws.exe" --wf-tcp=80`, "EngineNoWinws", "winws.exe"},
+		{"foreign", `"C:\zapret\bin\winws.exe" --wf-tcp=80`, "", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.b.l.Bin = bin
+			rec := service.Record{ImagePath: c.imagePath}
+			e.h.svcs[service.Name] = &fakeSvc{st: service.ServiceStatus{State: service.Stopped}, rec: rec}
+			st, err := e.b.Status(ctx)
+			if err != nil || st.EngineMissing != c.missing {
+				t.Fatalf("status: EngineMissing %q, %v", st.EngineMissing, err)
+			}
+			err = e.b.StartService(ctx)
+			if k := msgKey(err); k != c.key || (c.key == "" && err != nil) {
+				t.Fatalf("got %v", err)
+			}
+			if st, _ := e.h.Query(service.Name); (st.State == service.Running) != (c.key == "") {
+				t.Errorf("state %v", st.State)
+			}
+		})
 	}
 }
 

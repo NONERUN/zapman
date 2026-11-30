@@ -374,6 +374,18 @@ func EngineOf(imagePath string) spec.Engine {
 	return ""
 }
 
+// ExeOf gives the exe path of an ImagePath, or "". A path in quotes can have
+// spaces. A path with no quotes ends at the first space.
+func ExeOf(imagePath string) string {
+	s := strings.TrimSpace(imagePath)
+	if rest, ok := strings.CutPrefix(s, `"`); ok {
+		exe, _, _ := strings.Cut(rest, `"`)
+		return exe
+	}
+	exe, _, _ := strings.Cut(s, " ")
+	return exe
+}
+
 // Status gives the state of the service. When want is not nil, Status
 // compares the service with it. Status does not need administrator rights.
 func (m *Manager) Status(want *Plan) (Status, error) {
