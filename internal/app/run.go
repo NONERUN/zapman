@@ -126,8 +126,8 @@ func (b *Backend) RemoveServices(context.Context) error {
 
 // Run implements backend.Backend. It stops the service and all engine
 // processes, turns on the TCP timestamps and starts the engine. The Backend
-// keeps the process: Stop stops it. When the engine does not start, the
-// service starts again if it ran.
+// keeps the process: Stop stops it. When the stop, the TCP timestamps or the
+// start of the engine fails, the service starts again if it ran.
 func (b *Backend) Run(ctx context.Context, name string, e spec.Engine) error {
 	b.op.Lock()
 	defer b.op.Unlock()
@@ -140,17 +140,10 @@ func (b *Backend) Run(ctx context.Context, name string, e spec.Engine) error {
 	}
 	ss, qerr := b.mgr.Host.Query(service.Name)
 	svcRan := qerr == nil && ss.State == service.Running
-	if err := b.stopEngines(); err != nil {
-		return err
-	}
-	if err := b.mgr.EnableTCPTimestamps(); err != nil {
-		return mapErr(err)
-	}
-	r, err := b.runner.Run(bd)
+	r, err := b.stopAndRun(bd)
 	if err != nil {
-		err = backend.Msg("EngineStartFailText", filepath.Base(bd.Exe), err.Error())
 		// Do not leave the computer without the bypass: start the service
-		// that ran before again.
+		// that ran before again. This applies to all errors of stopAndRun.
 		if svcRan {
 			if serr := b.mgr.Start(); serr != nil {
 				err = errors.Join(err, mapErr(serr))
@@ -162,6 +155,23 @@ func (b *Backend) Run(ctx context.Context, name string, e spec.Engine) error {
 	b.run, b.runName, b.runEngine = r, name, e
 	b.mu.Unlock()
 	return notSaved(b.keepSelection(name, e))
+}
+
+// stopAndRun stops the service and all engine processes, turns on the TCP
+// timestamps and starts the engine of bd. It does not start the service
+// again on an error: Run does that.
+func (b *Backend) stopAndRun(bd *engine.Build) (*engine.Run, error) {
+	if err := b.stopEngines(); err != nil {
+		return nil, err
+	}
+	if err := b.mgr.EnableTCPTimestamps(); err != nil {
+		return nil, mapErr(err)
+	}
+	r, err := b.runner.Run(bd)
+	if err != nil {
+		return nil, backend.Msg("EngineStartFailText", filepath.Base(bd.Exe), err.Error())
+	}
+	return r, nil
 }
 
 // notSaved gives SelectionNotSaved for an error of keepSelection: the engine

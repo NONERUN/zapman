@@ -40,6 +40,11 @@ type fakeHost struct {
 	startErr error
 	// deleteErr is the error of Delete of a service.
 	deleteErr map[string]error
+	// killErr is the error of the next KillEngines. It applies one time.
+	killErr error
+	// tcpErr is the error of the next TCPEnableTimestamps. It applies one
+	// time.
+	tcpErr error
 }
 
 type fakeSvc struct {
@@ -167,6 +172,10 @@ func (h *fakeHost) KillEngines() (int, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.call("KillEngines")
+	if err := h.killErr; err != nil {
+		h.killErr = nil
+		return 0, err
+	}
 	n := len(h.procs)
 	h.procs = nil
 	return n, nil
@@ -186,6 +195,10 @@ func (h *fakeHost) TCPEnableTimestamps() error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.call("TCPEnableTimestamps")
+	if err := h.tcpErr; err != nil {
+		h.tcpErr = nil
+		return err
+	}
 	h.tcp = true
 	return nil
 }
@@ -600,6 +613,46 @@ func TestRunFailsStartsService(t *testing.T) {
 	}
 	if st, _ := e.b.Status(ctx); st.Service != backend.ServiceRunning || st.Running != testStrategy {
 		t.Errorf("the service did not start again: %+v", st)
+	}
+}
+
+// TestRunStopFailsStartsService: KillEngines or the TCP timestamps fail
+// after Run stopped the service. The service that ran before starts again,
+// and the engine of Run does not start.
+func TestRunStopFailsStartsService(t *testing.T) {
+	for name, set := range map[string]func(h *fakeHost, err error){
+		"KillEngines": func(h *fakeHost, err error) { h.killErr = err },
+		"TCPEnableTimestamps": func(h *fakeHost, err error) {
+			h.tcp = false
+			h.tcpErr = err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			if err := e.b.Install(ctx, testStrategy, spec.Winws); err != nil {
+				t.Fatal(err)
+			}
+			fail := errors.New(name + " failed")
+			set(e.h, fail)
+			if err := e.b.Run(ctx, testStrategy, spec.Winws); !errors.Is(err, fail) {
+				t.Fatalf("got %v", err)
+			}
+			if len(e.cmdLines) != 0 {
+				t.Errorf("the engine started: %q", e.cmdLines)
+			}
+			calls := e.h.Calls()
+			// The last stop of the service is the stop of Run.
+			i := len(calls) - 1
+			for i >= 0 && calls[i] != "Stop "+service.Name {
+				i--
+			}
+			if i < 0 || !slices.Contains(calls[i:], "Start "+service.Name) {
+				t.Errorf("calls: %v", calls)
+			}
+			if st, _ := e.b.Status(ctx); st.Service != backend.ServiceRunning || st.Running != testStrategy {
+				t.Errorf("the service did not start again: %+v", st)
+			}
+		})
 	}
 }
 
