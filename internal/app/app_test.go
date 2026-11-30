@@ -753,8 +753,7 @@ func TestStatusOutdated(t *testing.T) {
 }
 
 // TestStatusEngineMissing: with no exe of the service engine in bin, Status
-// tells the exe and not an outdated service, and StartService of a stopped
-// service gives the message of CheckEngine.
+// tells the exe and not an outdated service.
 func TestStatusEngineMissing(t *testing.T) {
 	e := newEnv(t)
 	if err := e.b.Install(ctx, testStrategy, spec.Winws); err != nil {
@@ -771,8 +770,33 @@ func TestStatusEngineMissing(t *testing.T) {
 	if st.EngineMissing != "winws.exe" || st.Outdated != "" {
 		t.Errorf("got EngineMissing %q, Outdated %q", st.EngineMissing, st.Outdated)
 	}
-	if k := msgKey(e.b.StartService(ctx)); k != "EngineNoWinws" {
-		t.Errorf("start: %q", k)
+}
+
+// TestStartServiceEngine: StartService of a stopped service with the exe in
+// bin of this zapman gives the message of CheckEngine when the exe is
+// missing. A service with the exe in an other folder starts with no check of
+// bin.
+func TestStartServiceEngine(t *testing.T) {
+	bin := t.TempDir()
+	for _, c := range []struct {
+		name, imagePath, key string
+	}{
+		{"local", `"` + strings.ToUpper(bin) + `\.\winws.exe" --wf-tcp=80`, "EngineNoWinws"},
+		{"foreign", `"C:\zapret\bin\winws.exe" --wf-tcp=80`, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.b.l.Bin = bin
+			rec := service.Record{ImagePath: c.imagePath}
+			e.h.svcs[service.Name] = &fakeSvc{st: service.ServiceStatus{State: service.Stopped}, rec: rec}
+			err := e.b.StartService(ctx)
+			if k := msgKey(err); k != c.key || (c.key == "" && err != nil) {
+				t.Fatalf("got %v", err)
+			}
+			if st, _ := e.h.Query(service.Name); (st.State == service.Running) != (c.key == "") {
+				t.Errorf("state %v", st.State)
+			}
+		})
 	}
 }
 

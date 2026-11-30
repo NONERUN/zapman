@@ -766,6 +766,19 @@ func TestEngineOf(t *testing.T) {
 	}
 }
 
+func TestExeOf(t *testing.T) {
+	for in, want := range map[string]string{
+		`"C:\Program Files\z\bin\winws.exe" --x`: `C:\Program Files\z\bin\winws.exe`,
+		`C:\z\bin\winws.exe --x`:                 `C:\z\bin\winws.exe`,
+		`"C:\z\bin\winws.exe"`:                   `C:\z\bin\winws.exe`,
+		``:                                       ``,
+	} {
+		if got := ExeOf(in); got != want {
+			t.Errorf("%s: got %q", in, got)
+		}
+	}
+}
+
 func TestPlanFor(t *testing.T) {
 	cat, err := spec.LoadCatalog(filepath.Join("..", "..", "strategies"), "")
 	if err != nil {

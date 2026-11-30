@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/NONERUN/zapman/internal/config"
 	"github.com/NONERUN/zapman/internal/engine"
@@ -79,7 +80,8 @@ func (b *Backend) stopEngines() error {
 // StartService implements backend.Backend. It stops the process of Run
 // first: two engines on the same traffic do not work. A stopped service of
 // zapman starts only when bin has the correct files of its engine, as Run
-// does: else the error of the SCM tells only "file not found".
+// does: else the error of the SCM tells only "file not found". A service
+// with an exe in an other folder does not need bin of this zapman.
 func (b *Backend) StartService(ctx context.Context) error {
 	b.op.Lock()
 	defer b.op.Unlock()
@@ -90,7 +92,7 @@ func (b *Backend) StartService(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if svc.Installed && svc.State != service.Running && svc.Engine != "" {
+	if svc.Installed && svc.State != service.Running && svc.Engine != "" && b.usesBin(&svc) {
 		if err := b.CheckEngine(ctx, svc.Engine); err != nil {
 			return err
 		}
@@ -99,6 +101,13 @@ func (b *Backend) StartService(ctx context.Context) error {
 		return err
 	}
 	return mapErr(b.mgr.Start())
+}
+
+// usesBin tells if the exe of the service is in bin of this zapman. The
+// compare ignores the case of the letters.
+func (b *Backend) usesBin(svc *service.Status) bool {
+	exe := service.ExeOf(svc.Record.ImagePath)
+	return exe != "" && strings.EqualFold(filepath.Clean(filepath.Dir(exe)), filepath.Clean(b.l.Bin))
 }
 
 // Stop implements backend.Backend.
