@@ -87,8 +87,11 @@ func statusLabels(lang string, st backend.Status, hasStrategies bool, lastError 
 	switch {
 	case pending:
 		b = Banner{Text: t("BannerStopPending"), Bg: bannerRedBg, Fg: bannerRedFg}
-	case lastError != "":
+	// A failed action is red only when the bypass does not work, as the icon.
+	case lastError != "" && !st.Live():
 		b = Banner{Text: t("BannerLastError"), Bg: bannerRedBg, Fg: bannerRedFg}
+	case lastError != "":
+		b = Banner{Text: t("BannerLastErrorLive"), Bg: bannerYellowBg, Fg: bannerYellowFg}
 	case !st.DivertSys && !st.Live():
 		b = Banner{Text: t("BannerNoSys"), Bg: bannerRedBg, Fg: bannerRedFg}
 	case !st.DivertSys:
