@@ -347,7 +347,8 @@ func TestActionErrorKeepsLastError(t *testing.T) {
 	if got := sh.get(&sh.errors); !slices.Equal(got, []string{en("NoStrategies")}) {
 		t.Errorf("errors = %q", got)
 	}
-	if b := a.Main().Status.Banner.Text; b != en("BannerLastError") {
+	// The Stop failed, thus the service runs: the banner is yellow.
+	if b := a.Main().Status.Banner.Text; b != en("BannerLastErrorLive") {
 		t.Errorf("banner = %q", b)
 	}
 	a.ClickStart()

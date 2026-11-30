@@ -69,6 +69,7 @@ func TestStatusLabelsBanner(t *testing.T) {
 		{"none", backend.Status{DivertSys: true}, true, "", i18n.T(en, "BannerNoService")},
 		{"pending", backend.Status{Divert: backend.ServiceStopPending}, true, "x", i18n.T(en, "BannerStopPending")},
 		{"last error", backend.Status{DivertSys: true}, true, "x", i18n.T(en, "BannerLastError")},
+		{"last error, live", backend.Status{DivertSys: true, BypassRunning: true, Service: backend.ServiceRunning, Installed: "a"}, true, "x", i18n.T(en, "BannerLastErrorLive")},
 		{"no sys", backend.Status{}, false, "", i18n.T(en, "BannerNoSys")},
 		{"two engines", backend.Status{DivertSys: true, BypassRunning: true, BypassExes: []string{"winws.exe", "winws2.exe"}}, false, "", i18n.T(en, "BannerTwoEngines")},
 		{"no strategies", backend.Status{DivertSys: true}, false, "", i18n.T(en, "BannerNoStrategies")},
@@ -99,6 +100,14 @@ func TestStatusLabelsBanner(t *testing.T) {
 	}
 	if b := statusLabels(en, backend.Status{Service: backend.ServiceRunning}, true, "").Banner; b.Text != i18n.T(en, "BannerNoSys") || b.Fg != bannerYellowFg {
 		t.Errorf("no sys, live: %+v", b)
+	}
+	// A failed action is red when the bypass does not work and yellow when
+	// the bypass works, as the icon.
+	if b := statusLabels(en, backend.Status{DivertSys: true}, true, "x").Banner; b.Fg != bannerRedFg {
+		t.Errorf("last error, off: %+v", b)
+	}
+	if b := statusLabels(en, backend.Status{DivertSys: true, Service: backend.ServiceRunning}, true, "x").Banner; b.Fg != bannerYellowFg {
+		t.Errorf("last error, live: %+v", b)
 	}
 }
 
