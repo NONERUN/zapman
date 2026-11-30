@@ -151,6 +151,7 @@
 - Стратегии general, ALT2, ALT5, ALT6, ALT7, ALT9: HTTP на порту 80 снова обрабатывается. Профиль портов 80, 443 без `fake.http` получал `--filter-l7=tls` на обоих движках, хотя в `.bat` фильтра не было. Теперь на winws нет `--filter-l7`, как в `.bat`. `rev` 3 → 4.
 - ZapretSpec (Go), winws2, Game Filter и другие профили `anyProtocol` / `payload: "all"` без `luaPayload`: каждая Lua-атака, кроме `syndata`, получает `payload=all` (раньше Lua брал фильтр `known` и неизвестный трафик игры не резал); UDP fake только из слота `unknownUdp` — `payload=all` вместо `~empty,quic_initial,…`. Так в Game Filter Flowseal z2. Меняется argv winws2 всех 22 стратегий `flowseal-z1`: `rev` + 1 (general, ALT2, ALT5, ALT6, ALT7, ALT9 — 5, остальные — 4). Игровые модули не меняются (у них `luaPayload: all`).
 - GUI на Go, окно тестов: полоса хода больше не закрывает строку «Тест N / M», а итоги не обрезаются.
+- GUI на Go, окно тестов: после ошибки или отмены до первой стратегии окно больше не показывает «Ждём первую стратегию...».
 
 ## v0.1.1 - 2026-09-06
 

@@ -197,6 +197,9 @@ func (a *App) testsRun(c setupChoice) (cancelled bool, recheck []string) {
 	}
 	ts.running = false
 	ts.view.Done = true
+	// The tests ended: no strategy comes now, also after an error or a
+	// cancel before the first strategy.
+	ts.view.Wait = false
 	if ts.view.Max < 1 {
 		ts.view.Max = 1
 	}
