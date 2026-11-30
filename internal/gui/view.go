@@ -87,6 +87,12 @@ func statusLabels(lang string, st backend.Status, hasStrategies bool, lastError 
 	switch {
 	case pending:
 		b = Banner{Text: t("BannerStopPending"), Bg: bannerRedBg, Fg: bannerRedFg}
+	case st.EngineMissing != "" && st.Service == backend.ServiceRunning:
+		b = Banner{Text: t("BannerNoEngineLive", st.EngineMissing), Bg: bannerYellowBg, Fg: bannerYellowFg}
+	case st.EngineMissing != "" && st.Live():
+		b = Banner{Text: t("BannerNoEngine", st.EngineMissing), Bg: bannerYellowBg, Fg: bannerYellowFg}
+	case st.EngineMissing != "":
+		b = Banner{Text: t("BannerNoEngine", st.EngineMissing), Bg: bannerRedBg, Fg: bannerRedFg}
 	// A failed action is red only when the bypass does not work, as the icon.
 	case lastError != "" && !st.Live():
 		b = Banner{Text: t("BannerLastError"), Bg: bannerRedBg, Fg: bannerRedFg}
@@ -163,6 +169,10 @@ func iconOf(st backend.Status, hasStrategies bool, lastError string) (Icon, stri
 	switch {
 	case st.Divert == backend.ServiceStopPending:
 		return IconError, "AlertStopPending"
+	case st.EngineMissing != "" && !live:
+		return IconError, "AlertNoEngine"
+	case st.EngineMissing != "":
+		return IconWarn, "AlertNoEngine"
 	case lastError != "" && !live:
 		return IconError, "AlertLastError"
 	case !st.DivertSys && !live:
@@ -281,6 +291,9 @@ func statusLines(lang string, v backend.Version, st backend.Status, configErr, l
 	}
 	if !st.DivertSys {
 		lines = append(lines, t("StatusLineSysMissing"))
+	}
+	if st.EngineMissing != "" {
+		lines = append(lines, t("StatusLineNoEngine", st.EngineMissing))
 	}
 	if len(st.BypassExes) == 0 {
 		lines = append(lines, t("StatusLineBypassOff"))

@@ -358,6 +358,18 @@ func TestActionErrorKeepsLastError(t *testing.T) {
 	}
 }
 
+// TestStartRunningService: the start of a running service does not tell that
+// the service started.
+func TestStartRunningService(t *testing.T) {
+	a, _, _ := start(t, withService)
+	a.ClickStart()
+	a.wait()
+	s := a.StatusText()
+	if !strings.Contains(s, en("StartAlready")) || strings.Contains(s, "Started service") {
+		t.Errorf("journal:\n%s", s)
+	}
+}
+
 func TestRunAsksWhenLive(t *testing.T) {
 	a, f, sh := start(t, withService)
 	a.StrategyRun("flowseal-z1/general (ALT)", string(spec.Winws))

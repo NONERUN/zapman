@@ -252,6 +252,15 @@ func (b *Backend) Games(context.Context) ([]backend.GameInfo, error) {
 // Confirm-ZapretEngineReady does: winws does not need winws2.exe and
 // lua/*, winws2 does not need winws.exe.
 func (b *Backend) CheckEngine(_ context.Context, e spec.Engine) error {
+	if err := b.engineFiles(e); err != nil {
+		return err
+	}
+	return checkBin(b.l.Bin, e)
+}
+
+// engineFiles tells if bin has the files of the engine e. It does not
+// compare the SHA256, thus Status can call it each time.
+func (b *Backend) engineFiles(e spec.Engine) error {
 	switch e {
 	case spec.Winws:
 		if _, err := b.l.Exe(e); err != nil {
@@ -267,7 +276,7 @@ func (b *Backend) CheckEngine(_ context.Context, e spec.Engine) error {
 		_, err := engine.ExeName(e)
 		return err
 	}
-	return checkBin(b.l.Bin, e)
+	return nil
 }
 
 // checkBin gives EngineBinBad when a file of the engine e is not the file
@@ -413,7 +422,13 @@ func (b *Backend) Status(context.Context) (backend.Status, error) {
 	st.Service = stateText(svc.Installed, svc.State)
 	st.Installed = svc.Record.Strategy
 	st.InstalledEngine = svc.Engine
-	st.Outdated = b.outdated(&svc)
+	// With no engine files the strategy of the service does not build: then
+	// the cause is the files, not an outdated service.
+	if svc.Installed && svc.Engine != "" && b.engineFiles(svc.Engine) != nil {
+		st.EngineMissing = backend.ExeName(svc.Engine)
+	} else {
+		st.Outdated = b.outdated(&svc)
+	}
 	if fi, err := os.Stat(filepath.Join(b.l.Bin, divertSys)); err == nil && fi.Mode().IsRegular() {
 		st.DivertSys = true
 	}

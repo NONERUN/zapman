@@ -752,6 +752,30 @@ func TestStatusOutdated(t *testing.T) {
 	}
 }
 
+// TestStatusEngineMissing: with no exe of the service engine in bin, Status
+// tells the exe and not an outdated service, and StartService of a stopped
+// service gives the message of CheckEngine.
+func TestStatusEngineMissing(t *testing.T) {
+	e := newEnv(t)
+	if err := e.b.Install(ctx, testStrategy, spec.Winws); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.b.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.b.l.Bin = t.TempDir()
+	st, err := e.b.Status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.EngineMissing != "winws.exe" || st.Outdated != "" {
+		t.Errorf("got EngineMissing %q, Outdated %q", st.EngineMissing, st.Outdated)
+	}
+	if k := msgKey(e.b.StartService(ctx)); k != "EngineNoWinws" {
+		t.Errorf("start: %q", k)
+	}
+}
+
 func TestSuspendRestore(t *testing.T) {
 	e := newEnv(t)
 	snap, err := e.b.SuspendService(ctx)
