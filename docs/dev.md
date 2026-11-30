@@ -445,6 +445,8 @@ Golden-файлы — эталонный argv каждой стратегии: `
 
 `-ref` задаёт другую ветку или тег.
 
+Докуда upstream разобран, показывают две локальные ветки: `flowseal/processed` — коммит `upstream/main`, `flowseal/processed-z1` — коммит `upstream/zapret1`. Новые коммиты — `git log flowseal/processed..upstream/main` (и так же для `zapret1`). Разобрали и перенесли — ветку сдвигают на этот коммит (`git branch -f`).
+
 Разборы изменений upstream — в [`docs/flowseal/`](flowseal/). С PR [#18202](https://github.com/Flowseal/zapret-discord-youtube/pull/18202) ветка `main` Flowseal перешла на zapret2 (`winws2`, `--lua-desync`), а `.bat` zapret1 остались в ветке `upstream/zapret1`. Что поменялось и что из этого перенести к нам — [`zapret2-migration.md`](flowseal/zapret2-migration.md).
 
 ### Какие стратегии отстали: `dev/upstream-versions`
@@ -487,7 +489,7 @@ go run ./dev/import-flowseal [-git .] [-origin flowseal-z1|flowseal-z2] [-ref R]
 
 После таблицы программа печатает заметки (`note:`) — изменения импорта, которые не меняют смысла (например, список, который дважды попал в профиль), — и списки `lists/*.txt` upstream, которых нет ни в одном наборе `lists.json` (читаются только имена файлов). Такой список — повод добавить набор, а не ошибка.
 
-На теге `1.10.4` (и на ветке `flowseal/processed`) все 22 файла `flowseal-z1` дают `same`; тег `1.10.4` проверяет `TestImport`. На теге `2.0.0-rc2` все 26 файлов `flowseal-z2` дают `same`; это проверяет `TestImportZ2`. Оба теста пропускаются, если нет git или тега.
+На теге `1.10.4` (и на ветке `flowseal/processed-z1`) все 22 файла `flowseal-z1` дают `same`; тег `1.10.4` проверяет `TestImport`. На теге `2.0.0-rc2` все 26 файлов `flowseal-z2` дают `same`; это проверяет `TestImportZ2`. Оба теста пропускаются, если нет git или тега.
 
 #### Две добавки к `.bat`
 
