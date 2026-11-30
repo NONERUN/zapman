@@ -59,10 +59,10 @@ func Install(src, root string, freeBin FreeBin) (rep *Report, err error) {
 	}
 	// After an update that did not end, OldExeName can be the old exe of the
 	// backup. Thus check the backup before the old exe is removed.
-	backup := filepath.Join(root, backupDir)
-	if _, err := os.Stat(backup); !errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("%s: an update did not end; move its files back into the folder (%s is the old %s), or delete it", backup, OldExeName, ExeName)
+	if err := checkBackup(root); err != nil {
+		return nil, err
 	}
+	backup := filepath.Join(root, backupDir)
 	if err := removeOldExe(root); err != nil {
 		return nil, fmt.Errorf("%w: close the old zapman and try again", err)
 	}
@@ -177,6 +177,17 @@ type step struct {
 	added  bool   // a new file is at p
 	backed bool   // the old file is in the backup folder
 	exe    bool   // the old file is OldExeName
+}
+
+// checkBackup gives an error when root has the backup folder of an update
+// that did not end. Then OldExeName can be the only copy of the old exe:
+// Install and Clean must not remove it.
+func checkBackup(root string) error {
+	backup := filepath.Join(root, backupDir)
+	if _, err := os.Stat(backup); !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%s: an update did not end; move its files back into the folder (%s is the old %s), or delete it", backup, OldExeName, ExeName)
+	}
+	return nil
 }
 
 func (t *txn) path(p string) string   { return filepath.Join(t.root, filepath.FromSlash(p)) }
