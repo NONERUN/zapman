@@ -19,6 +19,10 @@ import (
 // all deletes are done, it deletes the old manifests; after an error they
 // stay, and the next start tries again. It also deletes OldExeName.
 //
+// After an update that did not end (root has its backup folder), Clean
+// does nothing and gives an error: the files of the backup and OldExeName
+// can be the only copy of the old version.
+//
 // When root has no manifest of version (for example a build of "go run"),
 // Clean does nothing: then it cannot know the files of the version.
 func Clean(root, version string) (*Report, error) {
@@ -32,6 +36,9 @@ func Clean(root, version string) (*Report, error) {
 		return r, nil
 	}
 	if err != nil {
+		return r, err
+	}
+	if err := checkBackup(root); err != nil {
 		return r, err
 	}
 	ms, paths, lerr := loadManifests(root)

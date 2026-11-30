@@ -164,6 +164,26 @@ func TestClean(t *testing.T) {
 	}
 }
 
+// TestCleanUnfinished: after an update that did not end, Clean gives an
+// error and removes nothing, also not the old exe.
+func TestCleanUnfinished(t *testing.T) {
+	root, _ := release(t, "v1", map[string]string{"zapman.exe": "exe1", "old.txt": "old"})
+	_, m2 := release(t, "v2", map[string]string{"zapman.exe": "exe2"})
+	writeTree(t, root, map[string]string{"zapman.exe": "exe2", OldExeName: "exe1", backupDir + "/x.txt": "x"})
+	if err := m2.Write(root); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Clean(root, "v2")
+	if err == nil || len(r.Deleted) != 0 {
+		t.Fatalf("Clean = %+v, %v", r, err)
+	}
+	for _, p := range []string{OldExeName, "old.txt", "manifest-v1.json"} {
+		if !exists(filepath.Join(root, p)) {
+			t.Errorf("%s is removed", p)
+		}
+	}
+}
+
 func TestCleanNoManifest(t *testing.T) {
 	root, _ := release(t, "v1", map[string]string{"old.txt": "old"})
 	for _, v := range []string{"v2", "dev-abc", ""} {
