@@ -423,8 +423,9 @@ func (b *Backend) Status(context.Context) (backend.Status, error) {
 	st.Installed = svc.Record.Strategy
 	st.InstalledEngine = svc.Engine
 	// With no engine files the strategy of the service does not build: then
-	// the cause is the files, not an outdated service.
-	if svc.Installed && svc.Engine != "" && b.engineFiles(svc.Engine) != nil {
+	// the cause is the files, not an outdated service. A service with an exe
+	// in an other folder does not need bin of this zapman.
+	if svc.Installed && svc.Engine != "" && b.usesBin(&svc) && b.engineFiles(svc.Engine) != nil {
 		st.EngineMissing = backend.ExeName(svc.Engine)
 	} else {
 		st.Outdated = b.outdated(&svc)

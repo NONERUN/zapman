@@ -762,7 +762,12 @@ func TestStatusEngineMissing(t *testing.T) {
 	if err := e.b.Stop(ctx); err != nil {
 		t.Fatal(err)
 	}
-	e.b.l.Bin = t.TempDir()
+	// The service must use the new bin: else it is the service of an other
+	// folder.
+	bin := t.TempDir()
+	svc := e.h.svcs[service.Name]
+	svc.rec.ImagePath = strings.Replace(svc.rec.ImagePath, e.b.l.Bin, bin, 1)
+	e.b.l.Bin = bin
 	st, err := e.b.Status(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -772,24 +777,28 @@ func TestStatusEngineMissing(t *testing.T) {
 	}
 }
 
-// TestStartServiceEngine: StartService of a stopped service with the exe in
-// bin of this zapman gives the message of CheckEngine when the exe is
-// missing. A service with the exe in an other folder starts with no check of
-// bin.
+// TestStartServiceEngine: for a stopped service with the exe in bin of this
+// zapman and no exe there, Status tells the exe and StartService gives the
+// message of CheckEngine. A service with the exe in an other folder has no
+// EngineMissing and starts with no check of bin.
 func TestStartServiceEngine(t *testing.T) {
 	bin := t.TempDir()
 	for _, c := range []struct {
-		name, imagePath, key string
+		name, imagePath, key, missing string
 	}{
-		{"local", `"` + strings.ToUpper(bin) + `\.\winws.exe" --wf-tcp=80`, "EngineNoWinws"},
-		{"foreign", `"C:\zapret\bin\winws.exe" --wf-tcp=80`, ""},
+		{"local", `"` + strings.ToUpper(bin) + `\.\winws.exe" --wf-tcp=80`, "EngineNoWinws", "winws.exe"},
+		{"foreign", `"C:\zapret\bin\winws.exe" --wf-tcp=80`, "", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newEnv(t)
 			e.b.l.Bin = bin
 			rec := service.Record{ImagePath: c.imagePath}
 			e.h.svcs[service.Name] = &fakeSvc{st: service.ServiceStatus{State: service.Stopped}, rec: rec}
-			err := e.b.StartService(ctx)
+			st, err := e.b.Status(ctx)
+			if err != nil || st.EngineMissing != c.missing {
+				t.Fatalf("status: EngineMissing %q, %v", st.EngineMissing, err)
+			}
+			err = e.b.StartService(ctx)
 			if k := msgKey(err); k != c.key || (c.key == "" && err != nil) {
 				t.Fatalf("got %v", err)
 			}
