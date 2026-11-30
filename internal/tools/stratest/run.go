@@ -2,6 +2,7 @@ package stratest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -53,9 +54,10 @@ func (t *Tester) targetDone() {
 // Run runs the tests of req. The log, the results and the summary go to
 // sink. Run gives ErrPreflight when a check before the tests fails,
 // ErrNoStrategies when no strategy is selected, and the error of ctx when ctx
-// stops (errors.Is(err, context.Canceled)). The engine stops at the end.
+// stops (errors.Is(err, context.Canceled)). The engine stops at the end. When
+// this stop fails, Run gives its error, joined with the other error.
 // Run is not safe for concurrent use.
-func (t *Tester) Run(ctx context.Context, req Request, sink Sink) error {
+func (t *Tester) Run(ctx context.Context, req Request, sink Sink) (err error) {
 	if req.Type != Standard && req.Type != DPI {
 		return fmt.Errorf("%w %q", ErrUnknownType, req.Type)
 	}
@@ -136,7 +138,14 @@ func (t *Tester) Run(ctx context.Context, req Request, sink Sink) error {
 	t.line(fmt.Sprintf("                 Engine: %s", req.Engine))
 	t.line(fmt.Sprintf("                 Total configs: %2d", len(names)))
 	t.line(rule)
-	defer t.stopAll()
+	// stopFailed tells that StopAll before a strategy failed. Then err
+	// tells this already, and the error of the last stop is not added.
+	stopFailed := false
+	defer func() {
+		if serr := t.stopAll(); serr != nil && !stopFailed {
+			err = errors.Join(err, serr)
+		}
+	}()
 	t.line("[WARNING] Tests may take several minutes to complete. Please wait...")
 
 	steps := 1 + len(stdTargets)
@@ -157,6 +166,7 @@ func (t *Tester) Run(ctx context.Context, req Request, sink Sink) error {
 		// A strategy that still runs changes the results of the next one.
 		if err := t.Engine.StopAll(); err != nil {
 			t.line("[ERROR] Stop the engines: " + err.Error())
+			stopFailed = true
 			return err
 		}
 		t.line(fmt.Sprintf("  > Starting config (%s)...", req.Engine))
@@ -238,10 +248,13 @@ func (t *Tester) start(ctx context.Context, name string, req Request) (Running, 
 	return t.Engine.Start(ctx, name, req.Engine)
 }
 
-func (t *Tester) stopAll() {
-	if err := t.Engine.StopAll(); err != nil {
-		t.line("[WARN] Stop the engines: " + err.Error())
+// stopAll stops all engines at the end of the run and gives the error.
+func (t *Tester) stopAll() error {
+	err := t.Engine.StopAll()
+	if err != nil {
+		t.line("[ERROR] Stop the engines: " + err.Error())
 	}
+	return err
 }
 
 // selectNames gives the names of all that want selects, in the order of

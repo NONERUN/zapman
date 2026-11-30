@@ -631,6 +631,25 @@ func TestTestsProgress(t *testing.T) {
 	}
 }
 
+// TestTestsLineWarn: after the first strategy, the warnings and the errors
+// still go to the log of the setup.
+func TestTestsLineWarn(t *testing.T) {
+	a, _, _ := start(t, nil)
+	a.tests = testsState{phase: "head"}
+	s := testSink{a}
+	s.Line("setup")
+	s.Progress(backend.TestProgress{Strategy: "a", N: 1, Of: 1, Steps: 2})
+	s.Line("  > [WARN] Stop the config: stop a")
+	s.Line("[WARNING] Detected possible DPI TCP 16-20 blocking")
+	s.Summary(backend.TestSummary{Type: backend.TestStandard})
+	s.Line("All tests finished.")
+	s.Line("[ERROR] Stop the engines: winws.exe still runs")
+	want := "setup\n  > [WARN] Stop the config: stop a\n[ERROR] Stop the engines: winws.exe still runs\n"
+	if v := a.TestsView(); v.Head != want {
+		t.Errorf("head = %q", v.Head)
+	}
+}
+
 func TestTestsCloseCancels(t *testing.T) {
 	a, f, sh := start(t, nil)
 	f.Delay = time.Hour

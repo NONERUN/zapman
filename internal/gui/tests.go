@@ -271,11 +271,14 @@ func (a *App) TestsView() TestsView {
 // Add-GuiTestLine, Add-GuiTestStrategyTab and Add-GuiTestSummary do.
 type testSink struct{ a *App }
 
+// Line adds a line to the log of the setup. After the first strategy, only
+// the lines with [WARN] or [ERROR] go to this log: for example, a strategy
+// or the engine that does not stop.
 func (s testSink) Line(text string) {
 	a := s.a
 	a.mu.Lock()
 	ts := &a.tests
-	head := ts.phase == "head"
+	head := ts.phase == "head" || strings.Contains(text, "[WARN]") || strings.Contains(text, "[ERROR]")
 	if head {
 		ts.view.Head += strings.TrimRight(text, "\r\n") + "\n"
 	}
