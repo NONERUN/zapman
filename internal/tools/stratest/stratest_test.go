@@ -392,6 +392,34 @@ func TestStopFails(t *testing.T) {
 	}
 }
 
+// TestFinalStopFails: the last strategy does not stop, and the stop of the
+// engines at the end also fails. Run gives the error of the end.
+func TestFinalStopFails(t *testing.T) {
+	tt, e, _ := newTester(t, "a")
+	e.stopErr = errors.New("stop a")
+	e.stopAllErr = errors.New("winws.exe still runs")
+	s := &sink{}
+	err := tt.Run(context.Background(), Request{Type: Standard}, s)
+	if !errors.Is(err, e.stopAllErr) {
+		t.Fatalf("err %v", err)
+	}
+	s.has(t, "  > [WARN] Stop the config: stop a")
+	s.has(t, "[ERROR] Stop the engines: winws.exe still runs")
+	if s.sum == nil || e.stopAll != 2 {
+		t.Errorf("summary %+v stopAll %d", s.sum, e.stopAll)
+	}
+
+	// A cancel and an error of the end: Run gives both.
+	tt, e, _ = newTester(t, "a", "b")
+	e.stopAllErr = errors.New("winws.exe still runs")
+	ctx, cancel := context.WithCancel(context.Background())
+	e.onStart = func(string) { cancel() }
+	err = tt.Run(ctx, Request{Type: Standard}, &sink{})
+	if !errors.Is(err, context.Canceled) || !errors.Is(err, e.stopAllErr) {
+		t.Fatalf("err %v", err)
+	}
+}
+
 func TestCancel(t *testing.T) {
 	tt, e, _ := newTester(t, "a", "b", "c")
 	ctx, cancel := context.WithCancel(context.Background())
