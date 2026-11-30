@@ -77,14 +77,18 @@ func (a *App) startService() {
 		return
 	}
 	a.action("BtnStart", func(ctx context.Context) error {
+		ran := a.statusNow().Service == backend.ServiceRunning
 		if err := a.be.StartService(ctx); err != nil {
 			return err
 		}
 		a.clearLastError()
 		st := a.statusNow()
-		if st.Installed != "" {
+		switch {
+		case ran:
+			a.logLine(a.t("StartAlready"))
+		case st.Installed != "":
 			a.logLine(a.t("StartDoneName", st.Installed))
-		} else {
+		default:
 			a.logLine(a.t("StartDone"))
 		}
 		return nil

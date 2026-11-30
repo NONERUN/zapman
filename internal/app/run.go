@@ -77,12 +77,23 @@ func (b *Backend) stopEngines() error {
 }
 
 // StartService implements backend.Backend. It stops the process of Run
-// first: two engines on the same traffic do not work.
-func (b *Backend) StartService(context.Context) error {
+// first: two engines on the same traffic do not work. A stopped service of
+// zapman starts only when bin has the correct files of its engine, as Run
+// does: else the error of the SCM tells only "file not found".
+func (b *Backend) StartService(ctx context.Context) error {
 	b.op.Lock()
 	defer b.op.Unlock()
 	if err := b.elevated(); err != nil {
 		return err
+	}
+	svc, err := b.mgr.Status(nil)
+	if err != nil {
+		return err
+	}
+	if svc.Installed && svc.State != service.Running && svc.Engine != "" {
+		if err := b.CheckEngine(ctx, svc.Engine); err != nil {
+			return err
+		}
 	}
 	if err := b.stopRun(); err != nil {
 		return err

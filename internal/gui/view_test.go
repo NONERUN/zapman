@@ -77,6 +77,8 @@ func TestStatusLabelsBanner(t *testing.T) {
 		{"orphan", backend.Status{DivertSys: true, BypassRunning: true}, true, "", i18n.T(en, "BannerOrphan")},
 		{"outdated", backend.Status{DivertSys: true, BypassRunning: true, Service: backend.ServiceRunning, Installed: "a", Outdated: backend.OutdatedArgv}, true, "", i18n.T(en, "BannerOutdated", i18n.T(en, "OutdatedArgv"))},
 		{"outdated, no service", backend.Status{DivertSys: true, BypassRunning: true, Outdated: backend.OutdatedArgv}, true, "", i18n.T(en, "BannerOrphan")},
+		{"no engine", backend.Status{DivertSys: true, Service: backend.ServiceStopped, Installed: "a", EngineMissing: "winws2.exe"}, true, "", i18n.T(en, "BannerNoEngine", "winws2.exe")},
+		{"no engine, live", backend.Status{DivertSys: true, BypassRunning: true, Service: backend.ServiceRunning, Installed: "a", EngineMissing: "winws2.exe"}, true, "", i18n.T(en, "BannerNoEngineLive", "winws2.exe")},
 		{"ok", backend.Status{DivertSys: true, BypassRunning: true, Service: backend.ServiceRunning, Installed: "a"}, true, "", ""},
 	}
 	for _, c := range cases {
@@ -109,6 +111,14 @@ func TestStatusLabelsBanner(t *testing.T) {
 	if b := statusLabels(en, backend.Status{DivertSys: true, Service: backend.ServiceRunning}, true, "x").Banner; b.Fg != bannerYellowFg {
 		t.Errorf("last error, live: %+v", b)
 	}
+	// Missing engine files of the service: red when the bypass does not work,
+	// yellow when it works.
+	if b := statusLabels(en, backend.Status{DivertSys: true, Service: backend.ServiceStopped, Installed: "a", EngineMissing: "winws.exe"}, true, "").Banner; b.Fg != bannerRedFg {
+		t.Errorf("no engine, off: %+v", b)
+	}
+	if b := statusLabels(en, backend.Status{DivertSys: true, BypassRunning: true, Service: backend.ServiceStopped, Installed: "a", EngineMissing: "winws.exe"}, true, "").Banner; b.Text != i18n.T(en, "BannerNoEngine", "winws.exe") || b.Fg != bannerYellowFg {
+		t.Errorf("no engine, Run: %+v", b)
+	}
 }
 
 func TestStatusLinesOutdated(t *testing.T) {
@@ -117,7 +127,10 @@ func TestStatusLinesOutdated(t *testing.T) {
 	if !slices.Contains(statusLines(i18n.RU, backend.Version{}, st, "", ""), want) {
 		t.Errorf("no line %q", want)
 	}
-	st.Outdated = ""
+	st.Outdated, st.EngineMissing = "", "winws.exe"
+	if want := i18n.T(i18n.RU, "StatusLineNoEngine", "winws.exe"); !slices.Contains(statusLines(i18n.RU, backend.Version{}, st, "", ""), want) {
+		t.Errorf("no line %q", want)
+	}
 	for _, l := range statusLines(i18n.RU, backend.Version{}, st, "", "") {
 		if strings.Contains(l, "устарела") {
 			t.Errorf("line %q for a current service", l)
@@ -211,6 +224,12 @@ func TestIconOf(t *testing.T) {
 		{"outdated", with(func(s *backend.Status) {
 			s.Service, s.Installed, s.Outdated = backend.ServiceRunning, "a", backend.OutdatedVersion
 		}), true, "", IconWarn, "AlertOutdated"},
+		{"no engine, off", with(func(s *backend.Status) {
+			s.Service, s.Installed, s.EngineMissing = backend.ServiceStopped, "a", "winws.exe"
+		}), true, "", IconError, "AlertNoEngine"},
+		{"no engine, live", with(func(s *backend.Status) {
+			s.Service, s.Installed, s.EngineMissing = backend.ServiceRunning, "a", "winws.exe"
+		}), true, "", IconWarn, "AlertNoEngine"},
 		{"outdated, last error", with(func(s *backend.Status) {
 			s.Service, s.Installed, s.Outdated = backend.ServiceStopped, "a", backend.OutdatedVersion
 		}), true, "x", IconError, "AlertLastError"},
@@ -251,7 +270,7 @@ func TestTrayView(t *testing.T) {
 func TestTrayTooltipAlerts(t *testing.T) {
 	st := backend.Status{BypassRunning: true, BypassName: "winws2.exe", Service: backend.ServiceStopPending, Running: "general (ALT11 Photon)"} //nolint:gosec // G101: test data, not a credential.
 	for _, lang := range []string{i18n.EN, i18n.RU} {
-		for _, key := range []string{"AlertStopPending", "AlertLastError", "AlertNoSys", "AlertTwoEngines", "AlertNoStrategies", "AlertOutdated"} {
+		for _, key := range []string{"AlertStopPending", "AlertLastError", "AlertNoSys", "AlertTwoEngines", "AlertNoStrategies", "AlertOutdated", "AlertNoEngine"} {
 			v := trayView(lang, st, key)
 			if !strings.HasPrefix(v.Tooltip, v.Alert+"\n") {
 				t.Errorf("%s %s: tooltip %q", lang, key, v.Tooltip)

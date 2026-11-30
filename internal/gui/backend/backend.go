@@ -242,6 +242,10 @@ type Status struct {
 	// are the Outdated* constants. A service of an other program is not
 	// outdated.
 	Outdated string
+	// EngineMissing is the exe of the engine of the service when bin does
+	// not have the files of that engine, or empty. Then the service does not
+	// start, and Outdated is empty.
+	EngineMissing string
 	// RunExit is the error of the process of Run that stopped by itself
 	// after the last Status, or empty. Only one Status gives it.
 	RunExit string
