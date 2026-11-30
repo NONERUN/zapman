@@ -636,7 +636,7 @@ func TestTestsCloseCancels(t *testing.T) {
 	sh.on(WinStrategy, func() { a.StrategyTests(string(spec.Winws)) })
 	a.ClickStrategy()
 	a.wait()
-	if v := a.TestsView(); v.Status != en("TestsCancelledShort") || len(v.Tabs) != 0 {
+	if v := a.TestsView(); v.Status != en("TestsCancelledShort") || len(v.Tabs) != 0 || v.Wait {
 		t.Errorf("view = %+v", v)
 	}
 	if calls := f.Calls(); slices.Contains(calls, "SuspendService") || slices.Contains(calls, "RestoreService") {
@@ -661,8 +661,8 @@ func TestTestsError(t *testing.T) {
 	a.ClickStrategy()
 	a.wait()
 	want := en("NoStrategies")
-	if v := a.TestsView(); !strings.Contains(v.Head, want) {
-		t.Errorf("head = %q", v.Head)
+	if v := a.TestsView(); !strings.Contains(v.Head, want) || v.Wait {
+		t.Errorf("head = %q, wait = %v", v.Head, v.Wait)
 	}
 	if s := a.StatusText(); !strings.Contains(s, want) || !strings.Contains(s, en("TestsFinished")) {
 		t.Errorf("journal:\n%s", s)
