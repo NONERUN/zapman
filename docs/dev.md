@@ -744,7 +744,7 @@ go generate ./cmd/zapman
 
 ## Релиз
 
-Релиз собирает workflow [Release](../.github/workflows/release.yml). Его запускает push аннотированного тега `vMAJOR.MINOR.PATCH` на `origin`, и YAML берётся **из того же коммита**, что и тег. Job `build` (windows-latest) гоняет `go test ./...` и собирает `zapman.exe`; job `release` (ubuntu-latest) кладёт его в zip, rar и tar.gz и создаёт **черновик** релиза. Пока черновик не опубликован кнопкой **Publish release**, `/releases/latest` не меняется.
+Релиз собирает workflow [Release](../.github/workflows/release.yml). Его запускает push аннотированного тега `vMAJOR.MINOR.PATCH` на `origin`, и YAML берётся **из того же коммита**, что и тег. Job `build` (windows-latest) гоняет `go test ./...` и собирает `zapman.exe`; job `release` (ubuntu-latest) кладёт его в zip, rar и tar.gz и создаёт **черновик** релиза с этими архивами и `SHA256SUMS` (SHA256 `zapman.exe` и трёх архивов, для `sha256sum -c`). Пока черновик не опубликован кнопкой **Publish release**, `/releases/latest` не меняется.
 
 ### Как версия попадает в exe
 
@@ -759,7 +759,7 @@ go generate ./cmd/zapman
 
 `zapman.exe`, `bin/`, `strategies/`, `lists/`, `docs/`, `README.md`, `LICENSE.txt`, `CHANGELOG.md`, `assets/app.LICENSE.txt` (лицензия иконки; сама иконка — внутри exe) и `manifest-<тег>.json` (ниже).
 
-Этого файла (`docs/dev.md`) и папки [`docs/flowseal/`](flowseal/) в архиве нет: workflow удаляет их после копирования `docs/`, потому что они нужны разработчикам, а не пользователям. `README.md` ссылается на него по адресу на GitHub. Поэтому в файлах, которые попадают в архив (`README.md`, `docs/usage.md`, `docs/troubleshooting.md`, `docs/ui/`), ссылки на `dev.md` должны быть полными адресами GitHub, а не относительными.
+Этого файла (`docs/dev.md`) и папки [`docs/flowseal/`](flowseal/) в архиве нет: workflow удаляет их после копирования `docs/`, потому что они нужны разработчикам, а не пользователям. `README.md` ссылается на него по адресу на GitHub. Поэтому в файлах, которые попадают в архив (`README.md`, `docs/usage.md`, `docs/troubleshooting.md`, `docs/ui/`, `CHANGELOG.md`), ссылки на `dev.md` и `AGENTS.md` должны быть полными адресами GitHub, а не относительными.
 
 `.service/` в архив не нужен: «Скачать ipset» и «Сверить hosts» берут эти файлы с GitHub (ветка `main`). `user/` и `test-results/` exe создаёт сам.
 
@@ -814,7 +814,7 @@ go run ./dev/dist -install C:\zapman   # и обновить рабочую па
 ### Шаги релиза
 
 1. Если менялась схема JSON — поднять `spec` в `strategies/`.
-2. Добавить в [`CHANGELOG.md`](../CHANGELOG.md) секцию `## vX.Y.Z - <дата>` для этого тега (из неё берётся текст релиза) и закоммитить — вместе **с актуальным** `release.yml`.
+2. Добавить в [`CHANGELOG.md`](../CHANGELOG.md) секцию `## vX.Y.Z - <дата>` для этого тега (из неё берётся текст релиза; относительные ссылки `](путь)` workflow заменяет полными адресами `blob/<тег>/путь`, потому что в тексте релиза на GitHub они не открываются) и закоммитить — вместе **с актуальным** `release.yml`.
 3. Поставить аннотированный тег **на этот коммит**:
    `git tag -a v0.2.0 -m v0.2.0`
 4. Запушить ветку и тег (это делает человек): `git push origin <ветка>` и `git push origin v0.2.0`. Не `git push --tags`: в клоне могут быть чужие теги вроде `1.10.2` без `v`.
