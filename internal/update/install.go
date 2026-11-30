@@ -171,12 +171,13 @@ type txn struct {
 	done              []step
 }
 
-// step is a change of one file.
+// step is a change of one file, or a new folder.
 type step struct {
-	p      string // path of the manifest
+	p      string // path of the manifest, or path of the folder with "/"
 	added  bool   // a new file is at p
 	backed bool   // the old file is in the backup folder
 	exe    bool   // the old file is OldExeName
+	dir    bool   // the transaction made the folder p
 }
 
 // checkBackup gives an error when root has the backup folder of an update
@@ -217,6 +218,11 @@ func (t *txn) write(p string) error {
 	dst := t.path(p)
 	tmp := dst + newSuffix
 	_ = os.Remove(tmp) // a file of an update that did not end.
+	// The new folders are steps before the copy: after an error of the copy,
+	// rollback removes them too.
+	if err := t.mkdirAll(filepath.Dir(dst)); err != nil {
+		return fmt.Errorf("write %s: %w", p, err)
+	}
 	if err := copyFile(filepath.Join(t.src, filepath.FromSlash(p)), tmp); err != nil {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("write %s: %w", p, err)
@@ -248,6 +254,37 @@ func (t *txn) write(p string) error {
 	return nil
 }
 
+// mkdirAll makes the folder d of root and its missing parent folders. It
+// records each folder that it makes as a step.
+func (t *txn) mkdirAll(d string) error {
+	var missing []string
+	for ; ; d = filepath.Dir(d) {
+		_, err := os.Lstat(d)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		missing = append(missing, d)
+		if filepath.Dir(d) == d {
+			break
+		}
+	}
+	// The parent folder first.
+	for _, d := range slices.Backward(missing) {
+		if err := os.Mkdir(d, 0o755); err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(t.root, d)
+		if err != nil {
+			return err
+		}
+		t.done = append(t.done, step{p: filepath.ToSlash(rel), dir: true})
+	}
+	return nil
+}
+
 // moveAway moves the file of s.p to the backup folder, or to OldExeName
 // when s.exe, and records the step.
 func (t *txn) moveAway(s *step) error {
@@ -273,13 +310,20 @@ func (t *txn) rollback() error {
 	for i := len(t.done) - 1; i >= 0; i-- {
 		s := t.done[i]
 		dst := t.path(s.p)
+		if s.dir {
+			// A new folder can be at the path of an old file. The steps after
+			// the folder are undone, thus the folder is empty. The last
+			// folder comes first, thus a deeper folder goes first.
+			if err := os.Remove(dst); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				errs = append(errs, err)
+			}
+			continue
+		}
 		if s.added {
 			if err := os.Remove(dst); err != nil {
 				errs = append(errs, err)
 				continue
 			}
-			// A new folder of the file can be at the path of an old file.
-			removeEmptyDirs(t.root, []string{s.p})
 		}
 		if s.exe || s.backed {
 			// The deletes can remove a folder that an old file needs.
@@ -305,15 +349,13 @@ func (t *txn) rollback() error {
 	return os.RemoveAll(t.backup)
 }
 
+// copyFile copies the file src to dst. The folder of dst must exist.
 func copyFile(src, dst string) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
 	}
 	defer in.Close() //nolint:errcheck // a file that was only read.
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return err
-	}
 	// O_EXCL: a link at dst is not followed. The caller removes an old dst.
 	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {

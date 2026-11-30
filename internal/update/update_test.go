@@ -444,6 +444,32 @@ func TestInstallTypeChangeRollback(t *testing.T) {
 	}
 }
 
+// TestRollbackNewFolder: a write that fails can make a folder at the path
+// of an old file. The rollback removes the folder and moves the old file
+// back.
+func TestRollbackNewFolder(t *testing.T) {
+	root, src := t.TempDir(), t.TempDir()
+	writeTree(t, root, map[string]string{"docs/ui": "file", "docs/a.txt": "a"})
+	// A folder at the path of the new file makes the copy fail after the
+	// write made the folder docs/ui/sub.
+	if err := os.MkdirAll(filepath.Join(src, "docs", "ui", "sub", "x.svg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tx := &txn{src: src, root: root, backup: filepath.Join(root, backupDir)}
+	if err := tx.apply(&plan{del: []string{"docs/ui"}, write: []string{"docs/ui/sub/x.svg"}}); err == nil {
+		t.Fatal("apply gave no error")
+	}
+	if err := tx.rollback(); err != nil {
+		t.Fatalf("rollback: %v", err)
+	}
+	if got := read(t, filepath.Join(root, "docs", "ui")); got != "file" {
+		t.Errorf("docs/ui = %q, want %q", got, "file")
+	}
+	if exists(filepath.Join(root, backupDir)) {
+		t.Error("the backup is in the folder after the rollback")
+	}
+}
+
 // TestInstallUserFolder: a folder with files of the user at the path of a
 // new file stops the update, and the folder stays.
 func TestInstallUserFolder(t *testing.T) {
