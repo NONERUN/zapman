@@ -24,7 +24,7 @@ func (r fakeRun) Stop() error {
 	r.e.mu.Lock()
 	defer r.e.mu.Unlock()
 	r.e.stops++
-	return nil
+	return r.e.stopErr
 }
 
 type fakeEngine struct {
@@ -35,7 +35,10 @@ type fakeEngine struct {
 	started  []string
 	stops    int
 	stopAll  int
-	onStart  func(name string)
+	stopErr  error
+	// stopAllErr is the error of StopAll after the first call.
+	stopAllErr error
+	onStart    func(name string)
 }
 
 func (e *fakeEngine) Names(spec.Engine) ([]string, error) { return e.names, e.namesErr }
@@ -57,16 +60,20 @@ func (e *fakeEngine) StopAll() error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.stopAll++
+	if e.stopAll > 1 {
+		return e.stopAllErr
+	}
 	return nil
 }
 
 type fakeSystem struct {
 	elevated, service bool
+	serviceErr        error
 	tsCalls           int
 }
 
 func (s *fakeSystem) Elevated() bool                  { return s.elevated }
-func (s *fakeSystem) ServiceInstalled() (bool, error) { return s.service, nil }
+func (s *fakeSystem) ServiceInstalled() (bool, error) { return s.service, s.serviceErr }
 func (s *fakeSystem) EnableTimestamps() error         { s.tsCalls++; return nil }
 
 type sink struct {
@@ -74,11 +81,13 @@ type sink struct {
 	lines   []string
 	results []Result
 	sum     *Summary
+	prog    []Progress
 }
 
-func (s *sink) Line(t string)     { s.mu.Lock(); s.lines = append(s.lines, t); s.mu.Unlock() }
-func (s *sink) Strategy(r Result) { s.results = append(s.results, r) }
-func (s *sink) Summary(x Summary) { s.sum = &x }
+func (s *sink) Line(t string)       { s.mu.Lock(); s.lines = append(s.lines, t); s.mu.Unlock() }
+func (s *sink) Progress(p Progress) { s.mu.Lock(); s.prog = append(s.prog, p); s.mu.Unlock() }
+func (s *sink) Strategy(r Result)   { s.results = append(s.results, r) }
+func (s *sink) Summary(x Summary)   { s.sum = &x }
 
 func (s *sink) has(t *testing.T, line string) {
 	t.Helper()
@@ -155,7 +164,7 @@ func TestStandard(t *testing.T) {
 		"[OK] curl.exe found",
 		"Engine: winws",
 		"Test type: standard",
-		"[INFO] Targets: 17",
+		"[INFO] Targets: 18",
 		"                 Mode: STANDARD",
 		"                 Total configs:  3",
 		"  [1/3] good",
@@ -165,11 +174,12 @@ func TestStandard(t *testing.T) {
 		"  > winws.exe stopped at start with code 0x00000001.\nLast output: bad",
 		"  DiscordMain              HTTP:OK    TLS1.2:OK    TLS1.3:UNSUP | Ping: 24 ms",
 		"  DiscordMain              HTTP:OK    TLS1.2:SSL   TLS1.3:UNSUP | Ping: 24 ms",
+		"  DiscordHTTP80            HTTP:OK    TLS1.2:n/a   TLS1.3:n/a   | Ping: 24 ms",
 		"  Quad9DNS9999             Ping: Timeout",
 		"All tests finished.",
 		"=== ANALYTICS ===",
-		"good : HTTP OK:  24, ERR:   0, UNSUP:  12, Ping OK:  16, Fail:   1",
-		"bad  : HTTP OK:  12, ERR:  12, UNSUP:  12, Ping OK:  16, Fail:   1",
+		"good : HTTP OK:  25, ERR:   0, UNSUP:  12, Ping OK:  17, Fail:   1",
+		"bad  : HTTP OK:  13, ERR:  12, UNSUP:  12, Ping OK:  17, Fail:   1",
 		"Best config: good",
 	} {
 		s.has(t, l)
@@ -178,21 +188,40 @@ func TestStandard(t *testing.T) {
 		t.Fatalf("results %+v", s.results)
 	}
 	g := s.results[0]
-	if g.Kind != "standard" || len(g.Targets) != 17 {
+	if g.Kind != "standard" || len(g.Targets) != 18 {
 		t.Fatalf("good %+v", g)
 	}
 	if want := (Target{Name: "DiscordMain", HTTP: "OK", TLS12: "OK", TLS13: "UNSUP", Ping: "24 ms"}); g.Targets[0] != want {
 		t.Errorf("target 0 %+v", g.Targets[0])
 	}
-	if want := (Target{Name: "Quad9DNS9999", Ping: "Timeout"}); g.Targets[16] != want {
-		t.Errorf("target 16 %+v", g.Targets[16])
+	if want := (Target{Name: "DiscordHTTP80", HTTP: "OK", TLS12: "n/a", TLS13: "n/a", Ping: "24 ms"}); g.Targets[12] != want {
+		t.Errorf("target 12 %+v", g.Targets[12])
+	}
+	if want := (Target{Name: "Quad9DNS9999", Ping: "Timeout"}); g.Targets[17] != want {
+		t.Errorf("target 17 %+v", g.Targets[17])
 	}
 	want := Summary{Type: Standard, Best: "good", Rows: []SumRow{
-		{Name: "good", OK: 24, Unsup: 12, PingOK: 16, PingFail: 1},
-		{Name: "bad", OK: 12, Err: 12, Unsup: 12, PingOK: 16, PingFail: 1},
+		{Name: "good", OK: 25, Unsup: 12, PingOK: 17, PingFail: 1},
+		{Name: "bad", OK: 13, Err: 12, Unsup: 12, PingOK: 17, PingFail: 1},
 	}}
 	if s.sum == nil || s.sum.Best != want.Best || !slices.Equal(s.sum.Rows, want.Rows) {
 		t.Errorf("summary %+v", s.sum)
+	}
+	// Each strategy: the start of the strategy, the start of the engine, and
+	// 18 targets. The engine of "broken" does not start.
+	if len(s.prog) != 20+1+20 {
+		t.Fatalf("progress %d: %+v", len(s.prog), s.prog)
+	}
+	if want := (Progress{Strategy: "broken", N: 2, Of: 3, Steps: 19}); s.prog[20] != want {
+		t.Errorf("progress of broken %+v", s.prog[20])
+	}
+	if want := (Progress{Strategy: "bad", N: 3, Of: 3, Done: 19, Steps: 19}); s.prog[40] != want {
+		t.Errorf("last progress %+v", s.prog[40])
+	}
+	for i, p := range s.prog[23:41] {
+		if p.Done != i+2 {
+			t.Errorf("progress %d done %d", 23+i, p.Done)
+		}
 	}
 	if sys.tsCalls != 3 || e.stops != 2 || e.stopAll != 4 {
 		t.Errorf("timestamps %d stops %d stopAll %d", sys.tsCalls, e.stops, e.stopAll)
@@ -208,7 +237,7 @@ func TestStandard(t *testing.T) {
 		"\uFEFFConfig: good (Type: standard)\r\n  DiscordMain : HTTP:OK    TLS1.2:OK    TLS1.3:UNSUP | Ping: 24 ms\r\n",
 		"Config: broken (Type: fail)\r\n  winws.exe stopped at start with code 0x00000001.\r\n  Last output: bad\r\n\r\n",
 		"  Quad9DNS9999 :  | Ping: Timeout\r\n",
-		"=== ANALYTICS ===\r\ngood : HTTP OK:  24",
+		"=== ANALYTICS ===\r\ngood : HTTP OK:  25",
 		"Best strategy: good\r\n",
 	} {
 		if !strings.Contains(text, sub) {
@@ -249,6 +278,9 @@ func TestDPI(t *testing.T) {
 	if want := (Target{Name: "US.CF-01", HTTP: "OK", TLS12: "LIKELY_BLOCKED", TLS13: "OK"}); s.results[1].Targets[0] != want {
 		t.Errorf("target %+v", s.results[1].Targets[0])
 	}
+	if want := (Progress{Strategy: "bad", N: 2, Of: 2, Done: 3, Steps: 3}); len(s.prog) != 8 || s.prog[7] != want {
+		t.Errorf("progress %+v", s.prog)
+	}
 	if s.sum.Type != DPI || s.sum.Rows[1] != (SumRow{Name: "bad", OK: 4, Blocked: 2}) {
 		t.Errorf("summary %+v", s.sum)
 	}
@@ -275,13 +307,16 @@ func TestDPICustomAndSuiteFail(t *testing.T) {
 	tt, _, _ := newTester(t, "good")
 	tt.Suite = func(context.Context) ([]DPITarget, error) { return nil, errors.New("offline") }
 	s := &sink{}
-	if err := tt.Run(context.Background(), Request{Type: DPI}, s); err != nil {
-		t.Fatal(err)
+	if err := tt.Run(context.Background(), Request{Type: DPI}, s); err == nil || !strings.Contains(err.Error(), "offline") {
+		t.Fatalf("err = %v", err)
 	}
-	s.has(t, "[WARN] Fetch dpi suite failed.")
-	s.has(t, "No completed strategy results.")
-	if s.sum == nil || s.sum.Best != "" || len(s.sum.Rows) != 0 {
+	s.has(t, "[ERROR] fetch the DPI suite: offline")
+	if s.sum != nil {
 		t.Errorf("summary %+v", s.sum)
+	}
+	tt.Suite = func(context.Context) ([]DPITarget, error) { return nil, nil }
+	if err := tt.Run(context.Background(), Request{Type: DPI}, &sink{}); err == nil {
+		t.Error("an empty suite: no error")
 	}
 
 	tt.Settings.CustomHost = "my.example"
@@ -323,6 +358,64 @@ func TestPreflight(t *testing.T) {
 	}
 	s.has(t, "[ERROR] No strategies to test for winws.")
 	if err := tt.Run(context.Background(), Request{Type: "x"}, s); !errors.Is(err, ErrUnknownType) {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestServiceCheckFails(t *testing.T) {
+	tt, e, sys := newTester(t, "good")
+	sys.serviceErr = errors.New("access denied")
+	s := &sink{}
+	if err := tt.Run(context.Background(), Request{Type: Standard}, s); !errors.Is(err, ErrPreflight) {
+		t.Fatalf("err %v", err)
+	}
+	s.has(t, "[ERROR] Check the Windows service 'zapret': access denied")
+	if len(e.started) != 0 {
+		t.Error("a strategy started")
+	}
+}
+
+// TestStopFails: a strategy does not stop. The run stops before the next
+// strategy.
+func TestStopFails(t *testing.T) {
+	tt, e, _ := newTester(t, "a", "b")
+	e.stopErr = errors.New("stop a")
+	e.stopAllErr = errors.New("winws.exe still runs")
+	s := &sink{}
+	if err := tt.Run(context.Background(), Request{Type: Standard}, s); err == nil || err.Error() != "winws.exe still runs" {
+		t.Fatalf("err %v", err)
+	}
+	s.has(t, "  > [WARN] Stop the config: stop a")
+	s.has(t, "[ERROR] Stop the engines: winws.exe still runs")
+	if !slices.Equal(e.started, []string{"a"}) {
+		t.Errorf("started %v", e.started)
+	}
+}
+
+// TestFinalStopFails: the last strategy does not stop, and the stop of the
+// engines at the end also fails. Run gives the error of the end.
+func TestFinalStopFails(t *testing.T) {
+	tt, e, _ := newTester(t, "a")
+	e.stopErr = errors.New("stop a")
+	e.stopAllErr = errors.New("winws.exe still runs")
+	s := &sink{}
+	err := tt.Run(context.Background(), Request{Type: Standard}, s)
+	if !errors.Is(err, e.stopAllErr) {
+		t.Fatalf("err %v", err)
+	}
+	s.has(t, "  > [WARN] Stop the config: stop a")
+	s.has(t, "[ERROR] Stop the engines: winws.exe still runs")
+	if s.sum == nil || e.stopAll != 2 {
+		t.Errorf("summary %+v stopAll %d", s.sum, e.stopAll)
+	}
+
+	// A cancel and an error of the end: Run gives both.
+	tt, e, _ = newTester(t, "a", "b")
+	e.stopAllErr = errors.New("winws.exe still runs")
+	ctx, cancel := context.WithCancel(context.Background())
+	e.onStart = func(string) { cancel() }
+	err = tt.Run(ctx, Request{Type: Standard}, &sink{})
+	if !errors.Is(err, context.Canceled) || !errors.Is(err, e.stopAllErr) {
 		t.Fatalf("err %v", err)
 	}
 }
@@ -397,7 +490,7 @@ func TestClassify(t *testing.T) {
 
 func TestTargets(t *testing.T) {
 	ts := StdTargets()
-	if len(ts) != 17 {
+	if len(ts) != 18 {
 		t.Fatalf("%d targets", len(ts))
 	}
 	if ts[0] != (StdTarget{Name: "DiscordMain", URL: "https://discord.com", PingHost: "discord.com"}) {

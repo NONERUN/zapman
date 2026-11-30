@@ -57,11 +57,8 @@
       "additionalProperties": false
     },
     "updater": {
-      "description": "list updater",
-      "type": "string",
-      "enum": [
-        "sky-log"
-      ]
+      "description": "the list updater of this game",
+      "$ref": "#/$defs/updater"
     },
     "rules": {
       "description": "rules; they go before the strategy rules",
@@ -103,7 +100,8 @@
         "repeats": {
           "description": "--dpi-desync-repeats= / repeats=",
           "type": "integer",
-          "minimum": 0
+          "minimum": 1,
+          "maximum": 1024
         },
         "ttl": {
           "description": "--dpi-desync-ttl= / ip_ttl=",
@@ -125,7 +123,8 @@
         },
         "splitPos": {
           "description": "--dpi-desync-split-pos= / pos=",
-          "type": "string"
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.,+-]+$"
         },
         "seqovl": {
           "description": "--dpi-desync-split-seqovl= / seqovl=",
@@ -134,7 +133,8 @@
         },
         "seqovlPattern": {
           "description": "bin:, lists: or user: file",
-          "type": "string"
+          "type": "string",
+          "pattern": "^((lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
         },
         "fooling": {
           "description": "fooling names",
@@ -156,23 +156,28 @@
         },
         "ipId": {
           "description": "--ip-id= / ip_id=",
-          "type": "string"
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_]+$"
         },
         "hostfakesplitMod": {
           "description": "--dpi-desync-hostfakesplit-mod=",
-          "type": "string"
+          "type": "string",
+          "pattern": "^(host=[A-Za-z0-9_.-]+|altorder=[0-3])?(,(host=[A-Za-z0-9_.-]+|altorder=[0-3])?)*$"
         },
         "fakedsplitPattern": {
           "description": "--dpi-desync-fakedsplit-pattern= (0x<hex> or file)",
-          "type": "string"
+          "type": "string",
+          "pattern": "^(0x[0-9A-Fa-f]+|(lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
         },
         "tlsMod": {
           "description": "--dpi-desync-fake-tls-mod= / tls_mod=",
-          "type": "string"
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.,=-]+$"
         },
         "luaPayload": {
           "description": "winws2 payload= on each Lua attack",
-          "type": "string"
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_]+(,[A-Za-z0-9_]+)*$"
         },
         "fake": {
           "description": "fake payloads per slot",
@@ -192,7 +197,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^(!|0x[0-9A-Fa-f]+|(lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
           },
           "minItems": 1
         },
@@ -201,7 +206,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^(!|0x[0-9A-Fa-f]+|(lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
           },
           "minItems": 1
         },
@@ -210,7 +215,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^(!|0x[0-9A-Fa-f]+|(lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
           },
           "minItems": 1
         },
@@ -219,7 +224,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^(!|0x[0-9A-Fa-f]+|(lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
           },
           "minItems": 1
         },
@@ -228,7 +233,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^(!|0x[0-9A-Fa-f]+|(lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
           },
           "minItems": 1
         },
@@ -237,7 +242,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^(!|0x[0-9A-Fa-f]+|(lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
           },
           "minItems": 1
         },
@@ -246,7 +251,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^(!|0x[0-9A-Fa-f]+|(lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
           },
           "minItems": 1
         }
@@ -261,7 +266,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^((lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
           },
           "minItems": 1
         },
@@ -270,7 +275,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^((lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
           },
           "minItems": 1
         },
@@ -279,7 +284,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^((lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
           },
           "minItems": 1
         },
@@ -288,7 +293,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^((lists|user|cat|bin):[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*)$"
           },
           "minItems": 1
         },
@@ -335,6 +340,1162 @@
       ],
       "additionalProperties": false
     },
+    "luaBlock": {
+      "type": "object",
+      "properties": {
+        "payload": {
+          "description": "--payload= names; only the first block can omit it",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "all",
+              "bt_handshake",
+              "dht",
+              "discord_ip_discovery",
+              "dns_query",
+              "dns_response",
+              "dtls_client_hello",
+              "dtls_server_hello",
+              "empty",
+              "http_reply",
+              "http_req",
+              "known",
+              "mtproto_initial",
+              "quic_initial",
+              "stun",
+              "tls_client_hello",
+              "tls_server_hello",
+              "unknown",
+              "utp_bt_handshake",
+              "wireguard_cookie",
+              "wireguard_data",
+              "wireguard_initiation",
+              "wireguard_keepalive",
+              "wireguard_response",
+              "xmpp_features",
+              "xmpp_proceed",
+              "xmpp_starttls",
+              "xmpp_stream"
+            ]
+          },
+          "minItems": 1
+        },
+        "outRange": {
+          "description": "--out-range=, for example -n3, -d10, n2-n5, a or x",
+          "type": "string",
+          "pattern": "^(a|x|[nsbd][0-9]{1,10}(-[nsbd][0-9]{1,10})?|-[nsbd][0-9]{1,10})$"
+        },
+        "inRange": {
+          "description": "--in-range=, the same form as outRange",
+          "type": "string",
+          "pattern": "^(a|x|[nsbd][0-9]{1,10}(-[nsbd][0-9]{1,10})?|-[nsbd][0-9]{1,10})$"
+        },
+        "calls": {
+          "description": "--lua-desync= calls, in order",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/luaCall"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "calls"
+      ],
+      "additionalProperties": false
+    },
+    "luaCall": {
+      "type": "object",
+      "properties": {
+        "fn": {
+          "description": "the Lua function of --lua-desync=",
+          "type": "string",
+          "enum": [
+            "fake",
+            "fakedsplit",
+            "hostfakesplit",
+            "multidisorder",
+            "multisplit",
+            "quic_upgrade",
+            "send",
+            "syndata",
+            "tls_client_hello_clone",
+            "udplen",
+            "wssize",
+            "wssize_compensate"
+          ]
+        },
+        "args": {
+          "description": "the Lua args: a string, an integer, a list of strings, or true for a flag",
+          "type": "object"
+        }
+      },
+      "required": [
+        "fn"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "fn": {
+                "const": "fake"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "type": "object",
+                "properties": {
+                  "blob": {
+                    "type": "string",
+                    "pattern": "^(0x[0-9A-Fa-f]+|cat:[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*|builtin:(fake_default_http|fake_default_quic|fake_default_tls)|clone:[a-z][a-z0-9_]{0,31})$"
+                  },
+                  "dir": {
+                    "type": "string",
+                    "enum": [
+                      "any",
+                      "in",
+                      "out"
+                    ]
+                  },
+                  "ip6_ttl": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 255
+                  },
+                  "ip_id": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "rnd",
+                      "seq",
+                      "zero"
+                    ]
+                  },
+                  "ip_ttl": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 255
+                  },
+                  "optional": {
+                    "const": true
+                  },
+                  "payload": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "all",
+                        "bt_handshake",
+                        "dht",
+                        "discord_ip_discovery",
+                        "dns_query",
+                        "dns_response",
+                        "dtls_client_hello",
+                        "dtls_server_hello",
+                        "empty",
+                        "http_reply",
+                        "http_req",
+                        "known",
+                        "mtproto_initial",
+                        "quic_initial",
+                        "stun",
+                        "tls_client_hello",
+                        "tls_server_hello",
+                        "unknown",
+                        "utp_bt_handshake",
+                        "wireguard_cookie",
+                        "wireguard_data",
+                        "wireguard_initiation",
+                        "wireguard_keepalive",
+                        "wireguard_response",
+                        "xmpp_features",
+                        "xmpp_proceed",
+                        "xmpp_starttls",
+                        "xmpp_stream"
+                      ]
+                    },
+                    "minItems": 1
+                  },
+                  "repeats": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  "tcp_ack": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
+                  "tcp_md5": {
+                    "const": true
+                  },
+                  "tcp_seq": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
+                  "tcp_ts": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
+                  "tcp_ts_up": {
+                    "const": true
+                  },
+                  "tls_mod": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.,=-]+$"
+                  }
+                },
+                "required": [
+                  "blob"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "args"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "fn": {
+                "const": "fakedsplit"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "type": "object",
+                "properties": {
+                  "dir": {
+                    "type": "string",
+                    "enum": [
+                      "any",
+                      "in",
+                      "out"
+                    ]
+                  },
+                  "ip6_ttl": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 255
+                  },
+                  "ip_id": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "rnd",
+                      "seq",
+                      "zero"
+                    ]
+                  },
+                  "ip_ttl": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 255
+                  },
+                  "pattern": {
+                    "type": "string",
+                    "pattern": "^(0x[0-9A-Fa-f]+|cat:[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*|builtin:(fake_default_http|fake_default_quic|fake_default_tls))$"
+                  },
+                  "payload": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "all",
+                        "bt_handshake",
+                        "dht",
+                        "discord_ip_discovery",
+                        "dns_query",
+                        "dns_response",
+                        "dtls_client_hello",
+                        "dtls_server_hello",
+                        "empty",
+                        "http_reply",
+                        "http_req",
+                        "known",
+                        "mtproto_initial",
+                        "quic_initial",
+                        "stun",
+                        "tls_client_hello",
+                        "tls_server_hello",
+                        "unknown",
+                        "utp_bt_handshake",
+                        "wireguard_cookie",
+                        "wireguard_data",
+                        "wireguard_initiation",
+                        "wireguard_keepalive",
+                        "wireguard_response",
+                        "xmpp_features",
+                        "xmpp_proceed",
+                        "xmpp_starttls",
+                        "xmpp_stream"
+                      ]
+                    },
+                    "minItems": 1
+                  },
+                  "pos": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.,+-]+$"
+                  },
+                  "repeats": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  "tcp_ack": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
+                  "tcp_md5": {
+                    "const": true
+                  },
+                  "tcp_seq": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
+                  "tcp_ts": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
+                  "tcp_ts_up": {
+                    "const": true
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "fn": {
+                "const": "hostfakesplit"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "type": "object",
+                "properties": {
+                  "dir": {
+                    "type": "string",
+                    "enum": [
+                      "any",
+                      "in",
+                      "out"
+                    ]
+                  },
+                  "host": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.-]+$"
+                  },
+                  "ip6_ttl": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 255
+                  },
+                  "ip_id": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "rnd",
+                      "seq",
+                      "zero"
+                    ]
+                  },
+                  "ip_ttl": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 255
+                  },
+                  "payload": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "all",
+                        "bt_handshake",
+                        "dht",
+                        "discord_ip_discovery",
+                        "dns_query",
+                        "dns_response",
+                        "dtls_client_hello",
+                        "dtls_server_hello",
+                        "empty",
+                        "http_reply",
+                        "http_req",
+                        "known",
+                        "mtproto_initial",
+                        "quic_initial",
+                        "stun",
+                        "tls_client_hello",
+                        "tls_server_hello",
+                        "unknown",
+                        "utp_bt_handshake",
+                        "wireguard_cookie",
+                        "wireguard_data",
+                        "wireguard_initiation",
+                        "wireguard_keepalive",
+                        "wireguard_response",
+                        "xmpp_features",
+                        "xmpp_proceed",
+                        "xmpp_starttls",
+                        "xmpp_stream"
+                      ]
+                    },
+                    "minItems": 1
+                  },
+                  "repeats": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  "tcp_ack": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
+                  "tcp_md5": {
+                    "const": true
+                  },
+                  "tcp_seq": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
+                  "tcp_ts": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
+                  "tcp_ts_up": {
+                    "const": true
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "fn": {
+                "const": "multidisorder"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "type": "object",
+                "properties": {
+                  "dir": {
+                    "type": "string",
+                    "enum": [
+                      "any",
+                      "in",
+                      "out"
+                    ]
+                  },
+                  "ip6_ttl": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 255
+                  },
+                  "ip_id": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "rnd",
+                      "seq",
+                      "zero"
+                    ]
+                  },
+                  "ip_ttl": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 255
+                  },
+                  "payload": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "all",
+                        "bt_handshake",
+                        "dht",
+                        "discord_ip_discovery",
+                        "dns_query",
+                        "dns_response",
+                        "dtls_client_hello",
+                        "dtls_server_hello",
+                        "empty",
+                        "http_reply",
+                        "http_req",
+                        "known",
+                        "mtproto_initial",
+                        "quic_initial",
+                        "stun",
+                        "tls_client_hello",
+                        "tls_server_hello",
+                        "unknown",
+                        "utp_bt_handshake",
+                        "wireguard_cookie",
+                        "wireguard_data",
+                        "wireguard_initiation",
+                        "wireguard_keepalive",
+                        "wireguard_response",
+                        "xmpp_features",
+                        "xmpp_proceed",
+                        "xmpp_starttls",
+                        "xmpp_stream"
+                      ]
+                    },
+                    "minItems": 1
+                  },
+                  "pos": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.,+-]+$"
+                  },
+                  "repeats": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  "seqovl": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 65535
+                  },
+                  "seqovl_pattern": {
+                    "type": "string",
+                    "pattern": "^(0x[0-9A-Fa-f]+|cat:[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*|builtin:(fake_default_http|fake_default_quic|fake_default_tls))$"
+                  },
+                  "tcp_ack": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
+                  "tcp_md5": {
+                    "const": true
+                  },
+                  "tcp_seq": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
+                  "tcp_ts": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
+                  "tcp_ts_up": {
+                    "const": true
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "fn": {
+                "const": "multisplit"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "type": "object",
+                "properties": {
+                  "dir": {
+                    "type": "string",
+                    "enum": [
+                      "any",
+                      "in",
+                      "out"
+                    ]
+                  },
+                  "ip6_ttl": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 255
+                  },
+                  "ip_id": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "rnd",
+                      "seq",
+                      "zero"
+                    ]
+                  },
+                  "ip_ttl": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 255
+                  },
+                  "payload": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "all",
+                        "bt_handshake",
+                        "dht",
+                        "discord_ip_discovery",
+                        "dns_query",
+                        "dns_response",
+                        "dtls_client_hello",
+                        "dtls_server_hello",
+                        "empty",
+                        "http_reply",
+                        "http_req",
+                        "known",
+                        "mtproto_initial",
+                        "quic_initial",
+                        "stun",
+                        "tls_client_hello",
+                        "tls_server_hello",
+                        "unknown",
+                        "utp_bt_handshake",
+                        "wireguard_cookie",
+                        "wireguard_data",
+                        "wireguard_initiation",
+                        "wireguard_keepalive",
+                        "wireguard_response",
+                        "xmpp_features",
+                        "xmpp_proceed",
+                        "xmpp_starttls",
+                        "xmpp_stream"
+                      ]
+                    },
+                    "minItems": 1
+                  },
+                  "pos": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.,+-]+$"
+                  },
+                  "repeats": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  "seqovl": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 65535
+                  },
+                  "seqovl_pattern": {
+                    "type": "string",
+                    "pattern": "^(0x[0-9A-Fa-f]+|cat:[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*|builtin:(fake_default_http|fake_default_quic|fake_default_tls))$"
+                  },
+                  "tcp_ack": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
+                  "tcp_md5": {
+                    "const": true
+                  },
+                  "tcp_seq": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
+                  "tcp_ts": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
+                  "tcp_ts_up": {
+                    "const": true
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "fn": {
+                "const": "quic_upgrade"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "fn": {
+                "const": "send"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "type": "object",
+                "properties": {
+                  "dir": {
+                    "type": "string",
+                    "enum": [
+                      "any",
+                      "in",
+                      "out"
+                    ]
+                  },
+                  "ip6_ttl": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 255
+                  },
+                  "ip_id": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "rnd",
+                      "seq",
+                      "zero"
+                    ]
+                  },
+                  "ip_ttl": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 255
+                  },
+                  "payload": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "all",
+                        "bt_handshake",
+                        "dht",
+                        "discord_ip_discovery",
+                        "dns_query",
+                        "dns_response",
+                        "dtls_client_hello",
+                        "dtls_server_hello",
+                        "empty",
+                        "http_reply",
+                        "http_req",
+                        "known",
+                        "mtproto_initial",
+                        "quic_initial",
+                        "stun",
+                        "tls_client_hello",
+                        "tls_server_hello",
+                        "unknown",
+                        "utp_bt_handshake",
+                        "wireguard_cookie",
+                        "wireguard_data",
+                        "wireguard_initiation",
+                        "wireguard_keepalive",
+                        "wireguard_response",
+                        "xmpp_features",
+                        "xmpp_proceed",
+                        "xmpp_starttls",
+                        "xmpp_stream"
+                      ]
+                    },
+                    "minItems": 1
+                  },
+                  "repeats": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  "tcp_ack": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
+                  "tcp_md5": {
+                    "const": true
+                  },
+                  "tcp_seq": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
+                  "tcp_ts": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
+                  "tcp_ts_up": {
+                    "const": true
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "fn": {
+                "const": "syndata"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "type": "object",
+                "properties": {
+                  "blob": {
+                    "type": "string",
+                    "pattern": "^(0x[0-9A-Fa-f]+|cat:[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*|builtin:(fake_default_http|fake_default_quic|fake_default_tls)|clone:[a-z][a-z0-9_]{0,31})$"
+                  },
+                  "dir": {
+                    "type": "string",
+                    "enum": [
+                      "any",
+                      "in",
+                      "out"
+                    ]
+                  },
+                  "ip6_ttl": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 255
+                  },
+                  "ip_id": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "rnd",
+                      "seq",
+                      "zero"
+                    ]
+                  },
+                  "ip_ttl": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 255
+                  },
+                  "payload": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "all",
+                        "bt_handshake",
+                        "dht",
+                        "discord_ip_discovery",
+                        "dns_query",
+                        "dns_response",
+                        "dtls_client_hello",
+                        "dtls_server_hello",
+                        "empty",
+                        "http_reply",
+                        "http_req",
+                        "known",
+                        "mtproto_initial",
+                        "quic_initial",
+                        "stun",
+                        "tls_client_hello",
+                        "tls_server_hello",
+                        "unknown",
+                        "utp_bt_handshake",
+                        "wireguard_cookie",
+                        "wireguard_data",
+                        "wireguard_initiation",
+                        "wireguard_keepalive",
+                        "wireguard_response",
+                        "xmpp_features",
+                        "xmpp_proceed",
+                        "xmpp_starttls",
+                        "xmpp_stream"
+                      ]
+                    },
+                    "minItems": 1
+                  },
+                  "repeats": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  "tcp_ack": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
+                  "tcp_md5": {
+                    "const": true
+                  },
+                  "tcp_seq": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
+                  "tcp_ts": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
+                  "tcp_ts_up": {
+                    "const": true
+                  },
+                  "tls_mod": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.,=-]+$"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "fn": {
+                "const": "tls_client_hello_clone"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "type": "object",
+                "properties": {
+                  "blob": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                  },
+                  "dir": {
+                    "type": "string",
+                    "enum": [
+                      "any",
+                      "in",
+                      "out"
+                    ]
+                  },
+                  "payload": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "all",
+                        "bt_handshake",
+                        "dht",
+                        "discord_ip_discovery",
+                        "dns_query",
+                        "dns_response",
+                        "dtls_client_hello",
+                        "dtls_server_hello",
+                        "empty",
+                        "http_reply",
+                        "http_req",
+                        "known",
+                        "mtproto_initial",
+                        "quic_initial",
+                        "stun",
+                        "tls_client_hello",
+                        "tls_server_hello",
+                        "unknown",
+                        "utp_bt_handshake",
+                        "wireguard_cookie",
+                        "wireguard_data",
+                        "wireguard_initiation",
+                        "wireguard_keepalive",
+                        "wireguard_response",
+                        "xmpp_features",
+                        "xmpp_proceed",
+                        "xmpp_starttls",
+                        "xmpp_stream"
+                      ]
+                    },
+                    "minItems": 1
+                  },
+                  "sni_del": {
+                    "const": true
+                  },
+                  "sni_first": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.-]+$"
+                  },
+                  "sni_last": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.-]+$"
+                  }
+                },
+                "required": [
+                  "blob"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "args"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "fn": {
+                "const": "udplen"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "type": "object",
+                "properties": {
+                  "dir": {
+                    "type": "string",
+                    "enum": [
+                      "any",
+                      "in",
+                      "out"
+                    ]
+                  },
+                  "increment": {
+                    "type": "integer",
+                    "minimum": -65535,
+                    "maximum": 65535
+                  },
+                  "max": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 65535
+                  },
+                  "min": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 65535
+                  },
+                  "pattern": {
+                    "type": "string",
+                    "pattern": "^(0x[0-9A-Fa-f]+|cat:[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*|active:[A-Z0-9]+(_[A-Z0-9]+)*|builtin:(fake_default_http|fake_default_quic|fake_default_tls))$"
+                  },
+                  "payload": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "all",
+                        "bt_handshake",
+                        "dht",
+                        "discord_ip_discovery",
+                        "dns_query",
+                        "dns_response",
+                        "dtls_client_hello",
+                        "dtls_server_hello",
+                        "empty",
+                        "http_reply",
+                        "http_req",
+                        "known",
+                        "mtproto_initial",
+                        "quic_initial",
+                        "stun",
+                        "tls_client_hello",
+                        "tls_server_hello",
+                        "unknown",
+                        "utp_bt_handshake",
+                        "wireguard_cookie",
+                        "wireguard_data",
+                        "wireguard_initiation",
+                        "wireguard_keepalive",
+                        "wireguard_response",
+                        "xmpp_features",
+                        "xmpp_proceed",
+                        "xmpp_starttls",
+                        "xmpp_stream"
+                      ]
+                    },
+                    "minItems": 1
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "fn": {
+                "const": "wssize"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "type": "object",
+                "properties": {
+                  "dir": {
+                    "type": "string",
+                    "enum": [
+                      "any",
+                      "in",
+                      "out"
+                    ]
+                  },
+                  "scale": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 14
+                  },
+                  "wsize": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 65535
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "fn": {
+                "const": "wssize_compensate"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      ]
+    },
     "rule": {
       "type": "object",
       "properties": {
@@ -351,7 +1512,7 @@
           ]
         },
         "action": {
-          "description": "action name or inline action",
+          "description": "desync dialect: action name or inline action",
           "oneOf": [
             {
               "type": "string",
@@ -361,13 +1522,32 @@
               "$ref": "#/$defs/action"
             }
           ]
+        },
+        "lua": {
+          "description": "lua dialect: payload blocks, in winws2 order",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/luaBlock"
+          },
+          "minItems": 1
         }
       },
       "required": [
-        "target",
-        "action"
+        "target"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "action"
+          ]
+        },
+        {
+          "required": [
+            "lua"
+          ]
+        }
+      ]
     },
     "target": {
       "type": "object",
@@ -392,7 +1572,8 @@
         },
         "l3": {
           "description": "--filter-l3= (ipv4 or ipv6)",
-          "type": "string"
+          "type": "string",
+          "pattern": "^(ipv4|ipv6)(,(ipv4|ipv6))*$"
         },
         "l7": {
           "description": "--filter-l7= names",
@@ -435,7 +1616,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^[A-Za-z0-9_.-]+$"
           },
           "minItems": 1
         },
@@ -444,19 +1625,63 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^[A-Za-z0-9_.-]+$"
           },
           "minItems": 1
         },
         "anyProtocol": {
           "description": "winws --dpi-desync-any-protocol=1; winws2 --payload=all",
           "type": "boolean"
-        },
-        "payload": {
-          "description": "winws2 --payload= group; only when the group from l7 / anyProtocol is not correct",
-          "type": "string"
         }
       },
+      "additionalProperties": false
+    },
+    "updater": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "the kind of the updater: log-ips",
+          "type": "string",
+          "enum": [
+            "log-ips"
+          ]
+        },
+        "process": {
+          "description": "log-ips: the exe name of the game; file is in the folder of the exe of the process that runs",
+          "type": "string",
+          "pattern": "^[^/\\\\:%*?\"<>|.][^/\\\\:%*?\"<>|]*\\.[eE][xX][eE]$"
+        },
+        "file": {
+          "description": "log-ips: the log file: a path in the folder of process, or with no process a path that starts with %LOCALAPPDATA%, %APPDATA% or %USERPROFILE%; no ..",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "pattern": {
+          "description": "log-ips: an RE2 regexp with the group (?P<ip>...) and, for ports, the group (?P<port>...)",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "ports": {
+          "description": "log-ips: only the addresses with these ports: N or N-M",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9]+(-[0-9]+)?$"
+          },
+          "minItems": 1
+        },
+        "list": {
+          "description": "log-ips: a bundle in lists of this game with one user: ipset; the addresses go to that list",
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        }
+      },
+      "required": [
+        "kind",
+        "file",
+        "pattern",
+        "list"
+      ],
       "additionalProperties": false
     }
   }

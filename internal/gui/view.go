@@ -87,8 +87,17 @@ func statusLabels(lang string, st backend.Status, hasStrategies bool, lastError 
 	switch {
 	case pending:
 		b = Banner{Text: t("BannerStopPending"), Bg: bannerRedBg, Fg: bannerRedFg}
-	case lastError != "":
+	case st.EngineMissing != "" && st.Service == backend.ServiceRunning:
+		b = Banner{Text: t("BannerNoEngineLive", st.EngineMissing), Bg: bannerYellowBg, Fg: bannerYellowFg}
+	case st.EngineMissing != "" && st.Live():
+		b = Banner{Text: t("BannerNoEngine", st.EngineMissing), Bg: bannerYellowBg, Fg: bannerYellowFg}
+	case st.EngineMissing != "":
+		b = Banner{Text: t("BannerNoEngine", st.EngineMissing), Bg: bannerRedBg, Fg: bannerRedFg}
+	// A failed action is red only when the bypass does not work, as the icon.
+	case lastError != "" && !st.Live():
 		b = Banner{Text: t("BannerLastError"), Bg: bannerRedBg, Fg: bannerRedFg}
+	case lastError != "":
+		b = Banner{Text: t("BannerLastErrorLive"), Bg: bannerYellowBg, Fg: bannerYellowFg}
 	case !st.DivertSys && !st.Live():
 		b = Banner{Text: t("BannerNoSys"), Bg: bannerRedBg, Fg: bannerRedFg}
 	case !st.DivertSys:
@@ -97,6 +106,8 @@ func statusLabels(lang string, st backend.Status, hasStrategies bool, lastError 
 		b = Banner{Text: t("BannerTwoEngines"), Bg: bannerYellowBg, Fg: bannerYellowFg}
 	case !hasStrategies:
 		b = Banner{Text: t("BannerNoStrategies"), Bg: bannerYellowBg, Fg: bannerYellowFg}
+	case svc && st.Outdated != "":
+		b = Banner{Text: t("BannerOutdated", outdatedText(lang, st.Outdated)), Bg: bannerYellowBg, Fg: bannerYellowFg}
 	case svc && !st.BypassRunning:
 		b = Banner{Text: t("BannerMismatch", st.BypassName), Bg: bannerYellowBg, Fg: bannerYellowFg}
 	case st.BypassRunning && !svc:
@@ -108,6 +119,21 @@ func statusLabels(lang string, st backend.Status, hasStrategies bool, lastError 
 	}
 	l.Banner = b
 	return l
+}
+
+// outdatedText gives the text of a backend.Status.Outdated value.
+func outdatedText(lang, reason string) string {
+	key, ok := map[string]string{
+		backend.OutdatedVersion: "OutdatedVersion",
+		backend.OutdatedLegacy:  "OutdatedLegacy",
+		backend.OutdatedEdited:  "OutdatedEdited",
+		backend.OutdatedArgv:    "OutdatedArgv",
+		backend.OutdatedBuild:   "OutdatedBuild",
+	}[reason]
+	if !ok {
+		return reason
+	}
+	return i18n.T(lang, key)
 }
 
 // Icon is the icon of the windows and the tray.
@@ -143,6 +169,10 @@ func iconOf(st backend.Status, hasStrategies bool, lastError string) (Icon, stri
 	switch {
 	case st.Divert == backend.ServiceStopPending:
 		return IconError, "AlertStopPending"
+	case st.EngineMissing != "" && !live:
+		return IconError, "AlertNoEngine"
+	case st.EngineMissing != "":
+		return IconWarn, "AlertNoEngine"
 	case lastError != "" && !live:
 		return IconError, "AlertLastError"
 	case !st.DivertSys && !live:
@@ -155,6 +185,8 @@ func iconOf(st backend.Status, hasStrategies bool, lastError string) (Icon, stri
 		return IconWarn, "AlertTwoEngines"
 	case !hasStrategies:
 		return IconWarn, "AlertNoStrategies"
+	case st.HasService() && st.Outdated != "":
+		return IconWarn, "AlertOutdated"
 	case live:
 		return IconLive, ""
 	}
@@ -241,6 +273,9 @@ func statusLines(lang string, v backend.Version, st backend.Status, configErr, l
 	if st.Installed != "" {
 		lines = append(lines, t("StatusLineService", st.Installed))
 	}
+	if st.Outdated != "" {
+		lines = append(lines, t("StatusLineOutdated", outdatedText(lang, st.Outdated)))
+	}
 	for _, s := range []struct {
 		name  string
 		state backend.ServiceState
@@ -256,6 +291,9 @@ func statusLines(lang string, v backend.Version, st backend.Status, configErr, l
 	}
 	if !st.DivertSys {
 		lines = append(lines, t("StatusLineSysMissing"))
+	}
+	if st.EngineMissing != "" {
+		lines = append(lines, t("StatusLineNoEngine", st.EngineMissing))
 	}
 	if len(st.BypassExes) == 0 {
 		lines = append(lines, t("StatusLineBypassOff"))
@@ -391,22 +429,6 @@ func summaryTable(lang string, s backend.TestSummary) Table {
 		tb.Rows = append(tb.Rows, row)
 	}
 	return tb
-}
-
-var reTestStep = regexp.MustCompile(`\[(\d+)/(\d+)\]`)
-
-// testStep finds "[n/m]" in a test line.
-func testStep(line string) (n, m int, ok bool) {
-	sm := reTestStep.FindStringSubmatch(line)
-	if sm == nil {
-		return 0, 0, false
-	}
-	n, err1 := strconv.Atoi(sm[1])
-	m, err2 := strconv.Atoi(sm[2])
-	if err1 != nil || err2 != nil || m <= 0 {
-		return 0, 0, false
-	}
-	return n, m, true
 }
 
 // fakeSlot is the combo box of a fake slot.

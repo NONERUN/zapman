@@ -39,7 +39,7 @@ func TestT(t *testing.T) {
 		{EN, "BtnStart", nil, "Start service"},
 		{"de", "BtnStart", nil, "Start service"},
 		{RU, "GrpStatus", nil, "Status"},
-		{RU, "TestsProgress", []any{2, 5}, "Тест 2 / 5"},
+		{RU, "TestsProgress", []any{2, 5, "a/b"}, "Тест 2 / 5: a/b"},
 		{EN, "DownloadProgress", []any{10, 64, 15}, "Downloaded 10 of 64 KB (15%)"},
 		{EN, "AppTitle", nil, "Zapret Manager {0}"},
 		{EN, "AppTitle", []any{}, "Zapret Manager {0}"},
@@ -103,8 +103,9 @@ func TestDiagFixIsNotAButton(t *testing.T) {
 	}
 }
 
-// keyRefs finds the keys in t("Key") calls and data-t="Key" attributes.
-var keyRefs = regexp.MustCompile(`\bt\("([A-Za-z0-9]+)"|data-t="([A-Za-z0-9]+)"`)
+// keyRefs finds the keys in t("Key") calls and data-t="Key" and
+// data-tip="Key" attributes.
+var keyRefs = regexp.MustCompile(`\bt\("([A-Za-z0-9]+)"|data-(?:t|tip)="([A-Za-z0-9]+)"`)
 
 // TestFrontendKeys makes sure that each key of the frontend pages is in the
 // tables.

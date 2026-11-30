@@ -39,11 +39,13 @@ var goldenCases = []struct {
 	{"gf-all", GameFilter{TCP: "1024-65535", UDP: "1024-65535"}},
 }
 
-// gamesGolden is the golden name of ALT11 with all games and the default
+// gamesBase is the strategy that TestGolden also builds with games.
+// gamesGolden is the golden key of ALT11 with all games and the default
 // option values. gamesOptionsGolden has all options on.
 const (
-	gamesGolden        = "general (ALT11)+games"
-	gamesOptionsGolden = "general (ALT11)+games+options"
+	gamesBase          = "flowseal-z1/general (ALT11)"
+	gamesGolden        = gamesBase + "+games"
+	gamesOptionsGolden = gamesBase + "+games+options"
 )
 
 // allOptionsOn gives copies of the games with all options on.
@@ -64,9 +66,27 @@ func allOptionsOn(t *testing.T, games []*Game) []*Game {
 	return out
 }
 
+// luaFixture is the golden key of testdata/lua.json, the fixture of the
+// lua dialect.
+const luaFixture = "fixture/lua"
+
+// loadLuaFixture reads testdata/lua.json as a zapman/ strategy of cat.
+func loadLuaFixture(t *testing.T, cat *Catalog) *Strategy {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", "lua.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := cat.ParseStrategy("lua", OriginZapman, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
 // TestGolden compares the argv of each strategy in strategies/ with
-// testdata/golden. The strategies are built without games. "general
-// (ALT11)" is also built with all games, as gamesGolden and
+// testdata/golden/<engine>/<case>/<origin>/<name>.txt, for the engine of the
+// dialect of the strategy. The strategies are built without games. gamesBase is also built with all games, as gamesGolden and
 // gamesOptionsGolden. ZAPMAN_SPEC_ROOT
 // can point to another tree with strategies/, bin/ and testdata/golden/.
 func TestGolden(t *testing.T) {
@@ -78,7 +98,7 @@ func TestGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	names, err := cat.StrategyNames()
+	names, err := cat.StrategyKeys()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,16 +118,22 @@ func TestGolden(t *testing.T) {
 			continue
 		}
 		all = append(all, goldenStrategy{name, st, nil})
-		if name == "general (ALT11)" {
+		if name == gamesBase {
 			all = append(all, goldenStrategy{gamesGolden, st, cat.Games},
 				goldenStrategy{gamesOptionsGolden, st, allOptionsOn(t, cat.Games)})
 		}
 	}
+	lua := loadLuaFixture(t, cat)
+	all = append(all, goldenStrategy{luaFixture, lua, nil},
+		goldenStrategy{luaFixture + "+games", lua, cat.Games},
+		goldenStrategy{luaFixture + "+games+options", lua, allOptionsOn(t, cat.Games)})
 	n := 0
 	for _, s := range all {
-		for _, eng := range []Engine{Winws, Winws2} {
+		// The dialect sets the engine. The games build on winws with the
+		// desync strategies and on winws2 with the lua fixture.
+		for _, eng := range []Engine{s.st.Engine()} {
 			for _, c := range goldenCases {
-				golden := filepath.Join(root, "testdata", "golden", string(eng), c.name, s.name+".txt")
+				golden := filepath.Join(root, "testdata", "golden", string(eng), c.name, filepath.FromSlash(s.name)+".txt")
 				lines, err := Build(s.st, s.games, eng, goldenPaths, c.gf)
 				if err != nil {
 					t.Errorf("%s %s %s: %v", s.name, eng, c.name, err)
@@ -149,7 +175,7 @@ var errBump = errors.New("argv changed: bump rev/version")
 
 // goldenHeader gives the first line of a golden file: the version of the
 // strategy and of each game, for example
-// "# version: flowseal 1.10.4 r3; sky 3; photon 3 ipset=off".
+// "# version: flowseal z1 1.10.4 r3; sky 3; photon 3 ipset=off".
 func goldenHeader(st *Strategy, games []*Game) string {
 	h := versionPrefix + strings.ToLower(st.Version())
 	for _, g := range games {
@@ -195,8 +221,8 @@ func checkGolden(got, want string) error {
 
 func TestCheckGolden(t *testing.T) {
 	const (
-		v1 = versionPrefix + "flowseal 1.10.4 r1\n"
-		v2 = versionPrefix + "flowseal 1.10.4 r2\n"
+		v1 = versionPrefix + "flowseal z1 1.10.4 r1\n"
+		v2 = versionPrefix + "flowseal z1 1.10.4 r2\n"
 		a  = "--wf-udp=443\n--filter-udp=443\n"
 		b  = "--wf-udp=443\n--filter-udp=444\n"
 	)
@@ -232,6 +258,11 @@ var (
 	reRawPrefix  = regexp.MustCompile(`=(bin|cat|active|lists|user):`)
 	reBlobEquals = regexp.MustCompile(`--blob=[^\s:]+=`)
 	reTLSModLast = regexp.MustCompile(`--dpi-desync-fake-tls-mod=\S+.*--dpi-desync-fake-tls=`)
+	// reLuaInit is the only --lua-init form: a Lua file in goldenPaths.Bin\lua
+	// (the stock files of zapret2) or in goldenPaths.Catalog\lua (the pinned
+	// files of the catalog).
+	reLuaInit = regexp.MustCompile(`^--lua-init=@"(` + regexp.QuoteMeta(goldenPaths.Bin+`\lua\`) + `|` +
+		regexp.QuoteMeta(goldenPaths.Catalog+`\lua\`) + `)[A-Za-z0-9_-]+\.lua"$`)
 )
 
 // argvRuleErrors checks the argv lines of one engine for flags of the other
@@ -245,6 +276,20 @@ func argvRuleErrors(eng Engine, lines []string) []string {
 	for i, l := range lines {
 		if reRawPrefix.MatchString(l) {
 			add(i, "a path prefix (bin:, cat:, ...) is not resolved")
+		}
+		for _, a := range strings.Fields(l) {
+			if strings.Contains(strings.ToLower(a), "luaexec") {
+				add(i, "argv has luaexec: "+a)
+			}
+			if strings.HasPrefix(a, "--lua-init=") && !reLuaInit.MatchString(a) {
+				add(i, `--lua-init must be @"<bin>\lua\<name>.lua" or @"<catalog>\lua\<name>.lua": `+a)
+			}
+			if fn, ok := strings.CutPrefix(a, "--lua-desync="); ok {
+				fn, _, _ = strings.Cut(fn, ":")
+				if _, known := luaFns[fn]; !known {
+					add(i, "--lua-desync function is not a function of luaFns: "+a)
+				}
+			}
 		}
 		if eng == Winws {
 			if strings.Contains(l, "--lua-desync") {
@@ -293,6 +338,18 @@ func TestArgvRuleErrors(t *testing.T) {
 		{Winws2, `--lua-desync=fake:blob=empty`, "blob=empty"},
 		{Winws2, `--lua-desync=fake:tls_mod=rnd`, "no blob"},
 		{Winws2, `--lua-desync=fake:blob=cat:fakes/x.bin`, "prefix"},
+		{Winws2, `--lua-init=@"C:\zapman\bin\lua\zapret-lib.lua" --lua-init=@"C:\zapman\bin\lua\zapret-antidpi.lua"`, ""},
+		{Winws2, `--lua-init=@"C:\zapman\strategies\lua\quic-upgrade.lua"`, ""},
+		{Winws2, `--lua-init=@"C:\zapman\strategies\x\y.lua"`, "--lua-init must be"},
+		{Winws2, `--lua-init=@"C:\zapman\user\x.lua"`, "--lua-init must be"},
+		{Winws2, `--lua-init=@C:\zapman\bin\lua\x.lua`, "--lua-init must be"},
+		{Winws2, `--lua-init=os.execute("calc")`, "--lua-init must be"},
+		{Winws, `--dpi-desync-fake-tls-mod=rnd --lua-init=@x.lua`, "--lua-init must be"},
+		{Winws2, `--lua-desync=luaexec:code=os.execute`, "luaexec"},
+		{Winws2, `--lua-desync=fake:blob=a:x=LuaExec`, "luaexec"},
+		{Winws2, `--lua-desync=pktdebug`, "not a function of luaFns"},
+		{Winws2, `--lua-desync=udplen:min=2`, ""},
+		{Winws2, `--lua-desync=multisplit:pos=1`, ""},
 	}
 	for _, c := range cases {
 		errs := argvRuleErrors(c.eng, []string{c.line})

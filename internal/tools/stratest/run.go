@@ -2,11 +2,13 @@ package stratest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -22,6 +24,9 @@ type record struct {
 // runState is the state of a run.
 type runState struct {
 	sink Sink
+	// mu keeps prog: the targets end in more than one goroutine.
+	mu   sync.Mutex
+	prog Progress
 }
 
 func (t *Tester) line(s string) {
@@ -30,12 +35,29 @@ func (t *Tester) line(s string) {
 	}
 }
 
+// progress sets the stage of the strategy with set and sends it to the sink.
+func (t *Tester) progress(set func(p *Progress)) {
+	if t.out == nil {
+		return
+	}
+	t.out.mu.Lock()
+	defer t.out.mu.Unlock()
+	set(&t.out.prog)
+	t.out.sink.Progress(t.out.prog)
+}
+
+// targetDone adds the end of one target to the stage of the strategy.
+func (t *Tester) targetDone() {
+	t.progress(func(p *Progress) { p.Done = min(p.Done+1, p.Steps) })
+}
+
 // Run runs the tests of req. The log, the results and the summary go to
 // sink. Run gives ErrPreflight when a check before the tests fails,
 // ErrNoStrategies when no strategy is selected, and the error of ctx when ctx
-// stops (errors.Is(err, context.Canceled)). The engine stops at the end.
+// stops (errors.Is(err, context.Canceled)). The engine stops at the end. When
+// this stop fails, Run gives its error, joined with the other error.
 // Run is not safe for concurrent use.
-func (t *Tester) Run(ctx context.Context, req Request, sink Sink) error {
+func (t *Tester) Run(ctx context.Context, req Request, sink Sink) (err error) {
 	if req.Type != Standard && req.Type != DPI {
 		return fmt.Errorf("%w %q", ErrUnknownType, req.Type)
 	}
@@ -51,12 +73,15 @@ func (t *Tester) Run(ctx context.Context, req Request, sink Sink) error {
 	}
 	if t.CurlPath == "" {
 		t.line("[ERROR] curl.exe not found")
-		t.line("Install curl or add it to PATH")
+		t.line("The tests use only curl.exe from System32")
 		bad = true
 	} else {
 		t.line("[OK] curl.exe found")
 	}
-	if on, err := t.System.ServiceInstalled(); err == nil && on {
+	if on, err := t.System.ServiceInstalled(); err != nil {
+		t.line("[ERROR] Check the Windows service 'zapret': " + err.Error())
+		bad = true
+	} else if on {
 		t.line("[ERROR] Windows service 'zapret' is installed")
 		t.line("         Remove the service before running tests")
 		bad = true
@@ -84,7 +109,14 @@ func (t *Tester) Run(ctx context.Context, req Request, sink Sink) error {
 	var stdTargets []StdTarget
 	nameLen := 10
 	if req.Type == DPI {
-		dpiTargets = t.dpiTargets(ctx)
+		if dpiTargets, err = t.dpiTargets(ctx); err != nil {
+			if cerr := ctx.Err(); cerr != nil {
+				t.line("[INFO] Tests cancelled.")
+				return cerr
+			}
+			t.line("[ERROR] " + err.Error())
+			return err
+		}
 	} else {
 		stdTargets = StdTargets()
 		t.line("")
@@ -106,20 +138,37 @@ func (t *Tester) Run(ctx context.Context, req Request, sink Sink) error {
 	t.line(fmt.Sprintf("                 Engine: %s", req.Engine))
 	t.line(fmt.Sprintf("                 Total configs: %2d", len(names)))
 	t.line(rule)
-	defer t.stopAll()
+	// stopFailed tells that StopAll before a strategy failed. Then err
+	// tells this already, and the error of the last stop is not added.
+	stopFailed := false
+	defer func() {
+		if serr := t.stopAll(); serr != nil && !stopFailed {
+			err = errors.Join(err, serr)
+		}
+	}()
 	t.line("[WARNING] Tests may take several minutes to complete. Please wait...")
 
+	steps := 1 + len(stdTargets)
+	if req.Type == DPI {
+		steps = 1 + len(dpiTargets)
+	}
 	var recs []record
 	for i, name := range names {
 		if err := ctx.Err(); err != nil {
 			t.line("[INFO] Tests cancelled.")
 			return err
 		}
+		t.progress(func(p *Progress) { *p = Progress{Strategy: name, N: i + 1, Of: len(names), Steps: steps} })
 		t.line("")
 		t.line("------------------------------------------------------------")
 		t.line(fmt.Sprintf("  [%d/%d] %s", i+1, len(names), name))
 		t.line("------------------------------------------------------------")
-		t.stopAll()
+		// A strategy that still runs changes the results of the next one.
+		if err := t.Engine.StopAll(); err != nil {
+			t.line("[ERROR] Stop the engines: " + err.Error())
+			stopFailed = true
+			return err
+		}
 		t.line(fmt.Sprintf("  > Starting config (%s)...", req.Engine))
 		run, err := t.start(ctx, name, req)
 		if err != nil {
@@ -133,6 +182,7 @@ func (t *Tester) Run(ctx context.Context, req Request, sink Sink) error {
 			sink.Strategy(Result{Name: name, Kind: KindFail, Error: rec.err})
 			continue
 		}
+		t.progress(func(p *Progress) { p.Done = 1 })
 		rec := record{name: name, kind: string(req.Type)}
 		res := Result{Name: name, Kind: string(req.Type)}
 		if req.Type == Standard {
@@ -146,7 +196,9 @@ func (t *Tester) Run(ctx context.Context, req Request, sink Sink) error {
 				res.Targets = append(res.Targets, rec.dpi[i].Target())
 			}
 		}
-		_ = run.Stop()
+		if err := run.Stop(); err != nil {
+			t.line("  > [WARN] Stop the config: " + err.Error())
+		}
 		if cerr := ctx.Err(); cerr != nil {
 			t.line("[INFO] Tests cancelled.")
 			return cerr
@@ -196,10 +248,13 @@ func (t *Tester) start(ctx context.Context, name string, req Request) (Running, 
 	return t.Engine.Start(ctx, name, req.Engine)
 }
 
-func (t *Tester) stopAll() {
-	if err := t.Engine.StopAll(); err != nil {
-		t.line("[WARN] Stop the engines: " + err.Error())
+// stopAll stops all engines at the end of the run and gives the error.
+func (t *Tester) stopAll() error {
+	err := t.Engine.StopAll()
+	if err != nil {
+		t.line("[ERROR] Stop the engines: " + err.Error())
 	}
+	return err
 }
 
 // selectNames gives the names of all that want selects, in the order of

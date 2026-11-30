@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/NONERUN/zapman/internal/tools/web"
 )
 
 // IPSetFile is the ipset of the IPSet Filter in the user folder.
@@ -90,10 +92,12 @@ func (l Layout) SetIPSetMode(mode IPSetMode, backup string) error {
 	}
 	list := l.IPSetPath()
 	if cur == IPSetLoaded {
-		if err := os.Remove(bak); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		// Copy the list, do not move it: when a step fails, the list stays.
+		b, err := os.ReadFile(list)
+		if err != nil {
 			return err
 		}
-		if err := os.Rename(list, bak); err != nil {
+		if err := writeIPSetFile(bak, b); err != nil {
 			return err
 		}
 	}
@@ -108,14 +112,12 @@ func (l Layout) SetIPSetMode(mode IPSetMode, backup string) error {
 	} else if err != nil {
 		return err
 	}
-	if err := os.Remove(list); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
+	// Rename replaces the list in one step.
 	return os.Rename(bak, list)
 }
 
-// CopyIPSetMode copies user\ipset-all.txt to the backup file name (an
-// empty backup when the file is missing) and then sets the mode, as
+// CopyIPSetMode copies user\ipset-all.txt to the backup file name (the
+// content of the mode "none" when the file is missing) and then sets the mode, as
 // Set-ZapretIpsetMode -CopyBackup does. The mode "loaded" keeps the file;
 // it needs a backup. RestoreIPSet puts the copy back. The strategy tests
 // use it.
@@ -128,7 +130,10 @@ func (l Layout) CopyIPSetMode(mode IPSetMode, backup string) error {
 		return err
 	}
 	b, err := os.ReadFile(l.IPSetPath())
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) {
+		// An empty backup is the mode "any". A missing file is the mode "none".
+		b = []byte(newIpset)
+	} else if err != nil {
 		return err
 	}
 	if err := os.MkdirAll(l.User, 0o755); err != nil {
@@ -156,11 +161,7 @@ func (l Layout) RestoreIPSet(backup string) error {
 	if _, err := os.Stat(bak); errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	list := l.IPSetPath()
-	if err := os.Remove(list); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	return os.Rename(bak, list)
+	return os.Rename(bak, l.IPSetPath())
 }
 
 func checkIPSetMode(mode IPSetMode) error {
@@ -178,6 +179,8 @@ func (l Layout) writeIPSet(s string) error {
 	return writeIPSetFile(l.IPSetPath(), []byte(s))
 }
 
+// writeIPSetFile writes a temporary file and renames it to p: p is the old
+// file or the full new file, never a part. The engine can read p at any time.
 func writeIPSetFile(p string, b []byte) error {
-	return os.WriteFile(p, b, 0o600)
+	return web.WriteFileAtomic(p, b)
 }

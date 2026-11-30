@@ -92,10 +92,25 @@ type Summary struct {
 	Rows []SumRow
 }
 
-// Sink gets the output of the tests.
+// Progress is the stage of the strategy that runs.
+type Progress struct {
+	// Strategy is the name of the strategy. N is its number from 1, and Of
+	// is the number of strategies.
+	Strategy string
+	N, Of    int
+	// Done is the number of the steps that ended, from 0 to Steps. The first
+	// step is the start of the engine, each next step is one target.
+	Done, Steps int
+}
+
+// Sink gets the output of the tests. Progress can come from other
+// goroutines, at the same time as the other methods, but two calls of
+// Progress do not come at the same time.
 type Sink interface {
 	// Line is a line of the test log.
 	Line(text string)
+	// Progress is the stage of the strategy that runs.
+	Progress(p Progress)
 	// Strategy is the result of a strategy.
 	Strategy(r Result)
 	// Summary is the result of all strategies.

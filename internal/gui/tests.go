@@ -38,6 +38,9 @@ type testsState struct {
 	cancelled bool
 	phase     string
 	view      TestsView
+	// recheck are the strategies of a standard test with OK results and no
+	// errors: the candidates for the DPI test.
+	recheck []string
 }
 
 // TestsView is the state of the tests window.
@@ -46,6 +49,11 @@ type TestsView struct {
 	// Value and Max are the progress bar. Max 0 shows a bar with no value.
 	Value int
 	Max   int
+	// Step, StepValue and StepMax are the stage of the strategy that runs
+	// and its bar. StepMax 0 hides the bar.
+	Step      string
+	StepValue int
+	StepMax   int
 	// Head is the log of the setup, before the first strategy.
 	Head string
 	Tabs []StrategyTab
@@ -55,12 +63,15 @@ type TestsView struct {
 	Best    string
 	// Done tells that the tests ended. The button is Close, not Cancel.
 	Done bool
+	// Recheck is the number of the candidates for the DPI test. It is not 0
+	// only when a standard test ended.
+	Recheck int
 }
 
 // testsFlow runs the tests, as Invoke-GuiTestsFromMain does: the setup
-// dialog, the service suspend, the tests window, the service restore.
-func (a *App) testsFlow() {
-	choice, err := a.testsSetup()
+// dialog and the tests window. The tests use the engine e.
+func (a *App) testsFlow(e spec.Engine) {
+	choice, err := a.testsSetup(e)
 	if err != nil {
 		a.shell.Error(a.errText(err))
 		return
@@ -68,41 +79,30 @@ func (a *App) testsFlow() {
 	if choice == nil {
 		return
 	}
-	var snap backend.ServiceSnapshot
+	// RunTests removes the service and puts it back, and starts the Run of
+	// before the tests again. A suspend here stops that Run first, and then
+	// RunTests does not start it again.
 	if a.hasService() {
-		// The tests cannot run while the service runs. When the service
-		// does not stop, the action shows the error and the flow stops.
-		ok := a.action("TestsNeedNoService", func(ctx context.Context) error {
-			var err error
-			snap, err = a.be.SuspendService(ctx)
-			return err
-		})
-		if !ok {
+		a.logLine(a.t("TestsNeedNoService"))
+	}
+	c := *choice
+	for {
+		cancelled, recheck := a.testsRun(c)
+		if cancelled {
+			a.logLine(a.t("TestsCancelled"))
+		} else {
+			a.logLine(a.t("TestsFinished"))
+		}
+		if len(recheck) == 0 {
 			return
 		}
+		c = setupChoice{typ: backend.TestDPI, names: recheck}
 	}
-	a.testsRun(*choice)
-	a.logLine(a.t("TestsFinished"))
-	if !snap.Installed {
-		return
-	}
-	a.action("BtnInstall", func(ctx context.Context) error {
-		if err := a.be.RestoreService(ctx, snap); err != nil {
-			return err
-		}
-		name := snap.Strategy
-		if name == "" {
-			name = "zapret"
-		}
-		a.logLine(a.t("InstallDone", name))
-		return nil
-	})
 }
 
 // testsSetup shows the Run Tests dialog, as Show-GuiTestsSetup does. It
 // gives nil when the user cancels.
-func (a *App) testsSetup() (*setupChoice, error) {
-	e := a.engine()
+func (a *App) testsSetup(e spec.Engine) (*setupChoice, error) {
 	if err := a.be.CheckEngine(a.ctx, e); err != nil {
 		if e == spec.Winws2 {
 			return nil, backend.Msg("EngineNoWinws2")
@@ -168,8 +168,10 @@ func (a *App) TestsStart(typ string, names []string) {
 }
 
 // testsRun opens the tests window, runs the tests and waits until the user
-// closes the window.
-func (a *App) testsRun(c setupChoice) {
+// closes the window. It gives true when the user cancelled the tests. It
+// gives the strategies for the DPI test when the user closed the window
+// with TestsToDPI.
+func (a *App) testsRun(c setupChoice) (cancelled bool, recheck []string) {
 	ctx, cancel := context.WithCancel(a.ctx)
 	defer cancel()
 	a.mu.Lock()
@@ -178,36 +180,64 @@ func (a *App) testsRun(c setupChoice) {
 		view: TestsView{Status: a.tLocked("TestsStarting"), Wait: true},
 	}
 	a.lastError = ""
-	e := a.settings.Engine
+	e := a.setup.engine
 	a.mu.Unlock()
-	if e == "" {
-		e = spec.Winws
-	}
 	d := a.openDialog(WinTests, "TestsTitle")
 	if d == nil {
-		return
+		return false, nil
 	}
 	err := a.be.RunTests(ctx, backend.TestRequest{Type: c.typ, Strategies: c.names, Engine: e}, testSink{a})
 	a.mu.Lock()
 	ts := &a.tests
-	if err != nil && !isCancel(err) {
-		ts.view.Head += a.errText(err) + "\n"
+	text := ""
+	if err := withoutCancel(err); err != nil {
+		text = a.errTextLocked(err)
+		ts.view.Head += text + "\n"
+		a.lastError = text
 	}
 	ts.running = false
 	ts.view.Done = true
+	// The tests ended: no strategy comes now, also after an error or a
+	// cancel before the first strategy.
+	ts.view.Wait = false
 	if ts.view.Max < 1 {
 		ts.view.Max = 1
 	}
 	ts.view.Value = ts.view.Max
-	if ts.cancelled {
+	ts.view.Step = ""
+	ts.view.StepValue = ts.view.StepMax
+	cancelled = ts.cancelled
+	if cancelled {
 		ts.view.Status = a.tLocked("TestsCancelledShort")
 	} else {
 		ts.view.Status = a.tLocked("TestsFinishedLog")
 	}
+	if cancelled || err != nil || c.typ != backend.TestStandard {
+		ts.recheck = nil
+	}
+	ts.view.Recheck = len(ts.recheck)
 	a.mu.Unlock()
+	if text != "" {
+		a.logLine(text)
+	}
 	a.emit(EvTests)
-	a.waitDialog(WinTests, d)
+	res := a.waitDialog(WinTests, d)
 	a.refresh()
+	recheck, _ = res.([]string)
+	return cancelled, recheck
+}
+
+// TestsToDPI closes the tests window after a standard test and starts the
+// DPI test of the candidates.
+func (a *App) TestsToDPI() {
+	a.mu.Lock()
+	ts := &a.tests
+	names := slices.Clone(ts.recheck)
+	ok := !ts.running && ts.view.Recheck > 0
+	a.mu.Unlock()
+	if ok {
+		a.closeDialog(WinTests, names)
+	}
 }
 
 // testsCancel cancels the tests when they run. It gives false when they do
@@ -241,21 +271,42 @@ func (a *App) TestsView() TestsView {
 // Add-GuiTestLine, Add-GuiTestStrategyTab and Add-GuiTestSummary do.
 type testSink struct{ a *App }
 
+// Line adds a line to the log of the setup. After the first strategy, only
+// the lines with [WARN] or [ERROR] go to this log: for example, a strategy
+// or the engine that does not stop.
 func (s testSink) Line(text string) {
 	a := s.a
 	a.mu.Lock()
 	ts := &a.tests
-	n, m, step := testStep(text)
-	if step {
-		ts.phase = "mid"
-	}
-	if ts.phase == "head" {
+	head := ts.phase == "head" || strings.Contains(text, "[WARN]") || strings.Contains(text, "[ERROR]")
+	if head {
 		ts.view.Head += strings.TrimRight(text, "\r\n") + "\n"
 	}
-	if step {
-		ts.view.Max = m
-		ts.view.Value = min(max(n, 0), m)
-		ts.view.Status = a.tLocked("TestsProgress", n, m)
+	a.mu.Unlock()
+	if head {
+		a.emit(EvTests)
+	}
+}
+
+// Progress sets the two bars. The first bar counts the strategies that
+// ended, the second bar counts the steps of the strategy that runs.
+func (s testSink) Progress(p backend.TestProgress) {
+	a := s.a
+	a.mu.Lock()
+	ts := &a.tests
+	ts.phase = "mid"
+	ts.view.Max = max(p.Of, 1)
+	ts.view.Value = min(max(p.N-1, 0), ts.view.Max)
+	if p.Steps > 0 && p.Done >= p.Steps {
+		ts.view.Value = min(max(p.N, 0), ts.view.Max)
+	}
+	ts.view.Status = a.tLocked("TestsProgress", p.N, p.Of, p.Strategy)
+	ts.view.StepMax = max(p.Steps, 1)
+	ts.view.StepValue = min(max(p.Done, 0), ts.view.StepMax)
+	if p.Done < 1 {
+		ts.view.Step = a.tLocked("TestsStepStart")
+	} else {
+		ts.view.Step = a.tLocked("TestsStepTargets", p.Done-1, max(p.Steps-1, 0))
 	}
 	a.mu.Unlock()
 	a.emit(EvTests)
@@ -282,6 +333,14 @@ func (s testSink) Summary(sum backend.TestSummary) {
 		ts.view.Best = a.tLocked("TestsBest", sum.Best)
 	}
 	ts.view.Summary = summaryTable(a.lang, sum)
+	ts.recheck = nil
+	if sum.Type == backend.TestStandard {
+		for _, r := range sum.Rows {
+			if r.OK > 0 && r.Err == 0 {
+				ts.recheck = append(ts.recheck, r.Name)
+			}
+		}
+	}
 	a.mu.Unlock()
 	a.emit(EvTests)
 }

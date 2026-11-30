@@ -12,10 +12,28 @@ import (
 	"path"
 	"sort"
 	"strings"
+
+	"github.com/NONERUN/zapman/internal/spec"
 )
 
-// DefaultRef is the git ref of the upstream branch.
-const DefaultRef = "upstream/main"
+// refs are the git refs of the upstream, one for each origin with an
+// upstream. The zapret1 .bat files of flowseal-z1/ are in the branch
+// zapret1. The zapret2 .bat files of flowseal-z2/ are in the branch main;
+// the ref is the tag 2.0.0-rc2 (the last release), because main can have changes that are not
+// in a release yet.
+var refs = map[spec.Origin]string{
+	spec.OriginFlowsealZ1: "upstream/zapret1",
+	spec.OriginFlowsealZ2: "2.0.0-rc2",
+}
+
+// Ref gives the git ref of the upstream branch of the origin.
+func Ref(o spec.Origin) (string, error) {
+	ref, ok := refs[o]
+	if !ok {
+		return "", fmt.Errorf("origin %q has no upstream", o)
+	}
+	return ref, nil
+}
 
 // ErrNoBat tells that the ref has no commit that changes the .bat file.
 var ErrNoBat = errors.New("no .bat upstream")
@@ -27,7 +45,7 @@ var ErrNoTag = errors.New("no upstream tag has the last change")
 // Repo is a git repository with the upstream ref.
 type Repo struct {
 	Dir string // git folder; empty: the current folder
-	Ref string // upstream ref; empty: DefaultRef
+	Ref string // upstream ref or tag; must not be empty (see Ref)
 }
 
 // Tag gives the upstream tag of the strategy name and the last commit that
@@ -54,10 +72,10 @@ func (r Repo) Tag(name string) (tag, commit string, err error) {
 	return strings.TrimSpace(tag), commit, nil
 }
 
-// ref gives r.Ref, or DefaultRef when it is empty.
+// ref gives r.Ref. An empty Ref is a bug of the caller.
 func (r Repo) ref() string {
 	if r.Ref == "" {
-		return DefaultRef
+		panic("upstream: Repo.Ref is empty")
 	}
 	return r.Ref
 }
@@ -78,6 +96,23 @@ func (r Repo) Bats() ([]string, error) {
 			continue
 		}
 		names = append(names, strings.TrimSuffix(line, ".bat"))
+	}
+	sort.Strings(names)
+	return names, nil
+}
+
+// Files gives the names of the files in the folder dir (a path with /) of
+// the ref, sorted. A folder that is not in the ref is an error.
+func (r Repo) Files(dir string) ([]string, error) {
+	out, err := r.git("ls-tree", "--name-only", r.ref()+":"+dir)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, line := range strings.Split(out, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			names = append(names, line)
+		}
 	}
 	sort.Strings(names)
 	return names, nil

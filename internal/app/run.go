@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/NONERUN/zapman/internal/config"
 	"github.com/NONERUN/zapman/internal/engine"
@@ -77,17 +78,36 @@ func (b *Backend) stopEngines() error {
 }
 
 // StartService implements backend.Backend. It stops the process of Run
-// first: two engines on the same traffic do not work.
-func (b *Backend) StartService(context.Context) error {
+// first: two engines on the same traffic do not work. A stopped service of
+// zapman starts only when bin has the correct files of its engine, as Run
+// does: else the error of the SCM tells only "file not found". A service
+// with an exe in an other folder does not need bin of this zapman.
+func (b *Backend) StartService(ctx context.Context) error {
 	b.op.Lock()
 	defer b.op.Unlock()
 	if err := b.elevated(); err != nil {
 		return err
 	}
+	svc, err := b.mgr.Status(nil)
+	if err != nil {
+		return err
+	}
+	if svc.Installed && svc.State != service.Running && svc.Engine != "" && b.usesBin(&svc) {
+		if err := b.CheckEngine(ctx, svc.Engine); err != nil {
+			return err
+		}
+	}
 	if err := b.stopRun(); err != nil {
 		return err
 	}
 	return mapErr(b.mgr.Start())
+}
+
+// usesBin tells if the exe of the service is in bin of this zapman. The
+// compare ignores the case of the letters.
+func (b *Backend) usesBin(svc *service.Status) bool {
+	exe := service.ExeOf(svc.Record.ImagePath)
+	return exe != "" && strings.EqualFold(filepath.Clean(filepath.Dir(exe)), filepath.Clean(b.l.Bin))
 }
 
 // Stop implements backend.Backend.
@@ -115,7 +135,8 @@ func (b *Backend) RemoveServices(context.Context) error {
 
 // Run implements backend.Backend. It stops the service and all engine
 // processes, turns on the TCP timestamps and starts the engine. The Backend
-// keeps the process: Stop stops it.
+// keeps the process: Stop stops it. When the stop, the TCP timestamps or the
+// start of the engine fails, the service starts again if it ran.
 func (b *Backend) Run(ctx context.Context, name string, e spec.Engine) error {
 	b.op.Lock()
 	defer b.op.Unlock()
@@ -126,20 +147,49 @@ func (b *Backend) Run(ctx context.Context, name string, e spec.Engine) error {
 	if err != nil {
 		return err
 	}
-	if err := b.stopEngines(); err != nil {
-		return err
-	}
-	if err := b.mgr.EnableTCPTimestamps(); err != nil {
-		return mapErr(err)
-	}
-	r, err := b.runner.Run(bd)
+	ss, qerr := b.mgr.Host.Query(service.Name)
+	svcRan := qerr == nil && ss.State == service.Running
+	r, err := b.stopAndRun(bd)
 	if err != nil {
-		return backend.Msg("EngineStartFailText", filepath.Base(bd.Exe), err.Error())
+		// Do not leave the computer without the bypass: start the service
+		// that ran before again. This applies to all errors of stopAndRun.
+		if svcRan {
+			if serr := b.mgr.Start(); serr != nil {
+				err = errors.Join(err, mapErr(serr))
+			}
+		}
+		return err
 	}
 	b.mu.Lock()
 	b.run, b.runName, b.runEngine = r, name, e
 	b.mu.Unlock()
-	return b.keepSelection(name, e)
+	return notSaved(b.keepSelection(name, e))
+}
+
+// stopAndRun stops the service and all engine processes, turns on the TCP
+// timestamps and starts the engine of bd. It does not start the service
+// again on an error: Run does that.
+func (b *Backend) stopAndRun(bd *engine.Build) (*engine.Run, error) {
+	if err := b.stopEngines(); err != nil {
+		return nil, err
+	}
+	if err := b.mgr.EnableTCPTimestamps(); err != nil {
+		return nil, mapErr(err)
+	}
+	r, err := b.runner.Run(bd)
+	if err != nil {
+		return nil, backend.Msg("EngineStartFailText", filepath.Base(bd.Exe), err.Error())
+	}
+	return r, nil
+}
+
+// notSaved gives SelectionNotSaved for an error of keepSelection: the engine
+// runs, only the choice is not in user\config.json.
+func notSaved(err error) error {
+	if err == nil {
+		return nil
+	}
+	return backend.Msg(backend.SelectionNotSaved, err.Error())
 }
 
 // Install implements backend.Backend. service.Manager.Install stops the
@@ -150,7 +200,7 @@ func (b *Backend) Install(ctx context.Context, name string, e spec.Engine) error
 	if err := b.install(ctx, name, e); err != nil {
 		return err
 	}
-	return b.keepSelection(name, e)
+	return notSaved(b.keepSelection(name, e))
 }
 
 func (b *Backend) install(ctx context.Context, name string, e spec.Engine) error {
@@ -169,14 +219,17 @@ func (b *Backend) install(ctx context.Context, name string, e spec.Engine) error
 
 // SuspendService implements backend.Backend. It keeps an exact copy of the
 // zapret service (also of a service of an other program) and then removes
-// the service and the WinDivert drivers.
+// the service and the WinDivert drivers. On an error the snapshot is empty,
+// but when the service is gone and could not be made again.
 func (b *Backend) SuspendService(context.Context) (backend.ServiceSnapshot, error) {
 	b.op.Lock()
 	defer b.op.Unlock()
 	return b.suspend()
 }
 
-// suspend is SuspendService. The caller holds b.op.
+// suspend is SuspendService. The caller holds b.op. On an error the snapshot
+// is empty, but when the service is gone and the restore failed: then the
+// snapshot is there and the caller must restore it.
 func (b *Backend) suspend() (backend.ServiceSnapshot, error) {
 	if err := b.elevated(); err != nil {
 		return backend.ServiceSnapshot{}, err
@@ -196,6 +249,12 @@ func (b *Backend) suspend() (backend.ServiceSnapshot, error) {
 		return backend.ServiceSnapshot{}, err
 	}
 	if err := b.mgr.Remove(); err != nil {
+		// Remove can fail after the service is gone, for example on a
+		// driver. Make the service again here. When that also fails, the
+		// caller gets the snapshot with the error and can restore later.
+		if rerr := b.restore(&s); rerr != nil {
+			return snap, errors.Join(mapErr(err), rerr)
+		}
 		return backend.ServiceSnapshot{}, mapErr(err)
 	}
 	return snap, nil

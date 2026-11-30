@@ -3,8 +3,6 @@ package engine
 import (
 	"errors"
 	"fmt"
-	"maps"
-	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf16"
@@ -33,7 +31,7 @@ type Build struct {
 }
 
 // Build builds the selected strategy of cfg with the games that are on.
-// It gives an error when the strategy or a game is not in the catalog, when
+// It gives an error when the strategy is not in the catalog, when
 // the exe of the engine is missing, or when the command line is too long.
 func (l Layout) Build(cat *spec.Catalog, cfg *config.Config) (*Build, error) {
 	if cfg.Strategy == "" {
@@ -55,11 +53,23 @@ func (l Layout) Build(cat *spec.Catalog, cfg *config.Config) (*Build, error) {
 	if err != nil {
 		return nil, err
 	}
+	// CheckArgv below needs the pins of the catalog Lua files of st.
+	p = st.BuildPaths(p)
 	lines, err := spec.Build(st, games, cfg.Engine, p, cfg.GameFilterPorts())
 	if err != nil {
 		return nil, err
 	}
 	b := &Build{Strategy: st, Games: games, Engine: cfg.Engine, Exe: exe, Bin: l.Bin, Lines: lines}
+	if err := checkPath("exe", exe); err != nil {
+		return nil, err
+	}
+	if err := checkPath("bin", l.Bin); err != nil {
+		return nil, err
+	}
+	// spec.Build checks the lines; this checks the full text with --chdir.
+	if err := spec.CheckArgv(cfg.Engine, p, []string{b.Args()}); err != nil {
+		return nil, err
+	}
 	if err := checkLength(b.CommandLine()); err != nil {
 		return nil, err
 	}
@@ -67,32 +77,41 @@ func (l Layout) Build(cat *spec.Catalog, cfg *config.Config) (*Build, error) {
 }
 
 // Games gives the games of cfg that are on, with the option values of
-// cfg.GameOptions. A game that is not in the catalog is an error. An entry of
-// cfg.GameOptions with a game or an option that is not in the catalog is
-// also an error; an entry of a game that is off is not used.
+// cfg.GameOptions. It skips a game and an option that are not in the
+// catalog: a game module that a new version removes must not stop all
+// builds. The GUI writes them to the journal (backend.UnknownGames), and the
+// next save of the settings removes them.
 func Games(cat *spec.Catalog, cfg *config.Config) ([]*spec.Game, error) {
-	for _, id := range slices.Sorted(maps.Keys(cfg.GameOptions)) {
-		g := cat.Game(id)
-		if g == nil {
-			return nil, &config.FieldError{Field: "gameOptions", Err: fmt.Errorf("game %q is not in the catalog", id)}
-		}
-		if _, err := g.With(cfg.GameOptions[id]); err != nil {
-			return nil, &config.FieldError{Field: "gameOptions", Err: err}
-		}
-	}
 	games := make([]*spec.Game, 0, len(cfg.Games))
 	for _, id := range cfg.Games {
 		g := cat.Game(id)
 		if g == nil {
-			return nil, &config.FieldError{Field: "games", Err: fmt.Errorf("game %q is not in the catalog", id)}
+			continue
 		}
-		g, err := g.With(cfg.GameOptions[id])
+		vals := map[string]bool{}
+		for name, v := range cfg.GameOptions[id] {
+			if _, ok := g.Options[name]; ok {
+				vals[name] = v
+			}
+		}
+		g, err := g.With(vals)
 		if err != nil {
 			return nil, &config.FieldError{Field: "gameOptions", Err: err}
 		}
 		games = append(games, g)
 	}
 	return games, nil
+}
+
+// checkPath gives an error when the path has a quote, % or a control
+// character. The command line puts the path in quotes, and such a path can
+// end the quotes and add engine args. The ImagePath of the service is
+// REG_EXPAND_SZ: the SCM replaces %name% with the value of a variable.
+func checkPath(name, path string) error {
+	if strings.ContainsFunc(path, func(r rune) bool { return r == '"' || r == '%' || r < 0x20 || r == 0x7f }) {
+		return fmt.Errorf("the %s path has a quote, %% or a control character: %q", name, path)
+	}
+	return nil
 }
 
 // checkLength gives an error when the command line is longer than
@@ -111,7 +130,7 @@ func checkLength(cmdLine string) error {
 // This is the same text as the PowerShell version.
 func (b *Build) Args() string {
 	parts := make([]string, 0, len(b.Lines)+1)
-	if b.Engine == spec.Winws2 && !hasChdir(b.Lines) {
+	if b.Engine == spec.Winws2 && !spec.HasChdir(b.Lines) {
 		parts = append(parts, `--chdir="`+strings.TrimRight(b.Bin, `\`)+`"`)
 	}
 	for _, l := range b.Lines {
@@ -120,17 +139,6 @@ func (b *Build) Args() string {
 		}
 	}
 	return strings.Join(parts, " ")
-}
-
-func hasChdir(lines []string) bool {
-	for _, l := range lines {
-		for _, f := range strings.Fields(l) {
-			if strings.HasPrefix(f, "--chdir=") {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // CommandLine gives the full command line: "<exe>" <Args>. It is also the

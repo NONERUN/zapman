@@ -97,6 +97,10 @@ jobs:
         with:
           name: zapman-exe
 
+      # A relative link in the release text opens a wrong page on GitHub.
+      # The second sed expression changes each link without ":" (not
+      # https:, not mailto:) and not to "#…" to a full address of the file
+      # at the tag.
       - name: Notes from CHANGELOG
         run: |
           set -euo pipefail
@@ -104,7 +108,10 @@ jobs:
             $0 ~ "^## " tag "($|[ \t-])" { p=1; next }
             p && $0 ~ /^## / { exit }
             p { print }
-          ' CHANGELOG.md | sed 's/\r$//' > release-notes.md
+          ' CHANGELOG.md |
+            sed -E -e 's/\r$//' \
+              -e "s#\]\((\./)?([^)\#:[:space:]][^):[:space:]]*)\)#](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/\2)#g" \
+            > release-notes.md
           if [ ! -s release-notes.md ]; then
             printf '%s\n' "No CHANGELOG section for $TAG." > release-notes.md
           fi
@@ -116,8 +123,9 @@ jobs:
 
       # zapman.exe needs bin/, strategies/ and lists/ next to it; it makes
       # user/ and test-results/ itself. The icon is in the exe; its license
-      # goes with the archive. docs/dev.md is for developers: it is not in
-      # the archive (README.md links to it on GitHub). dev/dist makes the same
+      # goes with the archive. docs/dev.md and docs/flowseal/ are for
+      # developers: they are not in the archive (README.md links to
+      # docs/dev.md on GitHub). dev/dist makes the same
       # bundle on a local computer: change its file list together with this.
       - name: Prepare release bundle
         run: |
@@ -128,6 +136,19 @@ jobs:
           cp assets/app.LICENSE.txt "$NAME/assets/"
           cp -r bin lists strategies docs "$NAME/"
           rm "$NAME/docs/dev.md"
+          rm -r "$NAME/docs/flowseal"
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: "**/go.sum"
+
+      # The list of the files with their SHA256: an update in the same folder
+      # removes the old files that the new version does not have
+      # (internal/update). dev/dist writes the same manifest.
+      - name: Write the manifest
+        run: go run ./dev/manifest -dir "zapman-${TAG}" -version "$TAG"
 
       - name: Create archives
         run: |
@@ -137,7 +158,9 @@ jobs:
           rar a -idq "${NAME}.rar" "$NAME"
           tar --owner=0 --group=0 -czf "${NAME}.tar.gz" "$NAME"
 
-      - name: Print SHA256 checksums
+      # SHA256SUMS goes with the archives: with it, you can check an archive
+      # that you download by hand ("sha256sum -c SHA256SUMS").
+      - name: Write SHA256SUMS
         run: |
           set -euo pipefail
           NAME="zapman-${TAG}"
@@ -145,7 +168,8 @@ jobs:
             "$NAME/zapman.exe" \
             "${NAME}.zip" \
             "${NAME}.rar" \
-            "${NAME}.tar.gz"
+            "${NAME}.tar.gz" > SHA256SUMS
+          cat SHA256SUMS
 
       # Draft until someone clicks Publish. Published releases in this repo are immutable.
       - name: Create draft GitHub Release
@@ -166,4 +190,5 @@ jobs:
             --notes-file release-notes.md \
             "${NAME}.zip" \
             "${NAME}.rar" \
-            "${NAME}.tar.gz"
+            "${NAME}.tar.gz" \
+            SHA256SUMS

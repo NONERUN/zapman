@@ -9,8 +9,8 @@
 // The service keeps a record of the installed strategy in values of its
 // registry key (HKLM\SYSTEM\CurrentControlSet\Services\zapret):
 //
-//	zapman         REG_SZ        strategy name (the PowerShell version also writes it)
-//	zapmanVersion  REG_SZ        strategy version, for example "Flowseal 1.10.4 r3"
+//	zapman         REG_SZ        strategy key <origin>/<name> (the PowerShell version writes a name)
+//	zapmanVersion  REG_SZ        strategy version, for example "Flowseal z1 1.10.4 r3"
 //	zapmanGames    REG_MULTI_SZ  games with versions, for example "sky 2"
 //	zapmanHash     REG_SZ        SHA256 (hex) of the ImagePath
 //
@@ -60,6 +60,11 @@ var (
 	// adds the service name before it.
 	ErrNotInstalled = errors.New("the service is not installed")
 	ErrNotElevated  = errors.New("administrator rights are necessary to change the zapret service. Start zapman as administrator")
+	// ErrDeletePending: the service is marked for delete, but it is still
+	// there. An open handle (for example of the Services window) keeps it.
+	// The service goes when the handle closes; until then it cannot be made
+	// again.
+	ErrDeletePending = errors.New("the service is marked for delete")
 )
 
 // State is the state of a service. The values are the SERVICE_* values of
@@ -148,11 +153,49 @@ type Config struct {
 	StartType uint32
 	// DelayedAutoStart is the "Automatic (Delayed Start)" type.
 	DelayedAutoStart bool
+	// ServiceType is a SERVICE_WIN32_* type. Zero is
+	// SERVICE_WIN32_OWN_PROCESS.
+	ServiceType uint32
+	// ErrorControl is a SERVICE_ERROR_* value.
+	ErrorControl uint32
+	// LoadOrderGroup is the load order group. Empty is no group.
+	LoadOrderGroup string
+	// Dependencies are the services and the groups ("+" and the group
+	// name) that must start before the service.
+	Dependencies []string
+	// StartName is the account of the service. Empty is LocalSystem. The
+	// password of an account is not kept: it cannot be read.
+	StartName string
+	// Recovery is what the SCM does when the service fails.
+	Recovery Recovery
+}
+
+// ErrorNormal is SERVICE_ERROR_NORMAL.
+const ErrorNormal uint32 = 1
+
+// Recovery is the failure actions of a service.
+type Recovery struct {
+	Actions []RecoveryAction
+	// ResetPeriod is the time in seconds without failures after which the
+	// SCM sets the failure count to zero.
+	ResetPeriod   uint32
+	RebootMessage string
+	Command       string
+	// NonCrash tells if the actions are also for a stop with an error
+	// code (FailureActionsOnNonCrashFailures).
+	NonCrash bool
+}
+
+// RecoveryAction is one failure action: an SC_ACTION_* type and the delay
+// in milliseconds before the action.
+type RecoveryAction struct {
+	Type  uint32
+	Delay uint32
 }
 
 // DefaultConfig is the configuration of the service that Install makes.
 func DefaultConfig() Config {
-	return Config{DisplayName: DisplayName, Description: Description, StartType: StartAuto}
+	return Config{DisplayName: DisplayName, Description: Description, StartType: StartAuto, ErrorControl: ErrorNormal}
 }
 
 // Host is the system for the Manager.
@@ -204,7 +247,7 @@ type Plan struct {
 // PlanFor gives the plan for a build.
 func PlanFor(b *engine.Build) Plan {
 	return Plan{
-		Strategy:  b.Strategy.Name,
+		Strategy:  b.Strategy.Key(),
 		Version:   b.Strategy.Version(),
 		Games:     b.GameVersions(),
 		ImagePath: b.CommandLine(),
@@ -331,6 +374,18 @@ func EngineOf(imagePath string) spec.Engine {
 	return ""
 }
 
+// ExeOf gives the exe path of an ImagePath, or "". A path in quotes can have
+// spaces. A path with no quotes ends at the first space.
+func ExeOf(imagePath string) string {
+	s := strings.TrimSpace(imagePath)
+	if rest, ok := strings.CutPrefix(s, `"`); ok {
+		exe, _, _ := strings.Cut(rest, `"`)
+		return exe
+	}
+	exe, _, _ := strings.Cut(s, " ")
+	return exe
+}
+
 // Status gives the state of the service. When want is not nil, Status
 // compares the service with it. Status does not need administrator rights.
 func (m *Manager) Status(want *Plan) (Status, error) {
@@ -352,9 +407,17 @@ func (m *Manager) Status(want *Plan) (Status, error) {
 	st.Engine = EngineOf(rec.ImagePath)
 	got := HashImagePath(rec.ImagePath)
 	st.Edited = rec.Hash != "" && rec.Hash != got
-	if want == nil {
-		return st, nil
+	if want != nil {
+		st.Compare(want)
 	}
+	return st, nil
+}
+
+// Compare sets Reason and Outdated of an installed service: it compares
+// the service with the plan want.
+func (st *Status) Compare(want *Plan) {
+	rec := &st.Record
+	got := HashImagePath(rec.ImagePath)
 	switch {
 	case rec.Strategy == "":
 		st.Reason = ReasonForeign
@@ -372,7 +435,6 @@ func (m *Manager) Status(want *Plan) (Status, error) {
 		st.Reason = ReasonArgv
 	}
 	st.Outdated = st.Reason != ReasonNone
-	return st, nil
 }
 
 // Install replaces the service with the plan and starts it. The steps are
@@ -384,8 +446,9 @@ func (m *Manager) Status(want *Plan) (Status, error) {
 //  5. Start the service and make sure that it runs.
 //
 // When a step after 3 fails, Install deletes the new service and makes the
-// old service again. When the old service ran before Install, Install starts
-// it again; else it stays stopped.
+// old service again. When step 2 or 3 fails, Install makes the old service
+// again only when it is gone. When the old service ran before Install,
+// Install starts it again; else it stays stopped.
 func (m *Manager) Install(p Plan) error {
 	if err := p.check(); err != nil {
 		return err
@@ -401,11 +464,11 @@ func (m *Manager) Install(p Plan) error {
 		return err
 	}
 	if err := m.stopAll(); err != nil {
-		return err
+		return m.keepOld(&old, err)
 	}
 	if old.Installed {
 		if err := m.deleteAndWait(Name); err != nil && !errors.Is(err, ErrNotInstalled) {
-			return err
+			return m.keepOld(&old, err)
 		}
 	}
 	rec := p.record()
@@ -418,6 +481,31 @@ func (m *Manager) Install(p Plan) error {
 		return nil
 	}
 	if rerr := m.restore(&old); rerr != nil {
+		return errors.Join(err, fmt.Errorf("restore the old service: %w", rerr))
+	}
+	return err
+}
+
+// keepOld puts the old service back after the error err of a step before
+// Install makes the new service. When the old service is still there,
+// keepOld starts it if it ran; when it is gone, keepOld makes it again. A
+// service that is marked for delete (ErrDeletePending) is also gone: Query
+// still finds it, but it cannot start. Then restore waits for it again.
+func (m *Manager) keepOld(old *Snapshot, err error) error {
+	if !old.Installed {
+		return err
+	}
+	var rerr error
+	ss, qerr := m.Host.Query(Name)
+	switch {
+	case errors.Is(qerr, ErrNotInstalled) || errors.Is(err, ErrDeletePending):
+		rerr = m.restore(old)
+	case qerr != nil:
+		rerr = qerr
+	case old.Running && ss.State != Running:
+		rerr = m.start()
+	}
+	if rerr != nil {
 		return errors.Join(err, fmt.Errorf("restore the old service: %w", rerr))
 	}
 	return err
@@ -545,15 +633,24 @@ func (m *Manager) start() error {
 
 // startOnce gives the exit code of the service when it stops.
 func (m *Manager) startOnce() (uint32, error) {
+	// When Start fails before the SCM starts the process, the exit code
+	// stays from an earlier run. Thus only a changed exit code is of this
+	// start.
+	before := m.exitCode()
 	if err := m.Host.Start(Name); err != nil {
 		ss, qerr := m.Host.Query(Name)
-		if qerr == nil && ss.ExitCode != 0 {
+		if qerr == nil && ss.ExitCode != 0 && ss.ExitCode != before {
 			return ss.ExitCode, startError(ss.ExitCode, err)
 		}
 		return 0, fmt.Errorf("start the zapret service: %w", err)
 	}
 	if err := m.waitState(Name, Running, or(m.StartTimeout, 15*time.Second)); err != nil {
-		return m.exitCode(), err
+		// Only a stopped service has the exit code of this start. After a
+		// timeout the code is from an earlier run.
+		if ss, qerr := m.Host.Query(Name); qerr == nil && ss.State == Stopped {
+			return ss.ExitCode, err
+		}
+		return 0, err
 	}
 	m.sleep(or(m.Settle, 2*time.Second))
 	ss, err := m.Host.Query(Name)
@@ -610,8 +707,10 @@ func (m *Manager) Remove() error {
 }
 
 // Start starts the installed service. A service that runs is not an
-// error. Start does not change the ImagePath: use Status to find an
-// outdated service.
+// error. Before the start it stops all engine processes, as Install does:
+// two engines on the same traffic do not work. The caller asks the user
+// about an engine of an other program first. Start does not change the
+// ImagePath: use Status to find an outdated service.
 func (m *Manager) Start() error {
 	if !m.Host.Elevated() {
 		return ErrNotElevated
@@ -623,6 +722,9 @@ func (m *Manager) Start() error {
 	if ss.State == Running {
 		return nil
 	}
+	if _, err := m.Host.KillEngines(); err != nil {
+		return fmt.Errorf("stop the engine processes: %w", err)
+	}
 	if err := m.EnableTCPTimestamps(); err != nil {
 		return err
 	}
@@ -630,12 +732,33 @@ func (m *Manager) Start() error {
 }
 
 // Stop stops the service and waits until it is stopped. It does not stop
-// an engine of a foreground run.
+// an engine of a foreground run, but when the service is in StartPending:
+// then Stop stops all engine processes.
 func (m *Manager) Stop() error {
 	if !m.Host.Elevated() {
 		return ErrNotElevated
 	}
 	return m.stopAndWait(Name)
+}
+
+// FreeBin stops the zapret service, the engine processes and the WinDivert
+// drivers, so that the files of bin can change. It does not delete the
+// services: Start starts the zapret service again, and the service loads the
+// driver.
+func (m *Manager) FreeBin() error {
+	if !m.Host.Elevated() {
+		return ErrNotElevated
+	}
+	if err := m.stopAll(); err != nil {
+		return err
+	}
+	var errs []error
+	for _, name := range DriverServices {
+		if err := m.stopAndWait(name); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // stopAll stops the zapret service and then the engine processes.
@@ -660,6 +783,15 @@ func (m *Manager) stopAndWait(name string) error {
 	}
 	if ss.State == Stopped {
 		return nil
+	}
+	// A service in StartPending does not accept the stop control
+	// (ERROR_SERVICE_CANNOT_ACCEPT_CTRL). Stop the engine process: then the
+	// SCM sets the service to stopped.
+	if ss.State == StartPending && name == Name {
+		if _, err := m.Host.KillEngines(); err != nil {
+			return fmt.Errorf("stop the engine processes: %w", err)
+		}
+		return m.waitState(name, Stopped, or(m.StopTimeout, 8*time.Second))
 	}
 	// A service can go while it stops: the WinDivert driver deletes its
 	// service when it unloads. A service that is gone is stopped.
@@ -694,7 +826,7 @@ func (m *Manager) deleteAndWait(name string) error {
 			return err
 		}
 		if !m.now().Before(end) {
-			return fmt.Errorf("the %s service is still there after the delete. Close the Services window and try again", name)
+			return fmt.Errorf("the %s service is still there after the delete. Close the Services window and try again: %w", name, ErrDeletePending)
 		}
 		m.sleep(or(m.Poll, 250*time.Millisecond))
 	}

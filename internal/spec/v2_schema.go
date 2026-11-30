@@ -56,8 +56,8 @@ func Schemas() map[string][]byte {
 	put("catalog.json", "zapman catalog", g.object(reflect.TypeOf(CatalogInfo{})))
 	g.reset()
 	st := g.object(reflect.TypeOf(StrategyFile{}))
-	// A flowseal/ strategy has upstream and rev. A zapman/ strategy has
-	// version. The schema cannot see the folder: it accepts one of the two.
+	// A flowseal-z1/ or flowseal-z2/ strategy has upstream and rev. A zapman/
+	// strategy has version. The schema cannot see the folder: it accepts one of the two.
 	flowseal, zapman := &jsonObj{}, &jsonObj{}
 	flowseal.set("required", []string{"upstream", "rev"})
 	zapman.set("required", []string{"version"})
@@ -76,9 +76,12 @@ func Schemas() map[string][]byte {
 
 // schemaPatterns are the patterns for the pattern struct tag.
 var schemaPatterns = map[string]string{
-	"name": namePattern,
-	"port": `^(\$gameFilter|[0-9]+(-[0-9]+)?)$`,
-	"tag":  tagPattern,
+	"name":      namePattern,
+	"port":      `^(\$gameFilter|[0-9]+(-[0-9]+)?)$`,
+	"portrange": `^[0-9]+(-[0-9]+)?$`,
+	// exe is a name of an .exe file, with no folder.
+	"exe": `^[^/\\:%*?"<>|.][^/\\:%*?"<>|]*\.[eE][xX][eE]$`,
+	"tag": tagPattern,
 	// active is an active fake name (see isActiveName).
 	"active": "^[A-Z0-9]+(_[A-Z0-9]+)*$",
 	"catref": "^cat:[^ ]+$",
@@ -89,6 +92,118 @@ var schemaPatterns = map[string]string{
 	"lang": "^(en|ru)$",
 	// text is a text that is not blank.
 	"text": `\S`,
+	// The free strings that go into the argv (chars.go).
+	"tlsmod":   tlsModPattern,
+	"ipid":     ipIDPattern,
+	"hfsmod":   hostfakesplitModPattern,
+	"splitpos": splitPosPattern,
+	"payload":  payloadPattern,
+	"l3":       l3Pattern,
+	"domain":   domainPattern,
+	"fileref":  fileRefPattern,
+	"fake":     fakePattern,
+	"hexref":   hexOrRefPattern,
+	// The lua dialect (lua.go).
+	"range":   rangePattern,
+	"luafile": luaFilePattern,
+}
+
+// The patterns of the blob refs of the lua dialect in the schema.
+const (
+	luaPatternRefPattern = `^(0x[0-9A-Fa-f]+|cat:` + refNamePart + `(/` + refNamePart + `)*|active:[A-Z0-9]+(_[A-Z0-9]+)*|builtin:(fake_default_http|fake_default_quic|fake_default_tls))$`
+	luaBlobRefPattern    = `^(0x[0-9A-Fa-f]+|cat:` + refNamePart + `(/` + refNamePart + `)*|active:[A-Z0-9]+(_[A-Z0-9]+)*|builtin:(fake_default_http|fake_default_quic|fake_default_tls)|clone:[a-z][a-z0-9_]{0,31})$`
+)
+
+// luaCallSchema gives the schema of a LuaCall: the function of luaFns and,
+// for each function, its args with their types.
+func luaCallSchema() *jsonObj {
+	o := &jsonObj{}
+	o.set("type", "object")
+	props := &jsonObj{}
+	fn := &jsonObj{}
+	fn.set("description", "the Lua function of --lua-desync=")
+	fn.set("type", "string")
+	fn.set("enum", sortedKeys(luaFns))
+	props.set("fn", fn)
+	args := &jsonObj{}
+	args.set("description", "the Lua args: a string, an integer, a list of strings, or true for a flag")
+	args.set("type", "object")
+	props.set("args", args)
+	o.set("properties", props)
+	o.set("required", []string{"fn"})
+	o.set("additionalProperties", false)
+	var all []any
+	for _, name := range sortedKeys(luaFns) {
+		spec := luaFns[name]
+		ifFn, ifProps, c := &jsonObj{}, &jsonObj{}, &jsonObj{}
+		c.set("const", name)
+		ifProps.set("fn", c)
+		ifFn.set("properties", ifProps)
+		a := &jsonObj{}
+		a.set("type", "object")
+		ap := &jsonObj{}
+		for _, arg := range sortedKeys(spec.args) {
+			ap.set(arg, luaArgSchema(spec.args[arg]))
+		}
+		a.set("properties", ap)
+		if len(spec.required) > 0 {
+			a.set("required", spec.required)
+		}
+		a.set("additionalProperties", false)
+		thenProps, then := &jsonObj{}, &jsonObj{}
+		thenProps.set("args", a)
+		then.set("properties", thenProps)
+		if len(spec.required) > 0 {
+			then.set("required", []string{"args"})
+		}
+		rule := &jsonObj{}
+		rule.set("if", ifFn)
+		rule.set("then", then)
+		all = append(all, rule)
+	}
+	o.set("allOf", all)
+	return o
+}
+
+// luaArgSchema gives the schema of the value of a Lua arg.
+func luaArgSchema(s luaArgSpec) *jsonObj {
+	o := &jsonObj{}
+	str := func(pattern string) {
+		o.set("type", "string")
+		o.set("pattern", pattern)
+	}
+	switch s.kind {
+	case argInt:
+		o.set("type", "integer")
+		o.set("minimum", s.min)
+		o.set("maximum", s.max)
+	case argFlag:
+		o.set("const", true)
+	case argEnum:
+		o.set("type", "string")
+		o.set("enum", s.enum)
+	case argPayloads:
+		o.set("type", "array")
+		it := &jsonObj{}
+		it.set("enum", schemaEnums("luapayload"))
+		o.set("items", it)
+		o.set("minItems", 1)
+	case argPos:
+		str(splitPosPattern)
+	case argBlob:
+		str(luaBlobRefPattern)
+	case argPattern:
+		str(luaPatternRefPattern)
+	case argCloneOut:
+		str(cloneNamePattern)
+	case argDomain:
+		str(domainPattern)
+	case argTLSMod:
+		str(tlsModPattern)
+	default:
+		panic(fmt.Sprintf("no schema for Lua arg kind %d", s.kind))
+	}
+	return o
 }
 
 // schemaEnums are the value lists for the enum and items struct tags.
@@ -106,6 +221,10 @@ func schemaEnums(name string) []string {
 		m = v01L7
 	case "updater":
 		m = gameUpdaters
+	case "dialect":
+		m = map[string]bool{DialectDesync: true, DialectLua: true}
+	case "luapayload":
+		m = luaPayloads
 	default:
 		panic("unknown schema enum " + name)
 	}
@@ -147,7 +266,20 @@ func (g *schemaGen) ref(t reflect.Type) *jsonObj {
 	name := strings.ToLower(t.Name()[:1]) + t.Name()[1:]
 	if _, ok := g.defs[name]; !ok {
 		g.defs[name] = nil
-		g.defs[name] = g.object(t)
+		switch t {
+		case reflect.TypeOf(LuaCall{}):
+			g.defs[name] = luaCallSchema()
+		case reflect.TypeOf(Rule{}):
+			// A rule has an action (desync) or payload blocks (lua).
+			o := g.object(t)
+			action, lua := &jsonObj{}, &jsonObj{}
+			action.set("required", []string{"action"})
+			lua.set("required", []string{"lua"})
+			o.set("oneOf", []any{action, lua})
+			g.defs[name] = o
+		default:
+			g.defs[name] = g.object(t)
+		}
 	}
 	g.used[name] = true
 	// A definition can refer to other definitions.
@@ -219,6 +351,10 @@ func (g *schemaGen) object(t reflect.Type) *jsonObj {
 		o.set("required", required)
 	}
 	o.set("additionalProperties", false)
+	if t == reflect.TypeFor[LuaGlobals]() {
+		// An empty globals is an error (LuaGlobals.check).
+		o.set("minProperties", 1)
+	}
 	return o
 }
 
@@ -266,6 +402,8 @@ func (g *schemaGen) field(t reflect.Type, tags map[string]string) *jsonObj {
 			n, _ := strconv.Atoi(v)
 			s.set("maximum", n)
 		}
+	case t == reflect.TypeFor[LuaFlag]():
+		s.set("const", true)
 	case t.Kind() == reflect.Bool:
 		s.set("type", "boolean")
 	case t.Kind() == reflect.Slice:

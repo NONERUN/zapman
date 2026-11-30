@@ -25,8 +25,14 @@ type FakeData struct {
 	EngineMissing map[spec.Engine]bool
 	Fakes         FakeCatalog
 	Hosts         HostsCheck
-	Latest        string
-	Diag          []DiagItem
+	// Release is the latest published release. UpdateDir is the release
+	// folder that DownloadUpdate gives. UpdateDownloads and UpdateInstalls
+	// count the calls that did not fail.
+	Release         Release
+	UpdateDir       string
+	UpdateDownloads int
+	UpdateInstalls  int
+	Diag            []DiagItem
 	// TCPTimestamps tells if the TCP timestamps are on. A start of the
 	// bypass turns them on. The item "tcp" of Diag shows it.
 	TCPTimestamps bool
@@ -43,7 +49,11 @@ type FakeData struct {
 	IPSetDownloads int
 	HostsOpened    int
 	// ListsOpened are the user lists that OpenGameLists opened.
-	ListsOpened   []string
+	ListsOpened []string
+	// UpdaterAdded are the lines that the next RunUpdater gives. RunUpdater
+	// clears them. UpdaterRuns counts the calls of RunUpdater.
+	UpdaterAdded  []string
+	UpdaterRuns   int
 	Reboots       int
 	NetworkResets int
 }
@@ -67,7 +77,7 @@ var _ Backend = (*Fake)(nil)
 // engines have files.
 func NewFake() *Fake {
 	return &Fake{d: FakeData{
-		Version: Version{App: "v0.0.0-dev", Spec: "2", ReleasesURL: "https://github.com/NONERUN/zapman/releases"},
+		Version: Version{App: "v0.0.0-dev", Spec: "2"},
 		Settings: Settings{
 			Engine:          spec.Winws,
 			GameFilter:      GameFilterDisabled,
@@ -76,13 +86,18 @@ func NewFake() *Fake {
 		IPSet:  IPSetLoaded,
 		Status: Status{BypassName: ExeName(spec.Winws), DivertSys: true},
 		Strategies: []StrategyInfo{
-			{Name: "general", Engines: []spec.Engine{spec.Winws, spec.Winws2}},
-			{Name: "general (ALT)", Engines: []spec.Engine{spec.Winws, spec.Winws2}},
-			{Name: "general (ALT2)", Engines: []spec.Engine{spec.Winws}},
-			{Name: "general (FAKE TLS AUTO)", Engines: []spec.Engine{spec.Winws, spec.Winws2}},
+			// A flowseal-z1/ strategy has the dialect desync: winws only. A
+			// lua strategy (flowseal-z2/ and zapman/lua) is for winws2 only.
+			{Name: "flowseal-z1/general", Engines: []spec.Engine{spec.Winws}},
+			{Name: "flowseal-z1/general (ALT)", Engines: []spec.Engine{spec.Winws}},
+			{Name: "flowseal-z1/general (ALT2)", Engines: []spec.Engine{spec.Winws}},
+			{Name: "flowseal-z1/general (FAKE TLS AUTO)", Engines: []spec.Engine{spec.Winws}},
+			{Name: "flowseal-z2/general", Engines: []spec.Engine{spec.Winws2}},
+			{Name: "flowseal-z2/general (ALT)", Engines: []spec.Engine{spec.Winws2}},
+			{Name: "zapman/lua", Engines: []spec.Engine{spec.Winws2}},
 		},
 		Games: []GameInfo{
-			{ID: "sky", Title: "Sky", About: map[string]string{"ru": "UDP игры", "en": "Game UDP"}, UserLists: []string{"ipset-sky.txt"}},
+			{ID: "sky", Title: "Sky", About: map[string]string{"ru": "UDP игры", "en": "Game UDP"}, UserLists: []string{"ipset-sky.txt"}, Updater: "log-ips"},
 			{ID: "photon", Title: "Photon", About: map[string]string{"ru": "UDP Photon"}, UserLists: []string{"ipset-photon.txt"},
 				Options: []GameOptionInfo{{ID: "ipset", Title: map[string]string{"ru": "Только подсети из списка", "en": "Only the subnets of the list"}}}},
 		},
@@ -92,8 +107,9 @@ func NewFake() *Fake {
 			DiscordState: FakeMatched,
 			GameState:    FakeMissing,
 		},
-		Hosts:  HostsCheck{NeedsUpdate: true, Template: "# zapman\n127.0.0.1 example.invalid\n"},
-		Latest: "v0.0.0-dev",
+		Hosts:     HostsCheck{NeedsUpdate: true, Template: "# zapman\n127.0.0.1 example.invalid\n"},
+		Release:   Release{Tag: "v0.0.0-dev"},
+		UpdateDir: "C:\\zapman\\.update\\zapman-v0.0.0-dev",
 		Diag: []DiagItem{
 			{ID: "path", Status: DiagOK, Text: `Zapret Manager is installed in: 'C:\zapman'`},
 			{ID: "bfe", Status: DiagOK, Text: "Base Filtering Engine is running"},
@@ -173,6 +189,7 @@ func (d *FakeData) clone() FakeData {
 	c.Diag = slices.Clone(d.Diag)
 	c.Foreign = slices.Clone(d.Foreign)
 	c.ListsOpened = slices.Clone(d.ListsOpened)
+	c.UpdaterAdded = slices.Clone(d.UpdaterAdded)
 	c.EngineMissing = map[spec.Engine]bool{}
 	for k, v := range d.EngineMissing {
 		c.EngineMissing[k] = v
@@ -214,17 +231,8 @@ func (f *Fake) SaveSettings(_ context.Context, s Settings) error {
 	if !slices.Contains(GameFilterModes, s.GameFilter) {
 		return fmt.Errorf("unknown Game Filter mode %q", s.GameFilter)
 	}
-	for _, id := range s.Games {
-		if !slices.ContainsFunc(f.d.Games, func(g GameInfo) bool { return g.ID == id }) {
-			return fmt.Errorf("unknown game %q", id)
-		}
-	}
-	opts, err := GameOverrides(f.d.Games, s.GameOptions)
-	if err != nil {
-		return err
-	}
-	s.GameOptions = opts
-	s.Games = slices.Clone(s.Games)
+	s.GameOptions = GameOverrides(f.d.Games, s.GameOptions)
+	s.Games = KnownGames(f.d.Games, s.Games)
 	sort.Strings(s.Games)
 	s.Games = slices.Compact(s.Games)
 	f.d.Settings = s
@@ -244,6 +252,13 @@ func (f *Fake) SetTrayAtLogon(_ context.Context, on bool) error {
 	}
 	f.d.TrayTask = on
 	return nil
+}
+
+// CleanOldVersion implements Backend. The fake has no old version.
+func (f *Fake) CleanOldVersion(context.Context) (CleanReport, error) {
+	err := f.begin("CleanOldVersion", false)
+	defer f.mu.Unlock()
+	return CleanReport{}, err
 }
 
 // IPSet implements Backend.
@@ -388,6 +403,10 @@ func (f *Fake) StartService(context.Context) error {
 	if !st.HasService() {
 		return errors.New("the zapret service is not installed")
 	}
+	if st.Service != ServiceRunning {
+		// The start of a stopped service stops all engine processes.
+		f.d.Foreign = nil
+	}
 	f.startProcess(st.Installed, f.d.Settings.Engine)
 	st.Service = ServiceRunning
 	return nil
@@ -420,6 +439,7 @@ func (f *Fake) removeServices() {
 	st := &f.d.Status
 	st.Service = ServiceNone
 	st.Installed = ""
+	st.InstalledEngine = ""
 	st.Divert = ServiceNone
 	st.BypassName = ExeName(f.d.Settings.Engine)
 }
@@ -437,6 +457,7 @@ func (f *Fake) Run(_ context.Context, name string, e spec.Engine) error {
 	f.stopProcess()
 	f.d.Foreign = nil
 	f.d.Settings.Engine = e
+	f.d.Settings.Strategy = name
 	f.startProcess(name, e)
 	return nil
 }
@@ -458,6 +479,7 @@ func (f *Fake) Install(_ context.Context, name string, e spec.Engine) error {
 	f.startProcess(name, e)
 	f.d.Status.Service = ServiceRunning
 	f.d.Status.Installed = name
+	f.d.Status.InstalledEngine = e
 	return nil
 }
 
@@ -493,6 +515,7 @@ func (f *Fake) RestoreService(_ context.Context, snap ServiceSnapshot) error {
 	f.removeServices()
 	f.d.Settings.Engine = snap.Engine
 	f.d.Status.Installed = snap.Strategy
+	f.d.Status.InstalledEngine = snap.Engine
 	f.d.Status.Service = ServiceStopped
 	f.d.Status.BypassName = ExeName(snap.Engine)
 	if snap.Running {
@@ -653,18 +676,70 @@ func (f *Fake) OpenGameLists(_ context.Context, id string) error {
 	return nil
 }
 
-// LatestVersion implements Backend.
-func (f *Fake) LatestVersion(ctx context.Context) (string, error) {
-	err := f.begin("LatestVersion", false)
-	v := f.d.Latest
+// RunUpdater implements Backend. It gives UpdaterAdded. The game id of the
+// state must have an updater.
+func (f *Fake) RunUpdater(_ context.Context, id string) ([]string, error) {
+	err := f.begin("RunUpdater", false)
+	defer f.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(f.d.Games, func(g GameInfo) bool { return g.ID == id && g.Updater != "" }) {
+		return nil, fmt.Errorf("game %q has no updater", id)
+	}
+	f.d.UpdaterRuns++
+	added := f.d.UpdaterAdded
+	f.d.UpdaterAdded = nil
+	return added, nil
+}
+
+// LatestRelease implements Backend.
+func (f *Fake) LatestRelease(ctx context.Context) (Release, error) {
+	err := f.begin("LatestRelease", false)
+	r := f.d.Release
+	f.mu.Unlock()
+	if err != nil {
+		return Release{}, err
+	}
+	if err := f.wait(ctx); err != nil {
+		return Release{}, err
+	}
+	return r, nil
+}
+
+// DownloadUpdate implements Backend. It gives UpdateDir.
+func (f *Fake) DownloadUpdate(ctx context.Context, rel Release, progress Progress) (string, error) {
+	err := f.begin("DownloadUpdate", true)
+	dir := f.d.UpdateDir
 	f.mu.Unlock()
 	if err != nil {
 		return "", err
 	}
-	if err := f.wait(ctx); err != nil {
+	if rel.Tag == "" {
+		return "", errors.New("no release tag")
+	}
+	if err := f.download(ctx, progress); err != nil {
 		return "", err
 	}
-	return v, nil
+	f.Update(func(d *FakeData) { d.UpdateDownloads++ })
+	return dir, nil
+}
+
+// InstallUpdate implements Backend. It does not start a program.
+func (f *Fake) InstallUpdate(ctx context.Context, dir string) error {
+	err := f.begin("InstallUpdate", true)
+	f.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	if dir == "" {
+		return errors.New("no release folder")
+	}
+	if err := f.wait(ctx); err != nil {
+		return err
+	}
+	f.Update(func(d *FakeData) { d.UpdateInstalls++ })
+	return nil
 }
 
 // Diagnostics implements Backend.
@@ -733,8 +808,12 @@ func (f *Fake) RunTests(ctx context.Context, req TestRequest, sink TestSink) err
 		if err := f.wait(ctx); err != nil {
 			return err
 		}
+		sink.Progress(TestProgress{Strategy: name, N: i + 1, Of: n, Steps: 4})
 		sink.Line(fmt.Sprintf("[%d/%d] %s", i+1, n, name))
 		r := fakeResult(req.Type, i, name)
+		if r.Kind != "fail" {
+			sink.Progress(TestProgress{Strategy: name, N: i + 1, Of: n, Done: 4, Steps: 4})
+		}
 		sink.Strategy(r)
 		if r.Kind == "fail" {
 			continue

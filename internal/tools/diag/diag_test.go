@@ -265,6 +265,20 @@ func TestRemoveServices(t *testing.T) {
 	}
 }
 
+// TestRemoveServicesOther: Do does not remove a service that is not in
+// conflictServices.
+func TestRemoveServicesOther(t *testing.T) {
+	sys := &fakeSys{states: map[string]service.State{"GoodbyeDPI": service.Running, "BFE": service.Running}}
+	c := checker(t, sys)
+	_, err := c.Do(t.Context(), Item{Action: ActionRemoveServices, ActionNames: []string{"GoodbyeDPI", "BFE"}})
+	if err == nil || !strings.Contains(err.Error(), "BFE") {
+		t.Errorf("err = %v", err)
+	}
+	if len(sys.deleted) != 0 {
+		t.Errorf("calls = %q", sys.deleted)
+	}
+}
+
 func TestRemoveWinDivert(t *testing.T) {
 	sys := &fakeSys{states: map[string]service.State{"WinDivert": service.Running}}
 	lines, err := checker(t, sys).Do(t.Context(), Item{Action: ActionRemoveWinDivert})

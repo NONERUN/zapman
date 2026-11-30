@@ -38,7 +38,8 @@
         },
         "l3": {
           "description": "--filter-l3= (ipv4 or ipv6)",
-          "type": "string"
+          "type": "string",
+          "pattern": "^(ipv4|ipv6)(,(ipv4|ipv6))*$"
         },
         "l7": {
           "description": "--filter-l7= names",
@@ -81,7 +82,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^[A-Za-z0-9_.-]+$"
           },
           "minItems": 1
         },
@@ -90,17 +91,13 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^[A-Za-z0-9_.-]+$"
           },
           "minItems": 1
         },
         "anyProtocol": {
           "description": "winws --dpi-desync-any-protocol=1; winws2 --payload=all",
           "type": "boolean"
-        },
-        "payload": {
-          "description": "winws2 --payload= group; only when the group from l7 / anyProtocol is not correct",
-          "type": "string"
         }
       },
       "additionalProperties": false

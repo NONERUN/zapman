@@ -308,9 +308,17 @@ func checkEngine(c *Config) error {
 	return fmt.Errorf("%q is not an engine. Use winws or winws2", c.Engine)
 }
 
+// checkStrategy checks the strategy key: empty or <origin>/<name>, with
+// exactly one / and no other path characters.
 func checkStrategy(c *Config) error {
-	if strings.ContainsAny(c.Strategy, `/\:*?"<>|`) || strings.TrimSpace(c.Strategy) != c.Strategy {
-		return fmt.Errorf("%q is not a strategy name", c.Strategy)
+	if c.Strategy == "" {
+		return nil
+	}
+	origin, name, ok := strings.Cut(c.Strategy, "/")
+	for _, part := range []string{origin, name} {
+		if !ok || part == "" || strings.ContainsAny(part, `/\:*?"<>|`) || strings.TrimSpace(part) != part {
+			return fmt.Errorf("%q is not a strategy. Use <origin>/<name>, for example \"flowseal-z1/general\"", c.Strategy)
+		}
 	}
 	return nil
 }

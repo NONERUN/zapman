@@ -32,6 +32,17 @@
       },
       "additionalProperties": false
     },
+    "lua": {
+      "description": "pins of the Lua files in lua/: file name to the SHA256 (hex) of the data with LF line ends; write each pin by hand",
+      "type": "object",
+      "patternProperties": {
+        "^[a-z0-9][a-z0-9-]*\\.lua$": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "additionalProperties": false
+    },
     "files": {
       "description": "SHA256 (hex) of each file but catalog.json and schema/; go generate ./internal/spec writes it",
       "type": "object",

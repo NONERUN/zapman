@@ -3,6 +3,7 @@ package gui
 import (
 	"cmp"
 	"context"
+	"errors"
 	"regexp"
 	"slices"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/NONERUN/zapman/internal/gui/backend"
 	"github.com/NONERUN/zapman/internal/gui/i18n"
+	"github.com/NONERUN/zapman/internal/spec"
 )
 
 // MainView is the state of the main window.
@@ -68,16 +70,25 @@ func (a *App) SetLanguage(lang string) {
 // ClickStart starts the installed service.
 func (a *App) ClickStart() { a.goFlow(a.startService) }
 
+// startService starts the service. The start stops all engine processes,
+// thus it asks about an engine of an other program first, as Run does.
 func (a *App) startService() {
+	if !a.foreignOK() {
+		return
+	}
 	a.action("BtnStart", func(ctx context.Context) error {
+		ran := a.statusNow().Service == backend.ServiceRunning
 		if err := a.be.StartService(ctx); err != nil {
 			return err
 		}
 		a.clearLastError()
 		st := a.statusNow()
-		if st.Installed != "" {
+		switch {
+		case ran:
+			a.logLine(a.t("StartAlready"))
+		case st.Installed != "":
 			a.logLine(a.t("StartDoneName", st.Installed))
-		} else {
+		default:
 			a.logLine(a.t("StartDone"))
 		}
 		return nil
@@ -155,18 +166,27 @@ func (a *App) SetGameFilter(idx int) {
 		return
 	}
 	a.goFlow(func() {
+		a.mu.Lock()
+		same := a.settings.GameFilter == backend.GameFilterModes[idx]
+		a.mu.Unlock()
+		if same {
+			return
+		}
 		err := a.saveSettings(func(s *backend.Settings) { s.GameFilter = backend.GameFilterModes[idx] })
 		if err != nil {
 			a.fail(err)
 			return
 		}
-		a.afterGameChange("GameHintInstall", "GameHintRerun", "FilterNeedInstall")
+		a.afterGameChange("GameHintInstall", "GameHintRerun", "FilterNeedRerun", "FilterNeedInstall")
 	})
 }
 
 // afterGameChange tells how to apply a change of the game rules. With a
-// service, it can open the Strategy dialog to install the service again.
-func (a *App) afterGameChange(hintInstall, hintRerun, askKey string) {
+// service of a strategy of the catalog, it can install the same strategy
+// with the same engine again. For an other service, the journal tells to
+// install the service again. Without a service, a message box (rerunKey)
+// shows only when a bypass runs: else the next Run takes the change.
+func (a *App) afterGameChange(hintInstall, hintRerun, rerunKey, askKey string) {
 	svc := a.hasService()
 	if svc {
 		a.logLine(a.t(hintInstall))
@@ -175,16 +195,55 @@ func (a *App) afterGameChange(hintInstall, hintRerun, askKey string) {
 	}
 	a.emit(EvMain)
 	if !svc {
-		a.shell.Info(a.t("FilterNeedRerun"))
+		if a.statusNow().BypassRunning {
+			a.shell.Info(a.t(rerunKey))
+		}
 		return
 	}
-	if a.shell.Ask(a.t(askKey), true) {
-		a.strategyFlow()
+	a.mu.Lock()
+	name, e := a.status.Installed, a.status.InstalledEngine
+	known := slices.ContainsFunc(a.strategies, func(s backend.StrategyInfo) bool { return s.Name == name })
+	a.mu.Unlock()
+	if name == "" || e == "" || !known {
+		return
+	}
+	if a.shell.Ask(a.t(askKey, name), true) {
+		a.reinstall(name, e)
 	}
 }
 
+// warnNotSaved writes an error with the key backend.SelectionNotSaved to the
+// journal and gives nil: the engine or the service works. It gives other
+// errors as they are.
+func (a *App) warnNotSaved(err error) error {
+	var m *backend.MsgError
+	if errors.As(err, &m) && m.Key == backend.SelectionNotSaved {
+		a.logLine(a.errText(err))
+		return nil
+	}
+	return err
+}
+
+// reinstall installs the service again with the strategy and the engine.
+func (a *App) reinstall(name string, e spec.Engine) {
+	if !a.foreignOK() {
+		return
+	}
+	a.action("BtnInstall", func(ctx context.Context) error {
+		if err := a.warnNotSaved(a.be.Install(ctx, name, e)); err != nil {
+			return err
+		}
+		a.reloadSettings()
+		a.clearLastError()
+		a.logLine(a.t("InstallDone", name))
+		return nil
+	})
+}
+
 // SetIPSet changes user/ipset-all.txt to the IPSet Filter mode of the
-// combo box index.
+// combo box index. A running engine reads the changed file again by itself
+// (it compares the time and the size of the file), thus no restart is
+// necessary.
 func (a *App) SetIPSet(idx int) {
 	if idx < 0 || idx >= len(backend.IPSetModes) {
 		return
@@ -198,20 +257,8 @@ func (a *App) SetIPSet(idx int) {
 		a.mu.Lock()
 		a.ipset = mode
 		a.mu.Unlock()
-		svc := a.hasService()
-		if svc {
-			a.logLine(a.t("IpsetHintRestart"))
-		} else {
-			a.logLine(a.t("IpsetHintRerun"))
-		}
+		a.logLine(a.t("IpsetSaved"))
 		a.emit(EvMain)
-		if !svc {
-			a.shell.Info(a.t("FilterNeedRerun"))
-			return
-		}
-		if a.shell.Ask(a.t("FilterNeedRestart"), true) {
-			a.restartService()
-		}
 	})
 }
 
@@ -236,6 +283,10 @@ func (a *App) SetAutoUpdate(on bool) {
 // it changes the task first; when the task fails, the box does not change.
 func (a *App) SetTrayWatch(on bool) {
 	a.goTask(func() {
+		// Two fast clicks: the task and the box change in the order of
+		// the clicks.
+		a.trayMu.Lock()
+		defer a.trayMu.Unlock()
 		if err := a.be.SetTrayAtLogon(a.ctx, on); err != nil {
 			a.fail(backend.Msg("TrayTaskFail", a.errText(err)))
 			a.emit(EvMain)
@@ -289,7 +340,7 @@ func (a *App) ClickHosts() {
 				return nil
 			}
 			if err != nil {
-				return backend.Msg("HostsFail")
+				return backend.Msg("HostsFail", a.errText(err))
 			}
 			if !hc.NeedsUpdate {
 				a.shell.Info(a.t("HostsOk"))
@@ -320,78 +371,6 @@ func (a *App) HostsOpen() {
 			a.shell.Error(a.errText(err))
 		}
 	})
-}
-
-// ClickVersion checks the latest version and tells the result.
-func (a *App) ClickVersion() {
-	a.mu.Lock()
-	run := a.versionRun
-	a.mu.Unlock()
-	if run {
-		return
-	}
-	a.logLine(a.t("VersionChecking"))
-	a.goTask(func() { a.versionCheck(true) })
-}
-
-// versionCheck compares the build tag with the latest tag, as
-// Complete-GuiVersionCheck does. With report false, it tells only about a
-// new version.
-func (a *App) versionCheck(report bool) {
-	a.mu.Lock()
-	if a.versionRun {
-		a.mu.Unlock()
-		return
-	}
-	a.versionRun = true
-	a.mu.Unlock()
-	defer func() {
-		a.mu.Lock()
-		a.versionRun = false
-		a.mu.Unlock()
-	}()
-	ctx, cancel := context.WithTimeout(a.ctx, a.opt.VersionTimeout)
-	remote, err := a.be.LatestVersion(ctx)
-	cancel()
-	if a.ctx.Err() != nil {
-		return
-	}
-	ver := a.be.Version()
-	local, release := parseRelease(ver.App)
-	latest, ok := parseRelease(remote)
-	switch {
-	case err != nil:
-		if report {
-			a.shell.Info(a.t("VersionFail"))
-			a.logLine(a.t("VersionFail"))
-		} else {
-			a.logLine(a.t("AutoFail"))
-		}
-	case !ok:
-		if report {
-			a.shell.Info(a.t("VersionFail"))
-			a.logLine(a.t("VersionFail"))
-		}
-	case !release:
-		// A dev build (dev-<commit>, a pseudo-version, +dirty) has no
-		// release to compare. The latest release is only information.
-		if report {
-			a.shell.Info(a.t("VersionDev", ver.App, remote))
-			a.logLine(a.t("VersionDev", ver.App, remote))
-		}
-	case compareRelease(latest, local) <= 0:
-		if report {
-			a.shell.Info(a.t("VersionLatest", ver.App))
-			a.logLine(a.t("VersionLatest", ver.App))
-		}
-	default:
-		if a.shell.Ask(a.t("VersionNew", remote), true) {
-			if err := a.shell.OpenURL(ver.ReleasesURL); err != nil {
-				a.shell.Error(err.Error())
-			}
-		}
-		a.logLine(a.t("VersionNew", remote))
-	}
 }
 
 // releaseRE is a release tag. It is the same as in web.ParseVersion; the
@@ -440,8 +419,11 @@ func (a *App) TrayOpen() {
 	a.shell.OpenWindow(WinMain, a.t("AppTitle", a.be.Version().App))
 }
 
-// TrayStart starts the service from the tray menu.
-func (a *App) TrayStart() { a.goTask(a.startService) }
+// TrayStart starts the service from the tray menu. As the buttons of the
+// main window, it does nothing when an other flow runs (for example the
+// tests).
+func (a *App) TrayStart() { a.goFlow(a.startService) }
 
-// TrayStop stops the bypass from the tray menu.
-func (a *App) TrayStop() { a.goTask(a.stopBypass) }
+// TrayStop stops the bypass from the tray menu. It does nothing when an
+// other flow runs.
+func (a *App) TrayStop() { a.goFlow(a.stopBypass) }

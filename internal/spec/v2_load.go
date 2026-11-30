@@ -29,28 +29,49 @@ type Origin string
 
 // The origins of strategies.
 const (
-	// OriginFlowseal is a port of a .bat file of Flowseal/zapret-discord-youtube.
-	OriginFlowseal Origin = "flowseal"
+	// OriginFlowsealZ1 is a port of a zapret1 (winws) .bat file of
+	// Flowseal/zapret-discord-youtube.
+	OriginFlowsealZ1 Origin = "flowseal-z1"
+	// OriginFlowsealZ2 is a port of a zapret2 (winws2) .bat file of
+	// Flowseal/zapret-discord-youtube.
+	OriginFlowsealZ2 Origin = "flowseal-z2"
 	// OriginZapman is a strategy of zapman.
 	OriginZapman Origin = "zapman"
 )
 
 // Origins are the strategy folders of a catalog, in search order.
-var Origins = []Origin{OriginFlowseal, OriginZapman}
+var Origins = []Origin{OriginFlowsealZ1, OriginFlowsealZ2, OriginZapman}
 
-// Title gives the origin name for people: Flowseal or Zapman.
+// Title gives the origin name for people: Flowseal z1, Flowseal z2 or
+// Zapman.
 func (o Origin) Title() string {
 	switch o {
-	case OriginFlowseal:
-		return "Flowseal"
+	case OriginFlowsealZ1:
+		return "Flowseal z1"
+	case OriginFlowsealZ2:
+		return "Flowseal z2"
 	case OriginZapman:
 		return "Zapman"
 	}
 	return string(o)
 }
 
-// gameUpdaters are the known values of GameFile.Updater.
-var gameUpdaters = map[string]bool{"sky-log": true}
+// Upstream tells if the strategies of the origin are ports of upstream
+// files. These strategies have upstream and rev, not version.
+func (o Origin) Upstream() bool { return o == OriginFlowsealZ1 || o == OriginFlowsealZ2 }
+
+// UpstreamDialect gives the dialect of the strategies of an upstream origin:
+// desync for flowseal-z1/ (winws), lua for flowseal-z2/ (winws2). It is
+// empty for another origin.
+func (o Origin) UpstreamDialect() string {
+	switch o {
+	case OriginFlowsealZ1:
+		return DialectDesync
+	case OriginFlowsealZ2:
+		return DialectLua
+	}
+	return ""
+}
 
 // Catalog is a loaded catalog folder: the catalog.json data, the named
 // bundles, targets and actions, and the game modules. Strategies refer to
@@ -75,6 +96,21 @@ type Strategy struct {
 	rules  []resolvedRule
 	// active are the defaults of the active fakes (CatalogInfo.Active).
 	active map[string]string
+	// luaPins are the pins of the catalog Lua files (CatalogInfo.Lua).
+	luaPins map[string]string
+	// catDir is the catalog folder that the strategy is from.
+	catDir string
+}
+
+// BuildPaths gives p with the catalog data of the strategy that the build
+// and CheckArgv use: the defaults of the active fakes and the pins of the
+// Lua files. Build calls it. Call it before CheckArgv on a full command
+// line.
+func (s *Strategy) BuildPaths(p Paths) Paths {
+	p.activeDefault = s.active
+	p.luaPins = s.luaPins
+	p.luaDir = s.catDir
+	return p
 }
 
 // Origin gives the origin of the strategy: the name of its folder.
@@ -193,6 +229,18 @@ func (c *Catalog) loadInfo() error {
 			return fmt.Errorf("%s: active: %q: %w", CatalogFile, name, err)
 		}
 	}
+	for _, name := range sortedKeys(c.Lua) {
+		pin := c.Lua[name]
+		if !reLuaFile.MatchString(name) {
+			return fmt.Errorf("%s: lua: name %q is not valid. Use a-z, 0-9 and - with .lua at the end.", CatalogFile, name)
+		}
+		if len(pin) != 64 || !isHex(pin) || strings.ToLower(pin) != pin {
+			return fmt.Errorf("%s: lua: %q: %q is not a SHA256 in lowercase hex", CatalogFile, name, pin)
+		}
+		if err := checkLuaFile(c.Dir, name, pin); err != nil {
+			return fmt.Errorf("%s: lua: %w", CatalogFile, err)
+		}
+	}
 	for _, rel := range sortedKeys(c.Files) {
 		if !isRelPath(rel) || rel == CatalogFile || strings.HasPrefix(rel, SchemaDir+"/") {
 			return fmt.Errorf("%s: files: path %q is not valid", CatalogFile, rel)
@@ -243,55 +291,67 @@ func checkRootFiles(dir string) error {
 		case CatalogFile, ListsFile, TargetsFile, ActionsFile:
 			continue
 		}
-		return fmt.Errorf("%s: unknown file in the catalog root. Put a strategy in %s/ or %s/.", filepath.Base(f), OriginFlowseal, OriginZapman)
+		return fmt.Errorf("%s: unknown file in the catalog root. Put a strategy in %s/, %s/ or %s/.", filepath.Base(f), OriginFlowsealZ1, OriginFlowsealZ2, OriginZapman)
 	}
 	return nil
 }
 
-// strategyFiles gives the strategy files of the catalog by name. A name in
-// two origin folders is an error.
-func (c *Catalog) strategyFiles() (map[string]Origin, error) {
-	out := map[string]Origin{}
+// StrategyKey gives the key of the strategy name in the origin folder:
+// <origin>/<name>, for example "flowseal-z1/general (ALT3)".
+func StrategyKey(o Origin, name string) string { return string(o) + "/" + name }
+
+// SplitStrategyKey gives the origin and the name of a strategy key. The key
+// must be <origin>/<name> with a known origin and a name that is not empty.
+// The name is a file name in the origin folder: it cannot have the characters
+// that Windows does not accept in a file name, or "..", or spaces at the ends.
+func SplitStrategyKey(key string) (Origin, string, error) {
+	o, name, ok := strings.Cut(key, "/")
+	if !ok || isBlank(name) || strings.ContainsAny(name, `/\:*?"<>|`) || strings.Contains(name, "..") || strings.TrimSpace(name) != name {
+		return "", "", fmt.Errorf("strategy %q must be <origin>/<name>, for example %s", key, StrategyKey(OriginFlowsealZ1, "general"))
+	}
+	if !slices.Contains(Origins, Origin(o)) {
+		return "", "", fmt.Errorf("strategy %q: unknown origin %q", key, o)
+	}
+	return Origin(o), name, nil
+}
+
+// Key gives the key of the strategy: <origin>/<name>. The key identifies
+// the strategy in the config, in the service and in the tests. A name must
+// be unique only in its origin folder.
+func (s *Strategy) Key() string { return StrategyKey(s.origin, s.Name) }
+
+// StrategyKeys gives the keys of the strategy files in all origin folders,
+// sorted.
+func (c *Catalog) StrategyKeys() ([]string, error) {
+	var out []string
 	for _, o := range Origins {
 		files, err := filepath.Glob(filepath.Join(c.Dir, string(o), "*.json"))
 		if err != nil {
 			return nil, err
 		}
 		for _, f := range files {
-			name := strings.TrimSuffix(filepath.Base(f), ".json")
-			if prev, ok := out[name]; ok {
-				return nil, fmt.Errorf("strategy %q is in %s/ and in %s/", name, prev, o)
-			}
-			out[name] = o
+			out = append(out, StrategyKey(o, strings.TrimSuffix(filepath.Base(f), ".json")))
 		}
 	}
+	slices.Sort(out)
 	return out, nil
 }
 
-// StrategyNames gives the names of the strategy files in all origin
-// folders, sorted.
-func (c *Catalog) StrategyNames() ([]string, error) {
-	files, err := c.strategyFiles()
-	if err != nil {
-		return nil, err
-	}
-	return sortedKeys(files), nil
-}
-
-// Strategy reads the strategy file <origin>/<name>.json of the catalog.
-func (c *Catalog) Strategy(name string) (*Strategy, error) {
-	if isBlank(name) {
+// Strategy reads the strategy file of the key <origin>/<name>: the file
+// <origin>/<name>.json of the catalog.
+func (c *Catalog) Strategy(key string) (*Strategy, error) {
+	if isBlank(key) {
 		return nil, errors.New("Strategy name is empty.")
 	}
-	files, err := c.strategyFiles()
+	o, name, err := SplitStrategyKey(key)
 	if err != nil {
 		return nil, err
 	}
-	o, ok := files[name]
-	if !ok {
-		return nil, fmt.Errorf("strategy %q not found in %s", name, c.Dir)
+	path := filepath.Join(c.Dir, string(o), name+".json")
+	if st, err := os.Stat(path); err != nil || st.IsDir() {
+		return nil, fmt.Errorf("strategy %q not found in %s", key, c.Dir)
 	}
-	data, err := readJSON(filepath.Join(c.Dir, string(o), name+".json"))
+	data, err := readJSON(path)
 	if err != nil {
 		return nil, err
 	}
@@ -305,7 +365,7 @@ func (c *Catalog) Strategy(name string) (*Strategy, error) {
 func (c *Catalog) ParseStrategy(name string, o Origin, data []byte) (*Strategy, error) {
 	file := string(o) + "/" + name + ".json"
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
-	s := &Strategy{Name: name, origin: o, file: file, active: c.Active}
+	s := &Strategy{Name: name, origin: o, file: file, active: c.Active, luaPins: c.Lua, catDir: c.Dir}
 	if err := decodeStrict(data, &s.StrategyFile); err != nil {
 		return nil, fmt.Errorf("%s: %w", file, err)
 	}
@@ -318,11 +378,36 @@ func (c *Catalog) ParseStrategy(name string, o Origin, data []byte) (*Strategy, 
 	if len(s.Rules) == 0 {
 		return nil, fmt.Errorf("%s: Strategy has no rules.", file)
 	}
+	if err := s.checkDialect(); err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
 	var err error
-	if s.rules, err = c.resolveRules(file, s.Rules, nil); err != nil {
+	if s.rules, err = c.resolveRules(file, s.Rules, nil, s.DialectName()); err != nil {
 		return nil, err
 	}
 	return s, nil
+}
+
+// checkDialect checks the dialect and the globals of the strategy. A
+// flowseal-z1/ strategy is a port of a winws .bat file: its dialect is
+// desync. A flowseal-z2/ strategy is a port of a winws2 .bat file: its
+// dialect is lua.
+func (s *Strategy) checkDialect() error {
+	switch s.Dialect {
+	case "", DialectDesync, DialectLua:
+	default:
+		return fmt.Errorf("unknown dialect %q. Use %s or %s", s.Dialect, DialectDesync, DialectLua)
+	}
+	if d := s.origin.UpstreamDialect(); d != "" && s.DialectName() != d {
+		return fmt.Errorf("a %s/ strategy must have the dialect %s", s.origin, d)
+	}
+	if s.Globals == nil {
+		return nil
+	}
+	if s.DialectName() != DialectLua {
+		return fmt.Errorf("globals need the dialect %s", DialectLua)
+	}
+	return s.Globals.check()
 }
 
 func (c *Catalog) loadGame(path string) (*Game, error) {
@@ -355,9 +440,6 @@ func (c *Catalog) loadGame(path string) (*Game, error) {
 	if g.GameFile.Version < 1 {
 		return nil, fmt.Errorf("%s: version must be 1 or more", file)
 	}
-	if g.Updater != "" && !gameUpdaters[g.Updater] {
-		return nil, fmt.Errorf("%s: unknown updater %q", file, g.Updater)
-	}
 	if len(g.Rules) == 0 {
 		return nil, fmt.Errorf("%s: Game has no rules.", file)
 	}
@@ -386,6 +468,11 @@ func (c *Catalog) loadGame(path string) (*Game, error) {
 	for _, name := range sortedKeys(g.Options) {
 		if !used[name] {
 			return nil, fmt.Errorf("%s: options: %q is not used. Use it in when of a bundle.", file, name)
+		}
+	}
+	if g.Updater != nil {
+		if err := checkUpdater(g); err != nil {
+			return nil, fmt.Errorf("%s: updater: %w", file, err)
 		}
 	}
 	if err := c.resolveGame(g); err != nil {
@@ -435,7 +522,7 @@ func (c *Catalog) resolveGame(g *Game) error {
 		for i, n := range names {
 			vals[n] = mask&(1<<i) != 0
 		}
-		rules, err := c.resolveRules(g.file, g.Rules, g.bundles(vals))
+		rules, err := c.resolveRules(g.file, g.Rules, g.bundles(vals), DialectDesync)
 		if err != nil {
 			if len(names) > 0 {
 				return fmt.Errorf("%w (options %s)", err, optionText(names, vals))
@@ -543,12 +630,13 @@ func (g *Game) UserLists() []string {
 	return slices.Compact(out)
 }
 
-// resolveRules gives the rules as checked v0.1 profiles.
-func (c *Catalog) resolveRules(file string, rules []Rule, local map[string]GameBundle) ([]resolvedRule, error) {
+// resolveRules gives the rules as checked v0.1 profiles. The rules must be
+// of the dialect. A game has the dialect desync.
+func (c *Catalog) resolveRules(file string, rules []Rule, local map[string]GameBundle, dialect string) ([]resolvedRule, error) {
 	out := make([]resolvedRule, 0, len(rules))
 	for i := range rules {
 		origin := fmt.Sprintf("%s: rules[%d]", file, i)
-		r, err := c.resolveRule(&rules[i], local)
+		r, err := c.resolveRule(&rules[i], local, dialect)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", origin, err)
 		}
@@ -558,7 +646,7 @@ func (c *Catalog) resolveRules(file string, rules []Rule, local map[string]GameB
 	return out, nil
 }
 
-func (c *Catalog) resolveRule(r *Rule, local map[string]GameBundle) (resolvedRule, error) {
+func (c *Catalog) resolveRule(r *Rule, local map[string]GameBundle, dialect string) (resolvedRule, error) {
 	t := r.Target.Inline
 	if t == nil {
 		nt, ok := c.Targets[r.Target.Name]
@@ -566,6 +654,38 @@ func (c *Catalog) resolveRule(r *Rule, local map[string]GameBundle) (resolvedRul
 			return resolvedRule{}, fmt.Errorf("unknown target %q", r.Target.Name)
 		}
 		t = &nt
+	}
+	hasAction := r.Action != (Ref[Action]{})
+	if dialect == DialectLua {
+		switch {
+		case hasAction:
+			return resolvedRule{}, fmt.Errorf("a rule of the dialect %s has lua, not action", DialectLua)
+		case len(r.Lua) == 0:
+			return resolvedRule{}, errors.New("lua rule has no payload blocks")
+		}
+		p, err := c.targetProfile(t, local)
+		if err != nil {
+			return resolvedRule{}, err
+		}
+		p.lua = r.Lua
+		if err := p.validate(); err != nil {
+			return resolvedRule{}, err
+		}
+		for _, f := range luaFiles([]V01Profile{p}) {
+			if _, ok := c.Lua[f]; !ok {
+				return resolvedRule{}, fmt.Errorf("Lua file %s/%s has no pin in %s lua", LuaFileDir, f, CatalogFile)
+			}
+		}
+		if err := c.checkBin(&p); err != nil {
+			return resolvedRule{}, err
+		}
+		return resolvedRule{profile: p, tcp: t.TCP, udp: t.UDP}, nil
+	}
+	switch {
+	case len(r.Lua) > 0:
+		return resolvedRule{}, fmt.Errorf("lua blocks need the dialect %s; a game always has the dialect %s", DialectLua, DialectDesync)
+	case !hasAction:
+		return resolvedRule{}, errors.New("rule has no action")
 	}
 	a := r.Action.Inline
 	if a == nil {
@@ -597,7 +717,6 @@ func (c *Catalog) targetProfile(t *Target, local map[string]GameBundle) (V01Prof
 	p := V01Profile{
 		L3:                     t.L3,
 		L7:                     strings.Join(t.L7, ","),
-		Payload:                t.Payload,
 		AnyProtocol:            t.AnyProtocol,
 		HostlistDomains:        t.Domains,
 		HostlistExcludeDomains: t.ExcludeDomains,
@@ -613,9 +732,6 @@ func (c *Catalog) targetProfile(t *Target, local map[string]GameBundle) (V01Prof
 		if !v01L7[n] {
 			return p, fmt.Errorf("Unknown l7 '%s'.", n)
 		}
-	}
-	if t.Payload != "" && !matchLuaPayload(t.Payload) {
-		return p, errors.New("payload must contain comma-separated payload names.")
 	}
 	for _, use := range []struct {
 		names   []string
@@ -719,10 +835,16 @@ func checkFakes(f *Fakes) error {
 
 func (c *Catalog) checkBundle(b *Bundle) error {
 	n := 0
-	for _, refs := range [][]string{b.Hostlist, b.HostlistExclude, b.Ipset, b.IpsetExclude} {
-		for _, ref := range refs {
-			if !isFileRef(ref) {
-				return fmt.Errorf("Path prefix is not %s : %s", refPrefixText, ref)
+	for _, l := range []struct {
+		field string
+		refs  []string
+	}{
+		{"hostlist", b.Hostlist}, {"hostlistExclude", b.HostlistExclude},
+		{"ipset", b.Ipset}, {"ipsetExclude", b.IpsetExclude},
+	} {
+		for _, ref := range l.refs {
+			if err := checkFileRef(l.field, ref); err != nil {
+				return err
 			}
 			n++
 		}

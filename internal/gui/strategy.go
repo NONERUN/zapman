@@ -2,6 +2,7 @@ package gui
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/NONERUN/zapman/internal/gui/backend"
@@ -12,8 +13,9 @@ import (
 type stratDialog struct {
 	// engineOK tells which engines have their files in bin.
 	engineOK map[spec.Engine]bool
-	// tests tells that the dialog closed with the Run tests button.
-	tests bool
+	// tests is the engine of the dialog when it closed with the Run tests
+	// button, else it is empty.
+	tests spec.Engine
 }
 
 // StrategyItem is an item of the strategy list.
@@ -21,19 +23,20 @@ type StrategyItem struct {
 	Name string
 	// Label is the name with the mark of the running or installed strategy.
 	Label string
-	// Supported tells if the engine can build the strategy. An item that
-	// is not supported is gray.
-	Supported bool
 }
 
 // StrategyView is the state of the Strategy dialog.
 type StrategyView struct {
 	Engine string
-	Items  []StrategyItem
-	// Selected is the index of the running or installed strategy, else 0.
+	// Items are only the strategies that the engine can build.
+	Items []StrategyItem
+	// Selected is the index of the selected item. It is -1 when no item is
+	// selected: the strategy of the dialog is not in Items.
 	Selected int
+	// Note tells why no item is selected, else it is empty.
+	Note string
 	// EngineOK tells if bin has the files of the engine. Run and Install
-	// are on when EngineOK and the selected item is supported.
+	// are on when EngineOK and an item is selected.
 	EngineOK bool
 }
 
@@ -61,43 +64,63 @@ func (a *App) strategyFlow() {
 	a.refresh()
 	a.mu.Lock()
 	tests := a.stratDlg.tests
-	a.stratDlg.tests = false
+	a.stratDlg.tests = ""
 	a.mu.Unlock()
-	if tests {
-		a.testsFlow()
+	if tests != "" {
+		a.testsFlow(tests)
 	}
 }
 
 // StrategyView gives the state of the Strategy dialog for the engine. An
-// empty engine is the engine of the settings.
-func (a *App) StrategyView(engine string) StrategyView {
+// empty engine is the engine of the settings. The list has only the
+// strategies that the engine can build. Picked is the strategy that the user
+// selected in the dialog; when it is empty, the dialog selects the running or
+// installed strategy, else the first item. When the engine cannot build this
+// strategy, no item is selected and Note tells the user to choose one: the
+// dialog does not select an other strategy.
+func (a *App) StrategyView(engine, picked string) StrategyView {
 	e := spec.Engine(engine)
 	if e != spec.Winws && e != spec.Winws2 {
 		e = a.engine()
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	v := StrategyView{Engine: string(e), EngineOK: a.stratDlg.engineOK[e]}
+	v := StrategyView{Engine: string(e), Selected: -1, EngineOK: a.stratDlg.engineOK[e]}
 	st := a.status
-	pick := ""
-	if st.BypassRunning {
+	pick := picked
+	if pick == "" && st.BypassRunning {
 		pick = st.Running
 	}
 	if pick == "" {
 		pick = st.Installed
 	}
-	for i, s := range a.strategies {
-		it := StrategyItem{Name: s.Name, Label: s.Name, Supported: s.Supports(e)}
+	for _, s := range a.strategies {
+		if !s.Supports(e) {
+			continue
+		}
+		it := StrategyItem{Name: s.Name, Label: s.Name}
 		switch {
 		case st.BypassRunning && s.Name == st.Running:
 			it.Label += a.tLocked("StratMarkRun")
 		case s.Name == st.Installed:
 			it.Label += a.tLocked("StratMarkService")
 		}
-		if pick != "" && s.Name == pick {
-			v.Selected = i
+		if s.Name == pick {
+			v.Selected = len(v.Items)
 		}
 		v.Items = append(v.Items, it)
+	}
+	known := slices.ContainsFunc(a.strategies, func(s backend.StrategyInfo) bool { return s.Name == pick })
+	switch {
+	case len(v.Items) == 0:
+		v.Note = a.tLocked("StratNoneEngine", string(e))
+	case v.Selected >= 0:
+	case known:
+		v.Note = a.tLocked("StratNoEngine", pick, string(e))
+	default:
+		// The strategy of the service is not in the catalog, or there is no
+		// strategy to keep.
+		v.Selected = 0
 	}
 	return v
 }
@@ -118,10 +141,7 @@ func (a *App) StrategyRun(name, engine string) {
 			return
 		}
 		a.action("BtnRunSelected", func(ctx context.Context) error {
-			if err := a.saveSettings(func(s *backend.Settings) { s.Engine = e }); err != nil {
-				return err
-			}
-			if err := a.be.Run(ctx, name, e); err != nil {
+			if err := a.warnNotSaved(a.be.Run(ctx, name, e)); err != nil {
 				return err
 			}
 			a.reloadSettings()
@@ -146,10 +166,7 @@ func (a *App) StrategyInstall(name, engine string) {
 			return
 		}
 		done := a.action("BtnInstall", func(ctx context.Context) error {
-			if err := a.saveSettings(func(s *backend.Settings) { s.Engine = e }); err != nil {
-				return err
-			}
-			if err := a.be.Install(ctx, name, e); err != nil {
+			if err := a.warnNotSaved(a.be.Install(ctx, name, e)); err != nil {
 				return err
 			}
 			a.reloadSettings()
@@ -187,36 +204,40 @@ func (a *App) foreignOK() bool {
 }
 
 // pickStrategy checks the strategy name and the engine of the dialog. On a
-// bad name it shows NoStrategies, as Get-SelectedStrategy does.
+// bad name it shows NoStrategies, as Get-SelectedStrategy does. When the
+// engine cannot build the strategy, it shows StratNoEngine.
 func (a *App) pickStrategy(name, engine string) (spec.Engine, bool) {
 	e := spec.Engine(engine)
 	a.mu.Lock()
-	found := false
+	found, supported := false, false
 	for _, s := range a.strategies {
-		found = found || s.Name == name
+		if s.Name == name {
+			found, supported = true, s.Supports(e)
+		}
 	}
 	a.mu.Unlock()
 	if !found || (e != spec.Winws && e != spec.Winws2) {
 		a.goTask(func() { a.shell.Error(a.t("NoStrategies")) })
 		return "", false
 	}
+	if !supported {
+		a.goTask(func() { a.shell.Error(a.t("StratNoEngine", name, string(e))) })
+		return "", false
+	}
 	return e, true
 }
 
-// StrategyTests saves the engine and closes the dialog; then the tests
-// start.
+// StrategyTests closes the dialog; then the tests start with the engine of
+// the dialog. It does not write the engine to the settings: Run and Install
+// write it after they succeed.
 func (a *App) StrategyTests(engine string) {
 	e := spec.Engine(engine)
 	if e != spec.Winws && e != spec.Winws2 {
 		return
 	}
 	a.goTask(func() {
-		if err := a.saveSettings(func(s *backend.Settings) { s.Engine = e }); err != nil {
-			a.shell.Error(a.errText(err))
-			return
-		}
 		a.mu.Lock()
-		a.stratDlg.tests = true
+		a.stratDlg.tests = e
 		a.mu.Unlock()
 		a.closeDialog(WinStrategy, nil)
 	})

@@ -76,16 +76,22 @@ func TestCatalogSelfContained(t *testing.T) {
 
 func TestActiveRefs(t *testing.T) {
 	dir := v2Tree(t, map[string]string{
-		CatalogFile:       `{"id":"stock","title":"Z","spec":2,"active":{"GAME_UDP":"cat:fakes/q.bin"}}`,
-		ActionsFile:       `{"fake-quic":{"desync":["fake"],"repeats":6,"fake":{"quic":["cat:fakes/q.bin"]}},"fake-game":{"desync":["fake"],"cutoff":4,"fake":{"unknownUdp":["active:GAME_UDP"]}}}`,
-		"fakes/q.bin":     "q",
-		"flowseal/s.json": okStrategy,
+		CatalogFile:          `{"id":"stock","title":"Z","spec":2,"active":{"GAME_UDP":"cat:fakes/q.bin"}}`,
+		ActionsFile:          `{"fake-quic":{"desync":["fake"],"repeats":6,"fake":{"quic":["cat:fakes/q.bin"]}},"fake-game":{"desync":["fake"],"cutoff":4,"fake":{"unknownUdp":["active:GAME_UDP"]}}}`,
+		"fakes/q.bin":        "q",
+		"flowseal-z1/s.json": okStrategy,
 	})
 	c, err := LoadCatalog(dir, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, err := c.Strategy("s")
+	st, err := c.Strategy("flowseal-z1/s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// winws2 builds only a lua strategy: it has the same fakes.
+	lua, err := c.ParseStrategy("l", OriginZapman, []byte(`{"spec":2,"version":1,"dialect":"lua","rules":[{"target":"quic-general","lua":[{"calls":[
+		{"fn":"fake","args":{"blob":"cat:fakes/q.bin"}},{"fn":"fake","args":{"blob":"active:GAME_UDP"}}]}]}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +113,7 @@ func TestActiveRefs(t *testing.T) {
 		if !strings.Contains(strings.Join(z1, "\n"), w.z1) {
 			t.Errorf("%s: winws argv has no %s\n%s", w.name, w.z1, strings.Join(z1, "\n"))
 		}
-		z2, err := Build(st, nil, Winws2, p, gf)
+		z2, err := Build(lua, nil, Winws2, p, gf)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -132,7 +138,7 @@ func TestActiveRefs(t *testing.T) {
 		{"unknown active", map[string]string{ActionsFile: `{"a":{"desync":["fake"],"fake":{"quic":["active:X"]}}}`}, `actions.json: "a": active fake active:X has no default in catalog.json`},
 		{"bad active name", map[string]string{ActionsFile: `{"a":{"desync":["fake"],"fake":{"quic":["active:game"]}}}`}, `Fake value is not valid: 'active:game'`},
 		{"missing cat file", map[string]string{ActionsFile: `{"a":{"desync":["fake"],"fake":{"quic":["cat:fakes/x.bin"]}}}`}, `actions.json: "a": catalog file not found: cat:fakes/x.bin`},
-		{"cat path out of catalog", map[string]string{ActionsFile: `{"a":{"desync":["fake"],"fake":{"quic":["cat:../x.bin"]}}}`}, `cat: path must be a relative path`},
+		{"cat path out of catalog", map[string]string{ActionsFile: `{"a":{"desync":["fake"],"fake":{"quic":["cat:../x.bin"]}}}`}, `actions.json: "a": Fake value is not valid: 'cat:../x.bin'`},
 		{"active default not cat", map[string]string{CatalogFile: `{"id":"stock","title":"Z","spec":2,"active":{"X":"bin:x.bin"}}`}, `catalog.json: active: "X" must be a cat: file`},
 		{"active default missing", map[string]string{CatalogFile: `{"id":"stock","title":"Z","spec":2,"active":{"X":"cat:fakes/x.bin"}}`}, `catalog.json: active: "X": catalog file not found`},
 		{"active key", map[string]string{CatalogFile: `{"id":"stock","title":"Z","spec":2,"active":{"x":"cat:fakes/x.bin"}}`}, `catalog.json: active: name "x" is not valid`},
@@ -140,7 +146,7 @@ func TestActiveRefs(t *testing.T) {
 		{"files hash", map[string]string{CatalogFile: `{"id":"stock","title":"Z","spec":2,"files":{"a.json":"00"}}`}, `is not a SHA256`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			c.files["flowseal/s.json"] = okStrategy
+			c.files["flowseal-z1/s.json"] = okStrategy
 			_, err := LoadCatalog(v2Tree(t, c.files), "")
 			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
 				t.Errorf("error %v, want %q", err, c.wantErr)

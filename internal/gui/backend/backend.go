@@ -8,6 +8,7 @@ package backend
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/NONERUN/zapman/internal/spec"
@@ -28,6 +29,10 @@ type Backend interface {
 	// SetTrayAtLogon makes or removes the scheduled task that starts the
 	// tray at logon (zapman.exe --tray). SaveSettings does not do it.
 	SetTrayAtLogon(ctx context.Context, on bool) error
+	// CleanOldVersion removes the files of the old version after an
+	// update (update.Clean). The GUI calls it at the start, before it reads
+	// the catalog. A build without a manifest does nothing.
+	CleanOldVersion(ctx context.Context) (CleanReport, error)
 
 	// IPSet gives the IPSet Filter mode. It is not a setting: it is the
 	// state of the content of user/ipset-all.txt.
@@ -59,10 +64,12 @@ type Backend interface {
 	RemoveServices(ctx context.Context) error
 	// Run starts the strategy with the engine as a process, not as a service.
 	// It turns on the TCP timestamps before the start, as the PS version
-	// does (service.Manager.EnableTCPTimestamps on branch go).
+	// does (service.Manager.EnableTCPTimestamps on branch go). An error with
+	// the key SelectionNotSaved is a warning: the engine runs.
 	Run(ctx context.Context, strategy string, e spec.Engine) error
 	// Install installs and starts the zapret service with the strategy. It
-	// turns on the TCP timestamps first.
+	// turns on the TCP timestamps first. An error with the key
+	// SelectionNotSaved is a warning: the service works.
 	Install(ctx context.Context, strategy string, e spec.Engine) error
 	// SuspendService removes the service for the tests. Restore puts it back.
 	SuspendService(ctx context.Context) (ServiceSnapshot, error)
@@ -90,8 +97,24 @@ type Backend interface {
 	// OpenGameLists makes the missing user lists of the game and opens them
 	// in Notepad.
 	OpenGameLists(ctx context.Context, id string) error
-	// LatestVersion gives the tag of the latest release.
-	LatestVersion(ctx context.Context) (string, error)
+	// RunUpdater runs the list updater of the game module id (see
+	// GameInfo.Updater) one time. It gives the lines that it added to the
+	// user list of the game. When it has nothing to do, it returns quickly:
+	// the GUI calls it at each status refresh.
+	RunUpdater(ctx context.Context, id string) (added []string, err error)
+	// LatestRelease gives the latest published release, for the update
+	// button and the Auto-Update Check.
+	LatestRelease(ctx context.Context) (Release, error)
+	// DownloadUpdate downloads the archive of rel, checks it and unpacks it
+	// into the .update folder of the zapman folder. It gives the release
+	// folder.
+	DownloadUpdate(ctx context.Context, rel Release, progress Progress) (dir string, err error)
+	// InstallUpdate starts zapman.exe of the release folder dir with
+	// -install-to and the zapman folder, and waits until it ends. On
+	// success that program starts the new zapman, and the new zapman closes
+	// this one. When the program fails, it shows the error itself, and
+	// InstallUpdate gives ErrInstallerFailed.
+	InstallUpdate(ctx context.Context, dir string) error
 
 	// Diagnostics gives the items of the diagnostics report, in the order of
 	// Get-ZapmanDiagnosticReport. The item "tcp" tells if the TCP timestamps
@@ -105,14 +128,24 @@ type Backend interface {
 	RunTests(ctx context.Context, req TestRequest, sink TestSink) error
 }
 
+// Release is a published release of zapman.
+type Release struct {
+	// Tag is the tag of the release, vMAJOR.MINOR.PATCH.
+	Tag string
+	// SHA256 is the hash of the zip archive that GitHub gives, or "".
+	SHA256 string
+}
+
+// ErrInstallerFailed is the error of InstallUpdate when the update
+// program ends with an error. The program showed the error to the user.
+var ErrInstallerFailed = errors.New("the update program failed")
+
 // Version holds the versions of the program.
 type Version struct {
 	// App is the tag of the build, for example v1.2.0.
 	App string
 	// Spec is the version of the strategy catalog.
 	Spec string
-	// ReleasesURL is the page of the releases.
-	ReleasesURL string
 }
 
 // GameFilterMode is the Game Filter mode. The values are the values of
@@ -202,7 +235,44 @@ type Status struct {
 	Running string
 	// Installed is the strategy of the service, or empty.
 	Installed string
+	// InstalledEngine is the engine of the service, or empty.
+	InstalledEngine spec.Engine
+	// Outdated tells why the service does not run the command line that
+	// Install of its strategy and engine makes now, or is empty. The values
+	// are the Outdated* constants. A service of an other program is not
+	// outdated.
+	Outdated string
+	// EngineMissing is the exe of the engine of the service when bin does
+	// not have the files of that engine, or empty. Then the service does not
+	// start, and Outdated is empty.
+	EngineMissing string
+	// RunExit is the error of the process of Run that stopped by itself
+	// after the last Status, or empty. Only one Status gives it.
+	RunExit string
 }
+
+// SelectionNotSaved is the MsgError key of Run and Install when the engine
+// or the service works, but user\config.json did not keep the strategy and
+// the engine. Its argument is the error text. It is a warning, not a
+// failure.
+const SelectionNotSaved = "SelectionNotSaved"
+
+// The values of Status.Outdated.
+const (
+	// OutdatedVersion: the strategy, a game or an option has a new version,
+	// or the games are not the same.
+	OutdatedVersion = "version"
+	// OutdatedLegacy: the PowerShell version made the service.
+	OutdatedLegacy = "legacy"
+	// OutdatedEdited: an other program changed the command line.
+	OutdatedEdited = "edited"
+	// OutdatedArgv: the Game Filter, an active fake or the zapman folder
+	// changed.
+	OutdatedArgv = "argv"
+	// OutdatedBuild: the strategy of the service does not build now, for
+	// example it is not in the catalog.
+	OutdatedBuild = "build"
+)
 
 // HasService tells if the zapret service is installed.
 func (s Status) HasService() bool { return s.Service != ServiceNone }
@@ -212,6 +282,8 @@ func (s Status) Live() bool { return s.BypassRunning || s.Service == ServiceRunn
 
 // StrategyInfo is a strategy of the catalog.
 type StrategyInfo struct {
+	// Name is the strategy key <origin>/<name>, for example
+	// "flowseal-z1/general (ALT3)".
 	Name string
 	// Engines are the engines that can build the strategy.
 	Engines []spec.Engine
@@ -239,6 +311,9 @@ type GameInfo struct {
 	// UserLists are the names of the user lists of the game (the files in
 	// the user folder). OpenGameLists opens them.
 	UserLists []string
+	// Updater is the kind of the list updater of the game (for example
+	// log-ips), or empty. See Backend.RunUpdater.
+	Updater string
 }
 
 // GameOptionInfo is an option of a game module.
@@ -348,14 +423,36 @@ type TestRequest struct {
 	Engine     spec.Engine
 }
 
-// TestSink gets the output of RunTests.
+// CleanReport tells what CleanOldVersion did.
+type CleanReport struct {
+	// Deleted is the number of the old files that it removed.
+	Deleted int
+	// Kept are the old files that the user changed: they stay.
+	Kept []string
+}
+
+// TestSink gets the output of RunTests. Progress can come from other
+// goroutines, at the same time as the other methods.
 type TestSink interface {
 	// Line is a line of the test log.
 	Line(text string)
+	// Progress is the stage of the strategy that runs.
+	Progress(p TestProgress)
 	// Strategy is the result of a strategy.
 	Strategy(r TestResult)
 	// Summary is the result of all strategies.
 	Summary(s TestSummary)
+}
+
+// TestProgress is the stage of the strategy that runs.
+type TestProgress struct {
+	// Strategy is the name of the strategy. N is its number from 1, and Of
+	// is the number of strategies.
+	Strategy string
+	N, Of    int
+	// Done is the number of the steps that ended, from 0 to Steps. The first
+	// step is the start of the engine, each next step is one target.
+	Done, Steps int
 }
 
 // TestResult is the result of a strategy.

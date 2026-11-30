@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -69,8 +70,6 @@ type Shell interface {
 	Info(text string)
 	// Error shows an error and waits until the user closes it.
 	Error(text string)
-	// OpenURL opens the address in the browser.
-	OpenURL(url string) error
 	// SetTray sets the tray icon and its menu. visible false removes the icon.
 	SetTray(v TrayView, visible bool)
 	// SetIcon sets the icon of the tray and of all windows, also of the
@@ -107,6 +106,17 @@ type App struct {
 	icon    Icon
 	iconSet bool
 
+	// saveMu puts the load-modify-save of the settings in sequence
+	// (saveSettings, reloadSettings). Without it, two saves at the same time
+	// copy the same settings, and the second save loses the change of the
+	// first. a.mu is not held during the backend call.
+	saveMu sync.Mutex
+
+	// trayMu puts the changes of the logon task of the tray in sequence
+	// (SetTrayWatch, the sync at the start). Thus the task and the Tray
+	// icon box change in the same order.
+	trayMu sync.Mutex
+
 	mu         sync.Mutex
 	started    bool
 	lang       string
@@ -120,8 +130,9 @@ type App struct {
 	journal    journal
 	busy       bool
 	flow       bool
-	versionRun bool
 	refreshErr bool
+	// updaterErr maps a game to the text of the last error of its updater.
+	updaterErr map[string]string
 
 	dialogs  map[string]*dialog
 	stratDlg stratDialog
@@ -175,6 +186,9 @@ func Start(a *App) error {
 	case err != nil:
 		return err
 	}
+	// Before the catalog: the files of the old version go away first. An
+	// error goes only to the journal.
+	clean, cleanErr := a.be.CleanOldVersion(a.ctx)
 	strats, err := a.be.Strategies(a.ctx)
 	if err != nil {
 		return err
@@ -193,6 +207,18 @@ func Start(a *App) error {
 	if cfg != "" {
 		a.logLine(cfg)
 	}
+	if u := backend.UnknownGames(games, s); len(u) > 0 {
+		a.logLine(a.t("GamesUnknown", strings.Join(u, ", ")))
+	}
+	if clean.Deleted > 0 {
+		a.logLine(a.t("CleanDeleted", clean.Deleted))
+	}
+	if len(clean.Kept) > 0 {
+		a.logLine(a.t("CleanKept", strings.Join(clean.Kept, ", ")))
+	}
+	if cleanErr != nil {
+		a.logLine(a.t("CleanFail", a.errText(cleanErr)))
+	}
 	a.refresh()
 	a.tick.Add(1)
 	go a.timer()
@@ -200,12 +226,14 @@ func Start(a *App) error {
 	// follows the Tray icon box. An error goes only to the journal.
 	trayOn := s.TrayWatch
 	a.goTask(func() {
+		a.trayMu.Lock()
+		defer a.trayMu.Unlock()
 		if err := a.be.SetTrayAtLogon(a.ctx, trayOn); err != nil {
 			a.logLine(a.t("TrayTaskFail", a.errText(err)))
 		}
 	})
 	if s.AutoUpdateCheck {
-		a.goTask(func() { a.versionCheck(false) })
+		a.goTask(a.autoUpdate)
 	}
 	return nil
 }
@@ -236,7 +264,42 @@ func (a *App) timer() {
 			a.mu.Unlock()
 			if !busy {
 				a.refresh()
+				a.runUpdaters()
 			}
+		}
+	}
+}
+
+// runUpdaters runs the list updaters of the games that are on. An added
+// line goes to the journal. An error goes to the journal only when its text
+// is not the text of the last error of that game.
+func (a *App) runUpdaters() {
+	a.mu.Lock()
+	var games []backend.GameInfo
+	for _, g := range a.games {
+		if g.Updater != "" && slices.Contains(a.settings.Games, g.ID) {
+			games = append(games, g)
+		}
+	}
+	a.mu.Unlock()
+	for _, g := range games {
+		added, err := a.be.RunUpdater(a.ctx, g.ID)
+		msg := ""
+		if err != nil {
+			msg = a.t("GameUpdaterFail", g.Title, a.errText(err))
+		}
+		a.mu.Lock()
+		warn := msg != "" && msg != a.updaterErr[g.ID]
+		if a.updaterErr == nil {
+			a.updaterErr = map[string]string{}
+		}
+		a.updaterErr[g.ID] = msg
+		a.mu.Unlock()
+		if warn {
+			a.logLine(msg)
+		}
+		if len(added) > 0 {
+			a.logLine(a.t("GameListAdded", g.Title, strings.Join(added, ", ")))
 		}
 	}
 }
@@ -256,11 +319,50 @@ func (a *App) tLocked(key string, args ...any) string {
 
 // errText gives the text of an error in the UI language.
 func (a *App) errText(err error) string {
+	a.mu.Lock()
+	lang := a.lang
+	a.mu.Unlock()
+	return errTextIn(lang, err)
+}
+
+// errTextLocked is errText for a caller that holds a.mu.
+func (a *App) errTextLocked(err error) string { return errTextIn(a.lang, err) }
+
+// errTextIn gives the text of an error in the language lang. An error
+// without a MsgError gives its own text. An error of errors.Join gives the
+// text of each part on its own line, thus a second MsgError is not lost.
+func errTextIn(lang string, err error) string {
 	var m *backend.MsgError
-	if errors.As(err, &m) {
-		return a.t(m.Key, m.Args...)
+	if !errors.As(err, &m) {
+		return err.Error()
 	}
-	return err.Error()
+	if j, ok := err.(interface{ Unwrap() []error }); ok {
+		var parts []string
+		for _, e := range j.Unwrap() {
+			parts = append(parts, errTextIn(lang, e))
+		}
+		return strings.Join(parts, "\n")
+	}
+	return i18n.T(lang, m.Key, m.Args...)
+}
+
+// withoutCancel gives err without the parts that are a cancel. It gives nil
+// when all of err is a cancel. Thus an error of the cleanup after a cancel
+// is not lost.
+func withoutCancel(err error) error {
+	if j, ok := err.(interface{ Unwrap() []error }); ok {
+		var keep []error
+		for _, e := range j.Unwrap() {
+			if e = withoutCancel(e); e != nil {
+				keep = append(keep, e)
+			}
+		}
+		return errors.Join(keep...)
+	}
+	if isCancel(err) {
+		return nil
+	}
+	return err
 }
 
 func (a *App) logLine(msg string) {
@@ -273,6 +375,7 @@ func (a *App) emit(ev string) { a.shell.Emit(ev) }
 
 // refresh gets the status and the IPSet Filter mode and updates the main
 // window and the tray. When the mode cannot be read, the old mode stays.
+// Only the first of a series of status errors goes to the journal.
 // It always sends EvMain: the main window must show the busy state of now
 // also when the status cannot be read.
 func (a *App) refresh() {
@@ -289,6 +392,9 @@ func (a *App) refresh() {
 		a.emit(EvMain)
 		return
 	}
+	// The next error after a status that works goes to the journal again.
+	a.refreshErr = false
+	exit := st.RunExit
 	a.status = st
 	if ipErr == nil {
 		a.ipset = mode
@@ -297,6 +403,9 @@ func (a *App) refresh() {
 	tray := a.settings.TrayWatch
 	_, alert := a.iconLocked()
 	a.mu.Unlock()
+	if exit != "" {
+		a.logLine(a.t("RunExited", exit))
+	}
 	a.syncIcon()
 	a.shell.SetTray(trayView(lang, st, alert), tray)
 	a.emit(EvMain)
@@ -398,6 +507,8 @@ func (a *App) fail(err error) {
 // saveSettings changes the settings and writes them. On an error the
 // settings in memory do not change.
 func (a *App) saveSettings(fn func(s *backend.Settings)) error {
+	a.saveMu.Lock()
+	defer a.saveMu.Unlock()
 	a.mu.Lock()
 	s := a.settings
 	s.Games = slices.Clone(s.Games)
@@ -418,6 +529,8 @@ func (a *App) saveSettings(fn func(s *backend.Settings)) error {
 // them (Run and Install keep the strategy). On an error it writes the error
 // to the journal and keeps the settings in memory.
 func (a *App) reloadSettings() {
+	a.saveMu.Lock()
+	defer a.saveMu.Unlock()
 	s, err := a.be.LoadSettings(a.ctx)
 	if err != nil {
 		a.logLine(a.errText(err))

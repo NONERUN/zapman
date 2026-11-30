@@ -27,14 +27,14 @@ func TestFakeInstallRunStop(t *testing.T) {
 		t.Fatal("StartService with no service: no error")
 	}
 
-	if err := f.Install(ctx, "general", spec.Winws2); err != nil {
+	if err := f.Install(ctx, "zapman/lua", spec.Winws2); err != nil {
 		t.Fatal(err)
 	}
 	st, _ = f.Status(ctx)
-	if st.Service != ServiceRunning || st.Installed != "general" || st.Running != "general" || st.BypassName != "winws2.exe" {
+	if st.Service != ServiceRunning || st.Installed != "zapman/lua" || st.Running != "zapman/lua" || st.BypassName != "winws2.exe" {
 		t.Fatalf("after Install: %+v", st)
 	}
-	if s, _ := f.LoadSettings(ctx); s.Engine != spec.Winws2 || s.Strategy != "general" {
+	if s, _ := f.LoadSettings(ctx); s.Engine != spec.Winws2 || s.Strategy != "zapman/lua" {
 		t.Fatalf("settings after Install: %+v", s)
 	}
 
@@ -48,15 +48,15 @@ func TestFakeInstallRunStop(t *testing.T) {
 	if err := f.StartService(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ = f.Status(ctx); !st.Live() || st.Running != "general" {
+	if st, _ = f.Status(ctx); !st.Live() || st.Running != "zapman/lua" {
 		t.Fatalf("after StartService: %+v", st)
 	}
 
-	if err := f.Run(ctx, "general (ALT)", spec.Winws); err != nil {
+	if err := f.Run(ctx, "flowseal-z1/general (ALT)", spec.Winws); err != nil {
 		t.Fatal(err)
 	}
 	st, _ = f.Status(ctx)
-	if st.Service != ServiceStopped || st.Running != "general (ALT)" || st.Installed != "general" {
+	if st.Service != ServiceStopped || st.Running != "flowseal-z1/general (ALT)" || st.Installed != "zapman/lua" {
 		t.Fatalf("after Run: %+v", st)
 	}
 
@@ -75,14 +75,14 @@ func TestFakeInstallRunStop(t *testing.T) {
 func TestFakeEngineErrors(t *testing.T) {
 	f := NewFake()
 	var me *MsgError
-	if err := f.Run(ctx, "general (ALT2)", spec.Winws2); !errors.As(err, &me) || me.Key != "EngineNoFlags" {
+	if err := f.Run(ctx, "flowseal-z1/general (ALT2)", spec.Winws2); !errors.As(err, &me) || me.Key != "EngineNoFlags" {
 		t.Fatalf("Run with no winws2 flags: %v", err)
 	}
 	f.Update(func(d *FakeData) { d.EngineMissing = map[spec.Engine]bool{spec.Winws2: true} })
 	if err := f.CheckEngine(ctx, spec.Winws2); !errors.As(err, &me) || me.Key != "EngineNoWinws2" {
 		t.Fatalf("CheckEngine: %v", err)
 	}
-	if err := f.Install(ctx, "general", spec.Winws2); err == nil {
+	if err := f.Install(ctx, "zapman/lua", spec.Winws2); err == nil {
 		t.Fatal("Install with no engine files: no error")
 	}
 	if err := f.Install(ctx, "nothing", spec.Winws); err == nil {
@@ -114,7 +114,7 @@ func TestFakeSuspendRestore(t *testing.T) {
 	if err := f.RestoreService(ctx, snap); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Install(ctx, "general", spec.Winws); err != nil {
+	if err := f.Install(ctx, "flowseal-z1/general", spec.Winws); err != nil {
 		t.Fatal(err)
 	}
 	if snap, err = f.SuspendService(ctx); err != nil {
@@ -126,7 +126,7 @@ func TestFakeSuspendRestore(t *testing.T) {
 	if err := f.RestoreService(ctx, snap); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := f.Status(ctx); st.Service != ServiceRunning || st.Installed != "general" {
+	if st, _ := f.Status(ctx); st.Service != ServiceRunning || st.Installed != "flowseal-z1/general" {
 		t.Fatalf("after Restore: %+v", st)
 	}
 }
@@ -158,17 +158,17 @@ func TestFakeSettings(t *testing.T) {
 	if got, _ := f.LoadSettings(ctx); got.GameOptions != nil {
 		t.Fatalf("a default value is kept: %v", got.GameOptions)
 	}
-	for _, opts := range []map[string]map[string]bool{{"nope": {}}, {"photon": {"nope": true}}, {"sky": {"ipset": true}}} {
-		s.GameOptions = opts
-		if err := f.SaveSettings(ctx, s); err == nil {
-			t.Fatalf("options %v: no error", opts)
-		}
+	// A game or an option that is not in the catalog goes away.
+	s.Games = []string{"nope", "photon"}
+	s.GameOptions = map[string]map[string]bool{"nope": {}, "photon": {"nope": true, "ipset": true}, "sky": {"ipset": true}}
+	if err := f.SaveSettings(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := f.LoadSettings(ctx); !slices.Equal(got.Games, []string{"photon"}) ||
+		!reflect.DeepEqual(got.GameOptions, map[string]map[string]bool{"photon": {"ipset": true}}) {
+		t.Fatalf("unknown games are kept: %v %v", got.Games, got.GameOptions)
 	}
 	s.GameOptions = nil
-	s.Games = []string{"nope"}
-	if err := f.SaveSettings(ctx, s); err == nil {
-		t.Fatal("unknown game: no error")
-	}
 	s.Games, s.GameFilter = nil, "bad"
 	if err := f.SaveSettings(ctx, s); err == nil {
 		t.Fatal("bad Game Filter mode: no error")
@@ -224,7 +224,7 @@ func TestFakeForeignEngines(t *testing.T) {
 	if got, _ := f.ForeignEngines(ctx); len(got) != 1 {
 		t.Fatalf("foreign = %v", got)
 	}
-	if err := f.Run(ctx, "general", "winws"); err != nil {
+	if err := f.Run(ctx, "flowseal-z1/general", "winws"); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := f.ForeignEngines(ctx); len(got) != 0 {
@@ -302,7 +302,7 @@ func TestFakeDiagTCPTimestamps(t *testing.T) {
 	if it := tcp(); it.Status != DiagFail {
 		t.Fatalf("before the start: %+v", it)
 	}
-	if err := f.Run(ctx, "general", spec.Winws); err != nil {
+	if err := f.Run(ctx, "flowseal-z1/general", spec.Winws); err != nil {
 		t.Fatal(err)
 	}
 	if it := tcp(); it.Status != DiagOK || it.Text != "TCP timestamps are enabled" {
@@ -317,6 +317,7 @@ type sink struct {
 }
 
 func (s *sink) Line(text string)      { s.lines = append(s.lines, text) }
+func (s *sink) Progress(TestProgress) {}
 func (s *sink) Strategy(r TestResult) { s.results = append(s.results, r) }
 func (s *sink) Summary(x TestSummary) { s.sum = &x }
 

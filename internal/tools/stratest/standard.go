@@ -19,7 +19,8 @@ type StdTarget struct {
 }
 
 // The targets of the standard tests (Get-ZapmanTestTargets). A value
-// "PING:<ip>" is a target with only a ping.
+// "PING:<ip>" is a target with only a ping. A target with an http:// URL
+// has only the HTTP test: it checks the profiles of TCP port 80.
 var stdTargets = [][2]string{
 	{"DiscordMain", "https://discord.com"},
 	{"DiscordGateway", "https://gateway.discord.gg"},
@@ -33,6 +34,7 @@ var stdTargets = [][2]string{
 	{"GoogleGstatic", "https://www.gstatic.com"},
 	{"CloudflareWeb", "https://www.cloudflare.com"},
 	{"CloudflareCDN", "https://cdnjs.cloudflare.com"},
+	{"DiscordHTTP80", "http://discord.com"},
 	{"CloudflareDNS1111", "PING:1.1.1.1"},
 	{"CloudflareDNS1001", "PING:1.0.0.1"},
 	{"GoogleDNS8888", "PING:8.8.8.8"},
@@ -65,18 +67,23 @@ func StdTargets() []StdTarget {
 	return out
 }
 
-// probe is a curl test: the label and the curl options.
+// probe is a curl test: the label and the curl options. A TLS probe is not
+// for an http:// URL.
 type probe struct {
 	label string
 	args  []string
+	tls   bool
 }
 
 // The tests of each target, for the two test types.
 var probes = []probe{
-	{"HTTP", []string{"--http1.1"}},
-	{"TLS1.2", []string{"--tlsv1.2", "--tls-max", "1.2"}},
-	{"TLS1.3", []string{"--tlsv1.3", "--tls-max", "1.3"}},
+	{"HTTP", []string{"--http1.1"}, false},
+	{"TLS1.2", []string{"--tlsv1.2", "--tls-max", "1.2"}, true},
+	{"TLS1.3", []string{"--tlsv1.3", "--tls-max", "1.3"}, true},
 }
+
+// reHTTPURL matches a URL with no TLS.
+var reHTTPURL = regexp.MustCompile(`(?i)^http://`)
 
 // The statuses of the standard tests.
 const (
@@ -84,6 +91,9 @@ const (
 	stdSSL   = "SSL"
 	stdUnsup = "UNSUP"
 	stdError = "ERROR"
+	// stdNone is the status of a TLS probe of an http:// URL. The analytics
+	// do not count it.
+	stdNone = "n/a"
 )
 
 // The ping results.
@@ -149,9 +159,14 @@ func (t *Tester) checkStd(ctx context.Context, tg StdTarget) stdResult {
 	res := stdResult{target: tg, ping: pingNone}
 	sec := t.Settings.StdTimeout
 	if tg.URL != "" {
-		base := []string{"-I", "-s", "-m", strconv.Itoa(sec), "--connect-timeout", strconv.Itoa(min(2, sec)),
+		// -g: curl does not read [] and {} in the URL as a glob.
+		base := []string{"-I", "-s", "-g", "-m", strconv.Itoa(sec), "--connect-timeout", strconv.Itoa(min(2, sec)),
 			"-o", "NUL", "-w", "%{http_code}", "--show-error"}
 		for _, p := range probes {
+			if p.tls && reHTTPURL.MatchString(tg.URL) {
+				res.status = append(res.status, stdNone)
+				continue
+			}
 			args := append(append(append([]string{}, base...), p.args...), tg.URL)
 			r, err := t.Curl(ctx, t.CurlPath, args...)
 			res.status = append(res.status, ClassifyStd(r.Output, r.Code, err))
@@ -171,6 +186,7 @@ func (t *Tester) runStd(ctx context.Context, targets []StdTarget, nameLen int) [
 	t.line("  > Running tests...")
 	wait := time.Duration(t.Settings.StdTimeout*3+5) * time.Second
 	chans := parallel(ctx, len(targets), t.Settings.StdParallel, wait, func(ctx context.Context, i int) stdResult {
+		defer t.targetDone()
 		return t.checkStd(ctx, targets[i])
 	})
 	out := make([]stdResult, 0, len(targets))

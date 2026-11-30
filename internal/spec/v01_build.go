@@ -64,10 +64,18 @@ func BuildV01(s *V01Spec, engine Engine, p Paths, gf GameFilter) ([]string, erro
 	if err := checkActive(s, p); err != nil {
 		return nil, err
 	}
+	build := buildWinws2
 	if engine == Winws {
-		return buildWinws(s, p, gf)
+		build = buildWinws
 	}
-	return buildWinws2(s, p, gf)
+	lines, err := build(s, p, gf)
+	if err != nil {
+		return nil, err
+	}
+	if err := CheckArgv(engine, p, lines); err != nil {
+		return nil, err
+	}
+	return lines, nil
 }
 
 // winws badseq defaults (nfq/params.h): when the increment flags are not
@@ -164,8 +172,10 @@ func (pr *V01Profile) l4() string {
 // other groups each slot gets the payload filter of slotPayload, so a fake
 // goes only to the payload type that winws sends it for. When the slots of
 // one ref have positive filters, one call gets all of them. luaPayload, when
-// set, replaces these filters. There is no implicit TLS hello: use "!" in a
-// slot to get the stock hello.
+// set, replaces these filters. In the group "all" the unknownUdp slot gets
+// the filter "all" when no other UDP slot is set: the Game Filter of Flowseal
+// z2 sends its fake to all UDP payloads. There is no implicit TLS hello: use
+// "!" in a slot to get the stock hello.
 //
 // tls_mod goes only on the last ref of the tls slot, and only when the call
 // sends it to TLS hello packets: in the tls_client_hello group or with the
@@ -206,6 +216,11 @@ func (pr *V01Profile) fakeCallsForGroup(group string) ([]fakeCall, error) {
 				return nil, fmt.Errorf("Fake slot '%s' needs a profile with only tcp or only udp.", name)
 			}
 			payload = slotPayload[name]
+			if name == "unknownUdp" && group == "all" && pr.onlyUDPSlot(name) {
+				// No other UDP fake: the fake goes to all UDP payloads, as
+				// in the Game Filter of Flowseal z2.
+				payload = "all"
+			}
 		}
 		seen := foldSet{}
 		for _, r := range sl.Refs {
@@ -240,6 +255,16 @@ func (pr *V01Profile) fakeCallsForGroup(group string) ([]fakeCall, error) {
 		}
 	}
 	return calls, nil
+}
+
+// onlyUDPSlot tells if name is the only set fake slot for UDP.
+func (pr *V01Profile) onlyUDPSlot(name string) bool {
+	for _, d := range v01FakeSlots {
+		if d.name != name && slotL4[d.name] == "udp" && pr.slot(d.name).Set {
+			return false
+		}
+	}
+	return true
 }
 
 // sameItems tells if two comma lists have the same items.
@@ -328,8 +353,14 @@ func finishProfiles(lines []string, profiles [][]string) []string {
 // buildWinws gives the winws argv lines. The spec is valid.
 func buildWinws(s *V01Spec, p Paths, gf GameFilter) ([]string, error) {
 	var out [][]string
+	if s.globals != nil {
+		return nil, errors.New("Strategy globals are flags of winws2 only.")
+	}
 	for i := range s.Profiles {
 		pr := &s.Profiles[i]
+		if pr.isLua() {
+			return nil, s.at(i, errors.New("lua rule builds only for winws2"))
+		}
 		parts := pr.commonFilters(p, gf)
 		if !isBlank(pr.IPID) {
 			parts = append(parts, "--ip-id="+pr.IPID)
@@ -391,8 +422,23 @@ func buildWinws(s *V01Spec, p Paths, gf GameFilter) ([]string, error) {
 // registerBlobs gives the winws2 blobs of the fakes and patterns.
 func registerBlobs(s *V01Spec, p Paths) (*blobRegistry, error) {
 	reg := newBlobRegistry(p)
+	// The clone blobs of the lua rules have their names before the file
+	// blobs get names.
+	for i := range s.Profiles {
+		for _, n := range luaCloneNames(s.Profiles[i].lua) {
+			reg.used.add(n)
+		}
+	}
 	for i := range s.Profiles {
 		pr := &s.Profiles[i]
+		for _, ref := range luaBlobRefs(pr.lua) {
+			if strings.HasPrefix(ref, PrefixBuiltin) || strings.HasPrefix(ref, PrefixClone) {
+				continue
+			}
+			if err := reg.add(ref); err != nil {
+				return nil, s.at(i, err)
+			}
+		}
 		for _, d := range v01FakeSlots {
 			for _, ref := range d.get(&pr.Fake).Refs {
 				if err := reg.add(ref); err != nil {
@@ -493,8 +539,26 @@ func (pr *V01Profile) luaModArgs(caps attackCaps, reg *blobRegistry) ([]string, 
 
 // buildWinws2 gives the winws2 argv lines. The spec is valid.
 func buildWinws2(s *V01Spec, p Paths, gf GameFilter) ([]string, error) {
-	lines := []string{wfLine(s, "--wf-tcp-out", "--wf-udp-out", gf), fmt.Sprintf("--lua-init=@%s --lua-init=@%s",
-		quote(joinPath(p.Bin, `lua\zapret-lib.lua`)), quote(joinPath(p.Bin, `lua\zapret-antidpi.lua`)))}
+	lines := []string{wfLine(s, "--wf-tcp-out", "--wf-udp-out", gf)}
+	if s.globals != nil {
+		lines = append(lines, strings.Join(s.globals.argv(), " "))
+	}
+	init := fmt.Sprintf("--lua-init=@%s --lua-init=@%s",
+		quote(joinPath(p.Bin, `lua\zapret-lib.lua`)), quote(joinPath(p.Bin, `lua\zapret-antidpi.lua`)))
+	// The catalog Lua files go after the stock files: they can use the
+	// functions of zapret-lib.lua. The build reads each file again: a file
+	// that changed after the load is an error.
+	for _, name := range luaFiles(s.Profiles) {
+		pin, ok := p.luaPins[name]
+		if !ok {
+			return nil, fmt.Errorf("Lua file %s/%s has no pin in %s lua", LuaFileDir, name, CatalogFile)
+		}
+		if err := checkLuaFile(p.luaDir, name, pin); err != nil {
+			return nil, err
+		}
+		init += " --lua-init=@" + quote(joinPath(p.Catalog, LuaFileDir+`\`+name))
+	}
+	lines = append(lines, init)
 
 	reg, err := registerBlobs(s, p)
 	if err != nil {
@@ -510,7 +574,11 @@ func buildWinws2(s *V01Spec, p Paths, gf GameFilter) ([]string, error) {
 
 	var out [][]string
 	for i := range s.Profiles {
-		parts, err := s.Profiles[i].winws2Parts(p, gf, reg)
+		build := s.Profiles[i].winws2Parts
+		if s.Profiles[i].isLua() {
+			build = s.Profiles[i].luaParts
+		}
+		parts, err := build(p, gf, reg)
 		if err != nil {
 			return nil, s.at(i, err)
 		}
@@ -524,7 +592,9 @@ func (pr *V01Profile) winws2Parts(p Paths, gf GameFilter, reg *blobRegistry) ([]
 	parts := pr.commonFilters(p, gf)
 	// The cutoff nN counts packets (-nN), as winws --dpi-desync-cutoff=nN.
 	// winws2 does not see empty ACK by default (--wf-tcp-empty=0). Thus on
-	// TCP the cutoff comes 1-2 data packets later than on winws.
+	// TCP the cutoff comes 1-2 data packets later than on winws. The desync
+	// dialect does not write --wf-tcp-empty=1; a lua strategy can set it in
+	// globals.wfTcpEmpty.
 	if n, ok := matchCutoffN(pr.Cutoff); ok {
 		parts = append(parts, "--out-range=-n"+n)
 	} else if pr.needOutRange() {
@@ -554,8 +624,12 @@ func (pr *V01Profile) winws2Parts(p Paths, gf GameFilter, reg *blobRegistry) ([]
 				for _, call := range calls {
 					ref := call.ref
 					lua := append([]string{"fake"}, payloadArgs...)
-					if call.payload != "" {
+					switch {
+					case call.payload != "":
 						lua = []string{"fake", "payload=" + call.payload}
+					case group == "all" && len(payloadArgs) == 0:
+						// The default Lua filter "known" skips the unknown payloads.
+						lua = append(lua, "payload=all")
 					}
 					name, ok := reg.name(ref)
 					if !ok {
@@ -578,6 +652,13 @@ func (pr *V01Profile) winws2Parts(p Paths, gf GameFilter, reg *blobRegistry) ([]
 			}
 
 			lua := append([]string{attack}, payloadArgs...)
+			// The Lua attacks check the payload with the default filter
+			// "known". In the group "all" they must also see the unknown
+			// payloads, as winws with --dpi-desync-any-protocol=1. syndata
+			// sends on SYN only and does not check the payload.
+			if group == "all" && len(payloadArgs) == 0 && attack != "syndata" {
+				lua = append(lua, "payload=all")
+			}
 			mod, err := pr.luaModArgs(caps, reg)
 			if err != nil {
 				return nil, err

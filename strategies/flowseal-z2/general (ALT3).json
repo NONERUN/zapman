@@ -1,0 +1,166 @@
+{
+  "$schema": "../schema/strategy.json",
+  "spec": 2,
+  "upstream": "2.0.0-rc2",
+  "rev": 1,
+  "dialect": "lua",
+  "rules": [
+    {
+      "target": { "udp": ["443"], "lists": ["general"], "exclude": ["exclude-hosts", "exclude-ips"] },
+      "lua": [
+        {
+          "payload": ["quic_initial"],
+          "calls": [{ "fn": "fake", "args": { "blob": "cat:fakes/quic_initial_www_google_com.bin", "repeats": 6 } }]
+        }
+      ]
+    },
+    {
+      "target": "discord-voice",
+      "lua": [
+        {
+          "payload": ["discord_ip_discovery", "stun"],
+          "calls": [{ "fn": "fake", "args": { "blob": "active:DISCORD_UDP", "repeats": 6 } }]
+        }
+      ]
+    },
+    {
+      "target": { "tcp": ["2053", "2083", "2087", "2096", "8443"], "domains": ["discord.media"] },
+      "lua": [
+        {
+          "payload": ["tls_client_hello"],
+          "calls": [
+            {
+              "fn": "fake",
+              "args": {
+                "blob": "builtin:fake_default_tls",
+                "tcp_ts": -600000,
+                "tls_mod": "rnd,dupsid,sni=www.google.com"
+              }
+            },
+            { "fn": "hostfakesplit", "args": { "host": "www.google.com", "tcp_ts": -600000 } }
+          ]
+        }
+      ]
+    },
+    {
+      "target": { "tcp": ["443"], "lists": ["google"] },
+      "lua": [
+        {
+          "payload": ["tls_client_hello"],
+          "calls": [
+            {
+              "fn": "fake",
+              "args": {
+                "blob": "builtin:fake_default_tls",
+                "ip_id": "zero",
+                "tcp_ts": -600000,
+                "tls_mod": "rnd,dupsid,sni=www.google.com"
+              }
+            },
+            { "fn": "hostfakesplit", "args": { "host": "www.google.com", "ip_id": "zero", "tcp_ts": -600000 } }
+          ]
+        }
+      ]
+    },
+    {
+      "target": "web-general",
+      "lua": [
+        {
+          "payload": ["tls_client_hello"],
+          "calls": [
+            {
+              "fn": "fake",
+              "args": { "blob": "builtin:fake_default_tls", "tcp_ts": -600000, "tls_mod": "rnd,dupsid,sni=ya.ru" }
+            },
+            { "fn": "hostfakesplit", "args": { "host": "ya.ru", "tcp_ts": -600000 } }
+          ]
+        },
+        {
+          "payload": ["http_req"],
+          "calls": [
+            { "fn": "fake", "args": { "blob": "cat:fakes/tls_clienthello_www_sferum_ru.bin", "tcp_ts": -600000 } },
+            { "fn": "hostfakesplit", "args": { "host": "ya.ru", "tcp_ts": -600000 } }
+          ]
+        }
+      ]
+    },
+    {
+      "target": { "udp": ["443"], "lists": ["ipset-all"], "exclude": ["exclude-hosts", "exclude-ips"] },
+      "lua": [
+        {
+          "payload": ["quic_initial"],
+          "calls": [{ "fn": "fake", "args": { "blob": "cat:fakes/quic_initial_www_google_com.bin", "repeats": 6 } }]
+        }
+      ]
+    },
+    {
+      "target": "web-ipset",
+      "lua": [
+        {
+          "payload": ["tls_client_hello"],
+          "calls": [
+            {
+              "fn": "fake",
+              "args": { "blob": "builtin:fake_default_tls", "tcp_ts": -600000, "tls_mod": "rnd,dupsid,sni=ya.ru" }
+            },
+            { "fn": "hostfakesplit", "args": { "host": "ya.ru", "tcp_ts": -600000 } }
+          ]
+        },
+        {
+          "payload": ["http_req"],
+          "calls": [
+            { "fn": "fake", "args": { "blob": "cat:fakes/tls_clienthello_www_sferum_ru.bin", "tcp_ts": -600000 } },
+            { "fn": "hostfakesplit", "args": { "host": "ya.ru", "tcp_ts": -600000 } }
+          ]
+        }
+      ]
+    },
+    {
+      "target": { "tcp": ["$gameFilter"], "lists": ["ipset-all"], "exclude": ["exclude-ips"] },
+      "lua": [
+        {
+          "payload": ["tls_client_hello"],
+          "outRange": "-n4",
+          "calls": [
+            {
+              "fn": "fake",
+              "args": { "blob": "builtin:fake_default_tls", "tcp_ts": -600000, "tls_mod": "rnd,dupsid,sni=ya.ru" }
+            },
+            { "fn": "hostfakesplit", "args": { "host": "ya.ru", "tcp_ts": -600000 } }
+          ]
+        },
+        {
+          "payload": ["http_req"],
+          "calls": [
+            { "fn": "fake", "args": { "blob": "cat:fakes/tls_clienthello_www_sferum_ru.bin", "tcp_ts": -600000 } },
+            { "fn": "hostfakesplit", "args": { "host": "ya.ru", "tcp_ts": -600000 } }
+          ]
+        },
+        {
+          "payload": ["unknown"],
+          "calls": [
+            {
+              "fn": "fake",
+              "args": {
+                "blob": "cat:fakes/tls_clienthello_www_sferum_ru.bin",
+                "payload": ["all"],
+                "tcp_ts": -600000,
+                "tls_mod": "rnd,sni=ya.ru"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target": { "udp": ["$gameFilter"], "lists": ["ipset-all"], "exclude": ["exclude-ips"] },
+      "lua": [
+        {
+          "payload": ["all"],
+          "outRange": "-n4",
+          "calls": [{ "fn": "fake", "args": { "blob": "active:GAME_UDP", "payload": ["all"], "repeats": 10 } }]
+        }
+      ]
+    }
+  ]
+}

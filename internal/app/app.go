@@ -29,10 +29,8 @@ import (
 	"github.com/NONERUN/zapman/internal/gui/backend"
 	"github.com/NONERUN/zapman/internal/service"
 	"github.com/NONERUN/zapman/internal/spec"
+	"github.com/NONERUN/zapman/internal/tools/logips"
 )
-
-// ReleasesURL is the page of the releases.
-const ReleasesURL = "https://github.com/NONERUN/zapman/releases"
 
 // divertSys is the driver file of WinDivert in bin.
 const divertSys = "WinDivert64.sys"
@@ -59,6 +57,10 @@ type Options struct {
 	TrayCommand string
 	// Tools does the actions of internal/tools. Nil is NotWired.
 	Tools Tools
+	// FindExe gives the path of the exe of a process that runs, or ""
+	// (see logips.FindExe). The list updaters use it. Nil is
+	// logips.FindExe.
+	FindExe func(name string) (string, error)
 }
 
 // Backend is the real backend.Backend.
@@ -72,16 +74,24 @@ type Backend struct {
 	trayCmd string
 	tools   Tools
 
+	// upd makes the list updaters run one at a time and protects updaters.
+	upd      sync.Mutex
+	findExe  func(name string) (string, error)
+	updaters map[string]*gameUpdater
+
 	// op makes the operations that change the engine or the service run
 	// one at a time.
 	op sync.Mutex
 	// cfg makes the changes of user\config.json run one at a time.
 	cfg sync.Mutex
-	// mu protects run, runName and runEngine.
+	// mu protects run, runName, runEngine and runExit.
 	mu        sync.Mutex
 	run       *engine.Run
 	runName   string
 	runEngine spec.Engine
+	// runExit is the error of the process of Run that stopped by itself.
+	// Status gives it one time.
+	runExit string
 }
 
 var _ backend.Backend = (*Backend)(nil)
@@ -92,6 +102,7 @@ func New(o Options) *Backend {
 		l: o.Layout, version: o.AppVersion,
 		mgr: o.Manager, runner: o.Runner, engines: o.Engines,
 		tray: o.Tray, trayCmd: o.TrayCommand, tools: o.Tools,
+		findExe: o.FindExe,
 	}
 	if b.mgr == nil {
 		b.mgr = &service.Manager{Host: service.NewHost()}
@@ -107,6 +118,9 @@ func New(o Options) *Backend {
 	}
 	if b.tools == nil {
 		b.tools = NotWired{}
+	}
+	if b.findExe == nil {
+		b.findExe = logips.FindExe
 	}
 	return b
 }
@@ -137,7 +151,7 @@ func (b *Backend) Version() backend.Version {
 	if v == "" {
 		v = "dev"
 	}
-	return backend.Version{App: v, Spec: strconv.Itoa(spec.Version), ReleasesURL: ReleasesURL}
+	return backend.Version{App: v, Spec: strconv.Itoa(spec.Version)}
 }
 
 // loadConfig reads user\config.json. On an error it gives the defaults
@@ -172,23 +186,17 @@ func (b *Backend) LoadSettings(context.Context) (backend.Settings, error) {
 }
 
 // SaveSettings implements backend.Backend. It reads the file first, so the
-// fields that the GUI does not know stay.
+// fields that the GUI does not know stay. It removes the games and the
+// options that are not in the catalog (backend.UnknownGames).
 func (b *Backend) SaveSettings(_ context.Context, s backend.Settings) error {
 	cat, err := b.l.LoadCatalog()
 	if err != nil {
 		return err
 	}
-	for _, id := range s.Games {
-		if cat.Game(id) == nil {
-			return fmt.Errorf("unknown game %q", id)
-		}
-	}
+	infos := backend.GameInfos(cat)
 	// The file keeps only the values that are not the defaults: a new
 	// default of the catalog then applies to the user.
-	opts, err := backend.GameOverrides(backend.GameInfos(cat), s.GameOptions)
-	if err != nil {
-		return err
-	}
+	opts := backend.GameOverrides(infos, s.GameOptions)
 	b.cfg.Lock()
 	defer b.cfg.Unlock()
 	// A file that is not correct gets the new settings: the user saves
@@ -200,7 +208,7 @@ func (b *Backend) SaveSettings(_ context.Context, s backend.Settings) error {
 	c.GameFilter = config.GameFilterMode(s.GameFilter)
 	c.AutoUpdateCheck = s.AutoUpdateCheck
 	c.TrayWatch = s.TrayWatch
-	games := slices.Clone(s.Games)
+	games := backend.KnownGames(infos, s.Games)
 	sort.Strings(games)
 	c.Games = slices.Compact(games)
 	c.GameOptions = opts
@@ -244,6 +252,15 @@ func (b *Backend) Games(context.Context) ([]backend.GameInfo, error) {
 // Confirm-ZapretEngineReady does: winws does not need winws2.exe and
 // lua/*, winws2 does not need winws.exe.
 func (b *Backend) CheckEngine(_ context.Context, e spec.Engine) error {
+	if err := b.engineFiles(e); err != nil {
+		return err
+	}
+	return checkBin(b.l.Bin, e)
+}
+
+// engineFiles tells if bin has the files of the engine e. It does not
+// compare the SHA256, thus Status can call it each time.
+func (b *Backend) engineFiles(e spec.Engine) error {
 	switch e {
 	case spec.Winws:
 		if _, err := b.l.Exe(e); err != nil {
@@ -259,7 +276,7 @@ func (b *Backend) CheckEngine(_ context.Context, e spec.Engine) error {
 		_, err := engine.ExeName(e)
 		return err
 	}
-	return checkBin(b.l.Bin, e)
+	return nil
 }
 
 // checkBin gives EngineBinBad when a file of the engine e is not the file
@@ -311,6 +328,8 @@ func (b *Backend) liveRun() (*engine.Run, string) {
 	}
 	select {
 	case <-b.run.Done():
+		// The process is stopped: Wait does not wait.
+		b.runExit = b.run.Wait().Error()
 		b.run, b.runName, b.runEngine = nil, "", ""
 		return nil, ""
 	default:
@@ -402,6 +421,15 @@ func (b *Backend) Status(context.Context) (backend.Status, error) {
 	}
 	st.Service = stateText(svc.Installed, svc.State)
 	st.Installed = svc.Record.Strategy
+	st.InstalledEngine = svc.Engine
+	// With no engine files the strategy of the service does not build: then
+	// the cause is the files, not an outdated service. A service with an exe
+	// in an other folder does not need bin of this zapman.
+	if svc.Installed && svc.Engine != "" && b.usesBin(&svc) && b.engineFiles(svc.Engine) != nil {
+		st.EngineMissing = backend.ExeName(svc.Engine)
+	} else {
+		st.Outdated = b.outdated(&svc)
+	}
 	if fi, err := os.Stat(filepath.Join(b.l.Bin, divertSys)); err == nil && fi.Mode().IsRegular() {
 		st.DivertSys = true
 	}
@@ -413,19 +441,64 @@ func (b *Backend) Status(context.Context) (backend.Status, error) {
 	case svc.Engine != "":
 		st.BypassName = backend.ExeName(svc.Engine)
 	default:
+		// A read during config.Save can make its rename fail on Windows.
+		b.cfg.Lock()
 		c, _ := b.loadConfig()
+		b.cfg.Unlock()
 		e := c.Engine
 		if e == "" {
 			e = spec.Winws
 		}
 		st.BypassName = backend.ExeName(e)
 	}
-	if r, name := b.liveRun(); r != nil {
+	r, name := b.liveRun()
+	b.mu.Lock()
+	st.RunExit, b.runExit = b.runExit, ""
+	b.mu.Unlock()
+	if r != nil {
 		st.Running = name
 	} else if svc.Installed && svc.State == service.Running {
 		st.Running = svc.Record.Strategy
 	}
 	return st, nil
+}
+
+// outdated gives backend.Status.Outdated: it compares the service with the
+// plan of Install for the strategy and the engine of the service and the
+// other settings of user\config.json. It does not make the user files. A
+// service of an other program (no strategy) gives "".
+func (b *Backend) outdated(svc *service.Status) string {
+	if !svc.Installed || svc.Record.Strategy == "" || svc.Engine == "" {
+		return ""
+	}
+	cat, err := b.l.LoadCatalog()
+	if err != nil {
+		return backend.OutdatedBuild
+	}
+	b.cfg.Lock()
+	c, _ := b.loadConfig()
+	b.cfg.Unlock()
+	c.Strategy = svc.Record.Strategy
+	c.Engine = svc.Engine
+	bd, err := b.l.Build(cat, &c)
+	if err != nil {
+		return backend.OutdatedBuild
+	}
+	p := service.PlanFor(bd)
+	svc.Compare(&p)
+	switch svc.Reason {
+	case service.ReasonNone:
+		return ""
+	case service.ReasonVersion:
+		return backend.OutdatedVersion
+	case service.ReasonLegacy:
+		return backend.OutdatedLegacy
+	case service.ReasonEdited:
+		return backend.OutdatedEdited
+	}
+	// ReasonArgv. ReasonForeign and ReasonStrategy cannot occur: the plan
+	// has the strategy of the service.
+	return backend.OutdatedArgv
 }
 
 // ForeignEngines implements backend.Backend.

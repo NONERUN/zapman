@@ -16,6 +16,13 @@ export function copyText(text) {
 
 export const $ = (id) => document.getElementById(id);
 
+// split gives the folder and the short name of the strategy key
+// "<folder>/<name>".
+export function split(name) {
+  const i = name.indexOf("/");
+  return i < 0 ? ["", name] : [name.slice(0, i), name.slice(i + 1)];
+}
+
 let strings = {};
 
 // t gives the UI string of the key and puts the args into {0}, {1} ...

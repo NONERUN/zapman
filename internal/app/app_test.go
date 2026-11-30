@@ -25,7 +25,7 @@ import (
 
 const repoRoot = `..\..`
 
-const testStrategy = "general"
+const testStrategy = "flowseal-z1/general"
 
 // fakeHost is a service.Host in memory.
 type fakeHost struct {
@@ -38,6 +38,13 @@ type fakeHost struct {
 	calls    []string
 	// startErr is the error of Start of the zapret service.
 	startErr error
+	// deleteErr is the error of Delete of a service.
+	deleteErr map[string]error
+	// killErr is the error of the next KillEngines. It applies one time.
+	killErr error
+	// tcpErr is the error of the next TCPEnableTimestamps. It applies one
+	// time.
+	tcpErr error
 }
 
 type fakeSvc struct {
@@ -95,6 +102,9 @@ func (h *fakeHost) Delete(name string) error {
 		return fmt.Errorf("%s: %w", name, service.ErrNotInstalled)
 	}
 	h.call("Delete " + name)
+	if err := h.deleteErr[name]; err != nil {
+		return err
+	}
 	delete(h.svcs, name)
 	return nil
 }
@@ -162,6 +172,10 @@ func (h *fakeHost) KillEngines() (int, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.call("KillEngines")
+	if err := h.killErr; err != nil {
+		h.killErr = nil
+		return 0, err
+	}
 	n := len(h.procs)
 	h.procs = nil
 	return n, nil
@@ -181,6 +195,10 @@ func (h *fakeHost) TCPEnableTimestamps() error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.call("TCPEnableTimestamps")
+	if err := h.tcpErr; err != nil {
+		h.tcpErr = nil
+		return err
+	}
 	h.tcp = true
 	return nil
 }
@@ -261,6 +279,8 @@ type env struct {
 	// exitCode is the exit code of the next engine process; zero runs.
 	exitCode uint32
 	cmdLines []string
+	// last is the last engine process.
+	last *fakeProc
 }
 
 // newEnv gives a Backend on the stock catalog, the lists and bin of the
@@ -286,6 +306,7 @@ func newEnv(t *testing.T) *env {
 			if e.exitCode != 0 {
 				close(p.stop)
 			}
+			e.last = p
 			return p, nil
 		},
 	}
@@ -314,7 +335,7 @@ var ctx = context.Background()
 func TestVersion(t *testing.T) {
 	e := newEnv(t)
 	v := e.b.Version()
-	if v.App != "v9.9.9" || v.Spec != "2" || v.ReleasesURL != ReleasesURL {
+	if v.App != "v9.9.9" || v.Spec != "2" {
 		t.Fatalf("got %+v", v)
 	}
 }
@@ -370,17 +391,17 @@ func TestSettingsKeepUnknownFields(t *testing.T) {
 	if data, _ := os.ReadFile(e.l.ConfigPath()); strings.Contains(string(data), `"gameOptions"`) {
 		t.Errorf("a default value is saved: %s", data)
 	}
-	for _, opts := range []map[string]map[string]bool{{"nogame": {}}, {"photon": {"nope": true}}} {
-		s.GameOptions = opts
-		if err := e.b.SaveSettings(ctx, s); err == nil {
-			t.Errorf("options %v: no error", opts)
-		}
+	// A game or an option that is not in the catalog goes away from the file.
+	s.Games = []string{"nogame", "sky"}
+	s.GameOptions = map[string]map[string]bool{"nogame": {}, "photon": {"nope": true, "ipset": true}}
+	if err := e.b.SaveSettings(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := e.b.LoadSettings(ctx); !slices.Equal(got.Games, []string{"sky"}) ||
+		!reflect.DeepEqual(got.GameOptions, map[string]map[string]bool{"photon": {"ipset": true}}) {
+		t.Errorf("unknown games are kept: %v %v", got.Games, got.GameOptions)
 	}
 	s.GameOptions = nil
-	s.Games = []string{"nogame"}
-	if err := e.b.SaveSettings(ctx, s); err == nil {
-		t.Error("unknown game: no error")
-	}
 	s.Games = nil
 	s.Engine = "bad"
 	if err := e.b.SaveSettings(ctx, s); err == nil {
@@ -500,7 +521,7 @@ func TestStatusNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	if st.BypassName != "winws.exe" || !st.DivertSys || st.BypassRunning || st.Service != "" || st.Divert != "" ||
-		st.Running != "" || st.Installed != "" || len(st.BypassExes) != 0 {
+		st.Running != "" || st.Installed != "" || st.InstalledEngine != "" || len(st.BypassExes) != 0 {
 		t.Fatalf("got %+v", st)
 	}
 }
@@ -579,6 +600,103 @@ func TestRunErrors(t *testing.T) {
 	}
 }
 
+// TestRunFailsStartsService: the engine of Run does not start. The service
+// that ran before starts again.
+func TestRunFailsStartsService(t *testing.T) {
+	e := newEnv(t)
+	if err := e.b.Install(ctx, testStrategy, spec.Winws); err != nil {
+		t.Fatal(err)
+	}
+	e.exitCode = 1
+	if k := msgKey(e.b.Run(ctx, testStrategy, spec.Winws)); k != "EngineStartFailText" {
+		t.Fatalf("got %q", k)
+	}
+	if st, _ := e.b.Status(ctx); st.Service != backend.ServiceRunning || st.Running != testStrategy {
+		t.Errorf("the service did not start again: %+v", st)
+	}
+}
+
+// TestRunStopFailsStartsService: KillEngines or the TCP timestamps fail
+// after Run stopped the service. The service that ran before starts again,
+// and the engine of Run does not start.
+func TestRunStopFailsStartsService(t *testing.T) {
+	for name, set := range map[string]func(h *fakeHost, err error){
+		"KillEngines": func(h *fakeHost, err error) { h.killErr = err },
+		"TCPEnableTimestamps": func(h *fakeHost, err error) {
+			h.tcp = false
+			h.tcpErr = err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			if err := e.b.Install(ctx, testStrategy, spec.Winws); err != nil {
+				t.Fatal(err)
+			}
+			fail := errors.New(name + " failed")
+			set(e.h, fail)
+			if err := e.b.Run(ctx, testStrategy, spec.Winws); !errors.Is(err, fail) {
+				t.Fatalf("got %v", err)
+			}
+			if len(e.cmdLines) != 0 {
+				t.Errorf("the engine started: %q", e.cmdLines)
+			}
+			calls := e.h.Calls()
+			// The last stop of the service is the stop of Run.
+			i := len(calls) - 1
+			for i >= 0 && calls[i] != "Stop "+service.Name {
+				i--
+			}
+			if i < 0 || !slices.Contains(calls[i:], "Start "+service.Name) {
+				t.Errorf("calls: %v", calls)
+			}
+			if st, _ := e.b.Status(ctx); st.Service != backend.ServiceRunning || st.Running != testStrategy {
+				t.Errorf("the service did not start again: %+v", st)
+			}
+		})
+	}
+}
+
+// TestRunExit: the process of Run stops later. One Status gives its error.
+func TestRunExit(t *testing.T) {
+	e := newEnv(t)
+	if err := e.b.Run(ctx, testStrategy, spec.Winws); err != nil {
+		t.Fatal(err)
+	}
+	r, _ := e.b.liveRun()
+	e.last.code = 5
+	if err := e.last.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	<-r.Done()
+	st, _ := e.b.Status(ctx)
+	if st.Running != "" || !strings.Contains(st.RunExit, "winws.exe stopped with code 0x00000005") {
+		t.Fatalf("got %+v", st)
+	}
+	if st, _ := e.b.Status(ctx); st.RunExit != "" {
+		t.Errorf("a second Status: %q", st.RunExit)
+	}
+}
+
+// TestRunNotSaved: user\config.json cannot change. The engine runs, and Run
+// gives the warning SelectionNotSaved.
+func TestRunNotSaved(t *testing.T) {
+	e := newEnv(t)
+	if err := e.b.Run(ctx, testStrategy, spec.Winws); err != nil {
+		t.Fatal(err)
+	}
+	path := e.l.ConfigPath()
+	if err := os.Chmod(path, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o600) })
+	if k := msgKey(e.b.Run(ctx, testStrategy, spec.Winws)); k != backend.SelectionNotSaved {
+		t.Fatalf("got %q", k)
+	}
+	if st, _ := e.b.Status(ctx); st.Running != testStrategy {
+		t.Errorf("the engine does not run: %+v", st)
+	}
+}
+
 func TestInstall(t *testing.T) {
 	e := newEnv(t)
 	if err := e.b.Install(ctx, testStrategy, spec.Winws); err != nil {
@@ -588,8 +706,8 @@ func TestInstall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Service != backend.ServiceRunning || st.Installed != testStrategy || st.Running != testStrategy ||
-		st.Divert != backend.ServiceRunning || !st.BypassRunning {
+	if st.Service != backend.ServiceRunning || st.Installed != testStrategy || st.InstalledEngine != spec.Winws ||
+		st.Running != testStrategy || st.Divert != backend.ServiceRunning || !st.BypassRunning {
 		t.Fatalf("status: %+v", st)
 	}
 	if list, err := e.b.ForeignEngines(ctx); err != nil || len(list) != 0 {
@@ -624,6 +742,126 @@ func TestInstall(t *testing.T) {
 	}
 }
 
+// TestStatusOutdated: Status compares the service with the plan of its
+// strategy and engine and the settings of now.
+func TestStatusOutdated(t *testing.T) {
+	e := newEnv(t)
+	outdated := func() string {
+		t.Helper()
+		st, err := e.b.Status(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.Outdated
+	}
+	if err := e.b.Install(ctx, testStrategy, spec.Winws); err != nil {
+		t.Fatal(err)
+	}
+	if got := outdated(); got != "" {
+		t.Fatalf("new service: %q", got)
+	}
+	// The engine of the settings is for the next action: it does not make
+	// the service outdated.
+	s, _ := e.b.LoadSettings(ctx)
+	s.Engine = spec.Winws2
+	if err := e.b.SaveSettings(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	if got := outdated(); got != "" {
+		t.Errorf("other engine in the settings: %q", got)
+	}
+	s.GameFilter = backend.GameFilterAll
+	if err := e.b.SaveSettings(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	if got := outdated(); got != backend.OutdatedArgv {
+		t.Errorf("other Game Filter: %q", got)
+	}
+	s.GameFilter = backend.GameFilterDisabled
+	if err := e.b.SaveSettings(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	if got := outdated(); got != "" {
+		t.Errorf("Game Filter back: %q", got)
+	}
+	e.h.mu.Lock()
+	svc := e.h.svcs[service.Name]
+	svc.rec.ImagePath += " --new"
+	e.h.mu.Unlock()
+	if got := outdated(); got != backend.OutdatedEdited {
+		t.Errorf("edited ImagePath: %q", got)
+	}
+	e.h.mu.Lock()
+	svc.rec.Strategy = "flowseal-z1/no such strategy"
+	e.h.mu.Unlock()
+	if got := outdated(); got != backend.OutdatedBuild {
+		t.Errorf("unknown strategy: %q", got)
+	}
+	e.h.mu.Lock()
+	svc.rec.Strategy = ""
+	e.h.mu.Unlock()
+	if got := outdated(); got != "" {
+		t.Errorf("service of an other program: %q", got)
+	}
+}
+
+// TestStatusEngineMissing: with no exe of the service engine in bin, Status
+// tells the exe and not an outdated service.
+func TestStatusEngineMissing(t *testing.T) {
+	e := newEnv(t)
+	if err := e.b.Install(ctx, testStrategy, spec.Winws); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.b.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// The service must use the new bin: else it is the service of an other
+	// folder.
+	bin := t.TempDir()
+	svc := e.h.svcs[service.Name]
+	svc.rec.ImagePath = strings.Replace(svc.rec.ImagePath, e.b.l.Bin, bin, 1)
+	e.b.l.Bin = bin
+	st, err := e.b.Status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.EngineMissing != "winws.exe" || st.Outdated != "" {
+		t.Errorf("got EngineMissing %q, Outdated %q", st.EngineMissing, st.Outdated)
+	}
+}
+
+// TestStartServiceEngine: for a stopped service with the exe in bin of this
+// zapman and no exe there, Status tells the exe and StartService gives the
+// message of CheckEngine. A service with the exe in an other folder has no
+// EngineMissing and starts with no check of bin.
+func TestStartServiceEngine(t *testing.T) {
+	bin := t.TempDir()
+	for _, c := range []struct {
+		name, imagePath, key, missing string
+	}{
+		{"local", `"` + strings.ToUpper(bin) + `\.\winws.exe" --wf-tcp=80`, "EngineNoWinws", "winws.exe"},
+		{"foreign", `"C:\zapret\bin\winws.exe" --wf-tcp=80`, "", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.b.l.Bin = bin
+			rec := service.Record{ImagePath: c.imagePath}
+			e.h.svcs[service.Name] = &fakeSvc{st: service.ServiceStatus{State: service.Stopped}, rec: rec}
+			st, err := e.b.Status(ctx)
+			if err != nil || st.EngineMissing != c.missing {
+				t.Fatalf("status: EngineMissing %q, %v", st.EngineMissing, err)
+			}
+			err = e.b.StartService(ctx)
+			if k := msgKey(err); k != c.key || (c.key == "" && err != nil) {
+				t.Fatalf("got %v", err)
+			}
+			if st, _ := e.h.Query(service.Name); (st.State == service.Running) != (c.key == "") {
+				t.Errorf("state %v", st.State)
+			}
+		})
+	}
+}
+
 func TestSuspendRestore(t *testing.T) {
 	e := newEnv(t)
 	snap, err := e.b.SuspendService(ctx)
@@ -633,11 +871,11 @@ func TestSuspendRestore(t *testing.T) {
 	if err := e.b.RestoreService(ctx, snap); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.b.Install(ctx, testStrategy, spec.Winws2); err != nil {
+	if err := e.b.Install(ctx, testStrategy, spec.Winws); err != nil {
 		t.Fatal(err)
 	}
 	snap, err = e.b.SuspendService(ctx)
-	if err != nil || !snap.Installed || snap.Strategy != testStrategy || snap.Engine != spec.Winws2 || !snap.Running {
+	if err != nil || !snap.Installed || snap.Strategy != testStrategy || snap.Engine != spec.Winws || !snap.Running {
 		t.Fatalf("got %+v, %v", snap, err)
 	}
 	if st, _ := e.b.Status(ctx); st.HasService() {
@@ -647,8 +885,50 @@ func TestSuspendRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	st, _ := e.b.Status(ctx)
-	if st.Service != backend.ServiceRunning || st.Installed != testStrategy || st.BypassName != "winws2.exe" {
+	if st.Service != backend.ServiceRunning || st.Installed != testStrategy || st.BypassName != "winws.exe" {
 		t.Errorf("after restore: %+v", st)
+	}
+}
+
+// TestSuspendRemoveFails: Remove fails on a driver after the service is
+// gone. SuspendService makes the service again and gives the error.
+func TestSuspendRemoveFails(t *testing.T) {
+	e := newEnv(t)
+	if err := e.b.Install(ctx, testStrategy, spec.Winws); err != nil {
+		t.Fatal(err)
+	}
+	e.h.deleteErr = map[string]error{service.DriverServices[0]: errors.New("driver is locked")}
+	snap, err := e.b.SuspendService(ctx)
+	if err == nil || !strings.Contains(err.Error(), "driver is locked") || snap.Installed {
+		t.Fatalf("got %+v, %v", snap, err)
+	}
+	st, _ := e.b.Status(ctx)
+	if st.Service != backend.ServiceRunning || st.Installed != testStrategy {
+		t.Errorf("the service is not back: %+v", st)
+	}
+}
+
+// TestSuspendRestoreFails: Remove fails after the service is gone, and the
+// service does not start again. SuspendService gives the snapshot with the
+// error: a restore later makes the service again.
+func TestSuspendRestoreFails(t *testing.T) {
+	e := newEnv(t)
+	if err := e.b.Install(ctx, testStrategy, spec.Winws); err != nil {
+		t.Fatal(err)
+	}
+	e.h.deleteErr = map[string]error{service.DriverServices[0]: errors.New("driver is locked")}
+	e.h.startErr = errors.New("access is denied")
+	snap, err := e.b.SuspendService(ctx)
+	if err == nil || !snap.Installed || snap.Strategy != testStrategy {
+		t.Fatalf("got %+v, %v", snap, err)
+	}
+	e.h.startErr = nil
+	if err := e.b.RestoreService(ctx, snap); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := e.b.Status(ctx)
+	if st.Service != backend.ServiceRunning || st.Installed != testStrategy {
+		t.Errorf("the service is not back: %+v", st)
 	}
 }
 
@@ -687,7 +967,7 @@ func TestSuspendRestoreForeign(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := e.h.svcs[service.Name]
-	if s == nil || s.cfg != cfg || !reflect.DeepEqual(s.rec, rec) || s.st.State != service.Stopped {
+	if s == nil || !reflect.DeepEqual(s.cfg, cfg) || !reflect.DeepEqual(s.rec, rec) || s.st.State != service.Stopped {
 		t.Fatalf("after restore: %+v", s)
 	}
 	if err := e.b.RestoreService(ctx, backend.ServiceSnapshot{Installed: true}); err == nil {
@@ -722,7 +1002,7 @@ func TestFakes(t *testing.T) {
 	// No user files: the dialog shows the defaults of catalog.json and
 	// does not make the files.
 	if !slices.Contains(c.Files, "stun.bin") ||
-		c.Discord != "quic_initial_rutube_ru.bin" || c.DiscordState != backend.FakeMatched ||
+		c.Discord != "quic_initial_steamcommunity_com.bin" || c.DiscordState != backend.FakeMatched ||
 		c.Game != "quic_initial_4pda_to.bin" || c.GameState != backend.FakeMatched {
 		t.Fatalf("got %+v", c)
 	}
@@ -778,7 +1058,7 @@ func TestRunMakesActiveFakes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := os.ReadFile(filepath.Join(e.l.Strategies, "fakes", "quic_initial_rutube_ru.bin"))
+	want, err := os.ReadFile(filepath.Join(e.l.Strategies, "fakes", "quic_initial_steamcommunity_com.bin"))
 	if err != nil || !bytes.Equal(got, want) {
 		t.Errorf("ACTIVE_DISCORD_UDP.bin is not the default: %v", err)
 	}
@@ -843,23 +1123,30 @@ func TestNotWired(t *testing.T) {
 		"OpenHosts":     e.b.OpenHosts(ctx),
 		"RunDiagAction": e.b.RunDiagAction(ctx, backend.DiagItem{}),
 		"RunTests":      e.b.RunTests(ctx, backend.TestRequest{}, nil),
+		"InstallUpdate": e.b.InstallUpdate(ctx, "x"),
 	} {
 		if msgKey(err) != "NotWired" {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	e.b.SetTools(stubTools{})
-	if v, err := e.b.LatestVersion(ctx); err != nil || v != "v1" {
-		t.Errorf("SetTools: %q, %v", v, err)
+	if err := e.b.Reboot(ctx); err != nil {
+		t.Errorf("SetTools: %v", err)
 	}
 	if _, err := e.b.Diagnostics(ctx); msgKey(err) != "NotWired" {
 		t.Errorf("embedded NotWired: %v", err)
+	}
+	if _, err := e.b.LatestRelease(ctx); msgKey(err) != "NotWired" {
+		t.Errorf("LatestRelease: %v", err)
+	}
+	if _, err := e.b.DownloadUpdate(ctx, backend.Release{}, nil); msgKey(err) != "NotWired" {
+		t.Errorf("DownloadUpdate: %v", err)
 	}
 }
 
 type stubTools struct{ NotWired }
 
-func (stubTools) LatestVersion(context.Context) (string, error) { return "v1", nil }
+func (stubTools) Reboot(context.Context) error { return nil }
 
 // fileTools records the paths of OpenFile.
 type fileTools struct {
@@ -905,5 +1192,52 @@ func TestStateText(t *testing.T) {
 	}
 	if stateText(false, service.Running) != "" {
 		t.Error("not installed")
+	}
+}
+
+func TestRunUpdaterSky(t *testing.T) {
+	e := newEnv(t)
+	game := t.TempDir()
+	exe := ""
+	e.b.findExe = func(name string) (string, error) {
+		if name != "Sky.exe" {
+			t.Errorf("findExe(%q)", name)
+		}
+		return exe, nil
+	}
+	if added, err := e.b.RunUpdater(ctx, "sky"); added != nil || err != nil {
+		t.Fatal("no game:", added, err)
+	}
+	list := filepath.Join(e.l.User, "ipset-sky.txt")
+	if _, err := os.Stat(list); !os.IsNotExist(err) {
+		t.Fatal("the list is made with no game:", err)
+	}
+	// 129.146.114.93 is in the stock list.
+	exe = filepath.Join(game, "Sky.exe")
+	log := filepath.Join(game, "Sky.log")
+	data := "Connecting to server: [203.0.113.2:5100]\nConnected to game server: [129.146.114.93:6000]\n"
+	if err := os.WriteFile(log, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	added, err := e.b.RunUpdater(ctx, "sky")
+	if err != nil || !slices.Equal(added, []string{"203.0.113.2/32"}) {
+		t.Fatal(added, err)
+	}
+	b, err := os.ReadFile(list)
+	if err != nil || !strings.Contains(string(b), "203.0.113.113/32") || !strings.HasSuffix(string(b), "203.0.113.2/32\r\n") {
+		t.Fatalf("list %q, %v", b, err)
+	}
+	// The same log: the list does not change, also when the user edits it.
+	if err := os.WriteFile(list, []byte("# empty\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if added, err := e.b.RunUpdater(ctx, "sky"); added != nil || err != nil {
+		t.Fatal("same log:", added, err)
+	}
+	if _, err := e.b.RunUpdater(ctx, "nope"); err == nil {
+		t.Error("unknown game: no error")
+	}
+	if _, err := e.b.RunUpdater(ctx, "photon"); err == nil {
+		t.Error("game with no updater: no error")
 	}
 }

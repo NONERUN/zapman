@@ -1,0 +1,185 @@
+{
+  "$schema": "../schema/strategy.json",
+  "spec": 2,
+  "upstream": "2.0.0-rc2",
+  "rev": 1,
+  "dialect": "lua",
+  "rules": [
+    {
+      "target": { "udp": ["443"], "lists": ["general"], "exclude": ["exclude-hosts", "exclude-ips"] },
+      "lua": [
+        {
+          "payload": ["quic_initial"],
+          "calls": [
+            { "fn": "fake", "args": { "blob": "cat:fakes/quic_initial_rutube_ru.bin", "repeats": 5 } },
+            { "fn": "quic_upgrade" }
+          ]
+        }
+      ]
+    },
+    {
+      "target": "discord-voice",
+      "lua": [
+        {
+          "payload": ["discord_ip_discovery", "stun"],
+          "calls": [{ "fn": "fake", "args": { "blob": "active:DISCORD_UDP", "repeats": 5 } }]
+        }
+      ]
+    },
+    {
+      "target": { "tcp": ["2053", "2083", "2087", "2096", "8443"], "domains": ["discord.media"] },
+      "lua": [
+        {
+          "payload": ["tls_client_hello"],
+          "calls": [
+            {
+              "fn": "fake",
+              "args": { "blob": "cat:fakes/tls_clienthello_www_google_com.bin", "repeats": 7, "tcp_ts": -600000 }
+            },
+            {
+              "fn": "multisplit",
+              "args": { "pos": "1", "seqovl": 681, "seqovl_pattern": "cat:fakes/tls_clienthello_www_google_com.bin" }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target": { "tcp": ["443"], "lists": ["google"] },
+      "lua": [
+        {
+          "payload": ["tls_client_hello"],
+          "calls": [
+            {
+              "fn": "fake",
+              "args": {
+                "blob": "builtin:fake_default_tls",
+                "repeats": 4,
+                "tcp_ts": -600000,
+                "tls_mod": "rnd,dupsid,sni=www.google.com"
+              }
+            },
+            { "fn": "hostfakesplit", "args": { "host": "www.google.com", "tcp_ts": -600000 } },
+            { "fn": "multidisorder", "args": { "pos": "1,midsld" } }
+          ]
+        }
+      ]
+    },
+    {
+      "target": "web-general",
+      "lua": [
+        {
+          "payload": ["tls_client_hello"],
+          "calls": [
+            {
+              "fn": "fake",
+              "args": { "blob": "cat:fakes/tls_clienthello_sochi_park.bin", "repeats": 5, "tcp_ts": -600000 }
+            },
+            { "fn": "fake", "args": { "blob": "cat:fakes/stun2.bin", "repeats": 5, "tcp_ts": -600000 } },
+            { "fn": "hostfakesplit", "args": { "host": "mail.ru", "repeats": 5, "tcp_ts": -600000 } }
+          ]
+        },
+        {
+          "payload": ["http_req"],
+          "calls": [
+            {
+              "fn": "fake",
+              "args": { "blob": "cat:fakes/tls_clienthello_sochi_park.bin", "repeats": 5, "tcp_ts": -600000 }
+            },
+            { "fn": "hostfakesplit", "args": { "host": "mail.ru", "repeats": 5, "tcp_ts": -600000 } }
+          ]
+        }
+      ]
+    },
+    {
+      "target": { "udp": ["443"], "lists": ["ipset-all"], "exclude": ["exclude-hosts", "exclude-ips"] },
+      "lua": [
+        {
+          "payload": ["quic_initial"],
+          "calls": [{ "fn": "fake", "args": { "blob": "cat:fakes/quic_initial_www_google_com.bin", "repeats": 11 } }]
+        }
+      ]
+    },
+    {
+      "target": "web-ipset",
+      "lua": [
+        {
+          "payload": ["tls_client_hello"],
+          "calls": [
+            {
+              "fn": "fake",
+              "args": { "blob": "cat:fakes/tls_clienthello_sochi_park.bin", "repeats": 5, "tcp_ts": -600000 }
+            },
+            { "fn": "fake", "args": { "blob": "cat:fakes/stun2.bin", "repeats": 5, "tcp_ts": -600000 } },
+            { "fn": "hostfakesplit", "args": { "host": "mail.ru", "repeats": 5, "tcp_ts": -600000 } }
+          ]
+        },
+        {
+          "payload": ["http_req"],
+          "calls": [
+            {
+              "fn": "fake",
+              "args": { "blob": "cat:fakes/tls_clienthello_sochi_park.bin", "repeats": 5, "tcp_ts": -600000 }
+            },
+            { "fn": "hostfakesplit", "args": { "host": "mail.ru", "repeats": 5, "tcp_ts": -600000 } }
+          ]
+        }
+      ]
+    },
+    {
+      "target": { "tcp": ["$gameFilter"], "lists": ["ipset-all"], "exclude": ["exclude-ips"] },
+      "lua": [
+        {
+          "payload": ["tls_client_hello"],
+          "outRange": "-n4",
+          "calls": [
+            {
+              "fn": "fake",
+              "args": { "blob": "cat:fakes/tls_clienthello_sochi_park.bin", "repeats": 5, "tcp_ts": -600000 }
+            },
+            { "fn": "fake", "args": { "blob": "cat:fakes/stun2.bin", "repeats": 5, "tcp_ts": -600000 } },
+            { "fn": "hostfakesplit", "args": { "host": "mail.ru", "repeats": 5, "tcp_ts": -600000 } }
+          ]
+        },
+        {
+          "payload": ["http_req"],
+          "calls": [
+            {
+              "fn": "fake",
+              "args": { "blob": "cat:fakes/tls_clienthello_sochi_park.bin", "repeats": 5, "tcp_ts": -600000 }
+            },
+            { "fn": "hostfakesplit", "args": { "host": "mail.ru", "repeats": 5, "tcp_ts": -600000 } }
+          ]
+        },
+        {
+          "payload": ["unknown"],
+          "calls": [
+            {
+              "fn": "fake",
+              "args": {
+                "blob": "cat:fakes/tls_clienthello_sochi_park.bin",
+                "payload": ["all"],
+                "repeats": 5,
+                "tcp_ts": -600000
+              }
+            },
+            {
+              "fn": "fake",
+              "args": { "blob": "cat:fakes/stun2.bin", "payload": ["all"], "repeats": 5, "tcp_ts": -600000 }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target": { "udp": ["$gameFilter"], "lists": ["ipset-all"], "exclude": ["exclude-ips"] },
+      "lua": [
+        {
+          "payload": ["all"],
+          "outRange": "-n4",
+          "calls": [{ "fn": "fake", "args": { "blob": "active:GAME_UDP", "payload": ["all"], "repeats": 10 } }]
+        }
+      ]
+    }
+  ]
+}

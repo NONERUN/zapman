@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -41,17 +42,6 @@ func TestTrayTooltip(t *testing.T) {
 	}
 }
 
-func TestTestStep(t *testing.T) {
-	if n, m, ok := testStep("[3/7] general"); !ok || n != 3 || m != 7 {
-		t.Errorf("got %d %d %v", n, m, ok)
-	}
-	for _, s := range []string{"general", "[1/0]", "[a/2]"} {
-		if _, _, ok := testStep(s); ok {
-			t.Errorf("testStep(%q) is a step", s)
-		}
-	}
-}
-
 func TestJournalLimit(t *testing.T) {
 	var j journal
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
@@ -79,11 +69,16 @@ func TestStatusLabelsBanner(t *testing.T) {
 		{"none", backend.Status{DivertSys: true}, true, "", i18n.T(en, "BannerNoService")},
 		{"pending", backend.Status{Divert: backend.ServiceStopPending}, true, "x", i18n.T(en, "BannerStopPending")},
 		{"last error", backend.Status{DivertSys: true}, true, "x", i18n.T(en, "BannerLastError")},
+		{"last error, live", backend.Status{DivertSys: true, BypassRunning: true, Service: backend.ServiceRunning, Installed: "a"}, true, "x", i18n.T(en, "BannerLastErrorLive")},
 		{"no sys", backend.Status{}, false, "", i18n.T(en, "BannerNoSys")},
 		{"two engines", backend.Status{DivertSys: true, BypassRunning: true, BypassExes: []string{"winws.exe", "winws2.exe"}}, false, "", i18n.T(en, "BannerTwoEngines")},
 		{"no strategies", backend.Status{DivertSys: true}, false, "", i18n.T(en, "BannerNoStrategies")},
 		{"mismatch", backend.Status{DivertSys: true, Service: backend.ServiceStopped, Installed: "a", BypassName: "winws.exe"}, true, "", i18n.T(en, "BannerMismatch", "winws.exe")}, //nolint:gosec // G101: test data, not a credential.
 		{"orphan", backend.Status{DivertSys: true, BypassRunning: true}, true, "", i18n.T(en, "BannerOrphan")},
+		{"outdated", backend.Status{DivertSys: true, BypassRunning: true, Service: backend.ServiceRunning, Installed: "a", Outdated: backend.OutdatedArgv}, true, "", i18n.T(en, "BannerOutdated", i18n.T(en, "OutdatedArgv"))},
+		{"outdated, no service", backend.Status{DivertSys: true, BypassRunning: true, Outdated: backend.OutdatedArgv}, true, "", i18n.T(en, "BannerOrphan")},
+		{"no engine", backend.Status{DivertSys: true, Service: backend.ServiceStopped, Installed: "a", EngineMissing: "winws2.exe"}, true, "", i18n.T(en, "BannerNoEngine", "winws2.exe")},
+		{"no engine, live", backend.Status{DivertSys: true, BypassRunning: true, Service: backend.ServiceRunning, Installed: "a", EngineMissing: "winws2.exe"}, true, "", i18n.T(en, "BannerNoEngineLive", "winws2.exe")},
 		{"ok", backend.Status{DivertSys: true, BypassRunning: true, Service: backend.ServiceRunning, Installed: "a"}, true, "", ""},
 	}
 	for _, c := range cases {
@@ -107,6 +102,42 @@ func TestStatusLabelsBanner(t *testing.T) {
 	}
 	if b := statusLabels(en, backend.Status{Service: backend.ServiceRunning}, true, "").Banner; b.Text != i18n.T(en, "BannerNoSys") || b.Fg != bannerYellowFg {
 		t.Errorf("no sys, live: %+v", b)
+	}
+	// A failed action is red when the bypass does not work and yellow when
+	// the bypass works, as the icon.
+	if b := statusLabels(en, backend.Status{DivertSys: true}, true, "x").Banner; b.Fg != bannerRedFg {
+		t.Errorf("last error, off: %+v", b)
+	}
+	if b := statusLabels(en, backend.Status{DivertSys: true, Service: backend.ServiceRunning}, true, "x").Banner; b.Fg != bannerYellowFg {
+		t.Errorf("last error, live: %+v", b)
+	}
+	// Missing engine files of the service: red when the bypass does not work,
+	// yellow when it works.
+	if b := statusLabels(en, backend.Status{DivertSys: true, Service: backend.ServiceStopped, Installed: "a", EngineMissing: "winws.exe"}, true, "").Banner; b.Fg != bannerRedFg {
+		t.Errorf("no engine, off: %+v", b)
+	}
+	if b := statusLabels(en, backend.Status{DivertSys: true, BypassRunning: true, Service: backend.ServiceStopped, Installed: "a", EngineMissing: "winws.exe"}, true, "").Banner; b.Text != i18n.T(en, "BannerNoEngine", "winws.exe") || b.Fg != bannerYellowFg {
+		t.Errorf("no engine, Run: %+v", b)
+	}
+}
+
+func TestStatusLinesOutdated(t *testing.T) {
+	st := backend.Status{Service: backend.ServiceRunning, Installed: "a", Outdated: backend.OutdatedEdited}
+	want := i18n.T(i18n.RU, "StatusLineOutdated", i18n.T(i18n.RU, "OutdatedEdited"))
+	if !slices.Contains(statusLines(i18n.RU, backend.Version{}, st, "", ""), want) {
+		t.Errorf("no line %q", want)
+	}
+	st.Outdated, st.EngineMissing = "", "winws.exe"
+	if want := i18n.T(i18n.RU, "StatusLineNoEngine", "winws.exe"); !slices.Contains(statusLines(i18n.RU, backend.Version{}, st, "", ""), want) {
+		t.Errorf("no line %q", want)
+	}
+	for _, l := range statusLines(i18n.RU, backend.Version{}, st, "", "") {
+		if strings.Contains(l, "устарела") {
+			t.Errorf("line %q for a current service", l)
+		}
+	}
+	if got := outdatedText(i18n.EN, "new"); got != "new" {
+		t.Errorf("unknown reason = %q", got)
 	}
 }
 
@@ -190,6 +221,18 @@ func TestIconOf(t *testing.T) {
 		{"two engines", with(func(s *backend.Status) { s.BypassRunning, s.BypassExes = true, []string{"winws.exe", "winws2.exe"} }), true, "", IconWarn, "AlertTwoEngines"},
 		{"no strategies, live", svcRuns, false, "", IconWarn, "AlertNoStrategies"},
 		{"no strategies, off", ok, false, "", IconWarn, "AlertNoStrategies"},
+		{"outdated", with(func(s *backend.Status) {
+			s.Service, s.Installed, s.Outdated = backend.ServiceRunning, "a", backend.OutdatedVersion
+		}), true, "", IconWarn, "AlertOutdated"},
+		{"no engine, off", with(func(s *backend.Status) {
+			s.Service, s.Installed, s.EngineMissing = backend.ServiceStopped, "a", "winws.exe"
+		}), true, "", IconError, "AlertNoEngine"},
+		{"no engine, live", with(func(s *backend.Status) {
+			s.Service, s.Installed, s.EngineMissing = backend.ServiceRunning, "a", "winws.exe"
+		}), true, "", IconWarn, "AlertNoEngine"},
+		{"outdated, last error", with(func(s *backend.Status) {
+			s.Service, s.Installed, s.Outdated = backend.ServiceStopped, "a", backend.OutdatedVersion
+		}), true, "x", IconError, "AlertLastError"},
 	} {
 		got, alert := iconOf(c.st, c.strats, c.lastErr)
 		if got != c.want || alert != c.alert {
@@ -227,7 +270,7 @@ func TestTrayView(t *testing.T) {
 func TestTrayTooltipAlerts(t *testing.T) {
 	st := backend.Status{BypassRunning: true, BypassName: "winws2.exe", Service: backend.ServiceStopPending, Running: "general (ALT11 Photon)"} //nolint:gosec // G101: test data, not a credential.
 	for _, lang := range []string{i18n.EN, i18n.RU} {
-		for _, key := range []string{"AlertStopPending", "AlertLastError", "AlertNoSys", "AlertTwoEngines", "AlertNoStrategies"} {
+		for _, key := range []string{"AlertStopPending", "AlertLastError", "AlertNoSys", "AlertTwoEngines", "AlertNoStrategies", "AlertOutdated", "AlertNoEngine"} {
 			v := trayView(lang, st, key)
 			if !strings.HasPrefix(v.Tooltip, v.Alert+"\n") {
 				t.Errorf("%s %s: tooltip %q", lang, key, v.Tooltip)

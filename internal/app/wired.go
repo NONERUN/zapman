@@ -41,6 +41,9 @@ type wired struct {
 	diag func() *diag.Checker
 	// tester gives the tests for the folder, the catalog and the config.
 	tester func(l engine.Layout, cat *spec.Catalog, cfg config.Config) testRunner
+	// installer runs the update program exe for the zapman folder root and
+	// waits until it ends.
+	installer func(exe, root string) error
 }
 
 var _ Tools = (*wired)(nil)
@@ -49,13 +52,14 @@ var _ Tools = (*wired)(nil)
 // b.SetTools.
 func NewTools(b *Backend) Tools {
 	return &wired{
-		b:       b,
-		run:     command.Run,
-		web:     &web.Client{},
-		hosts:   web.HostsPath,
-		notepad: web.OpenNotepad,
-		diag:    func() *diag.Checker { return diag.New(b.l.Root, b.l.Bin) },
-		tester:  newTester,
+		b:         b,
+		run:       command.Run,
+		web:       &web.Client{},
+		hosts:     web.HostsPath,
+		notepad:   web.OpenNotepad,
+		diag:      func() *diag.Checker { return diag.New(b.l.Root, b.l.Bin) },
+		tester:    newTester,
+		installer: runInstaller,
 	}
 }
 
@@ -118,16 +122,6 @@ func (w *wired) OpenHosts(context.Context) error { return w.notepad(w.hosts()) }
 // OpenFile implements Tools.
 func (w *wired) OpenFile(_ context.Context, path string) error { return w.notepad(path) }
 
-// LatestVersion implements Tools. An answer with no version tag gives ""
-// and no error; the GUI tells that the check failed.
-func (w *wired) LatestVersion(ctx context.Context) (string, error) {
-	v, err := w.web.LatestVersion(ctx)
-	if errors.Is(err, web.ErrNoVersion) {
-		return "", nil
-	}
-	return v, err
-}
-
 // Diagnostics implements Tools.
 func (w *wired) Diagnostics(ctx context.Context) ([]backend.DiagItem, error) {
 	items, err := w.diag().Report(ctx)
@@ -182,15 +176,17 @@ func (w *wired) RunTests(ctx context.Context, req backend.TestRequest, sink back
 	b.mu.Lock()
 	runEngine := b.runEngine
 	b.mu.Unlock()
-	snap, err := b.suspend()
-	if err != nil {
-		return err
-	}
+	// suspend can stop the process of Run and then fail: start it again
+	// also then.
 	if runName != "" {
 		defer func() { err = errors.Join(err, b.restart(bg, runName, runEngine)) }()
 	}
+	snap, err := b.suspend()
 	if s, ok := snap.Data.(service.Snapshot); ok && snap.Installed {
 		defer func() { err = errors.Join(err, b.restore(&s)) }()
+	}
+	if err != nil {
+		return err
 	}
 	// Stop the process of Run also when no service was there.
 	if err := b.stopRun(); err != nil {
@@ -268,6 +264,10 @@ func (b *Backend) restart(ctx context.Context, name string, e spec.Engine) error
 type testSink struct{ s backend.TestSink }
 
 func (t testSink) Line(text string) { t.s.Line(text) }
+
+func (t testSink) Progress(p stratest.Progress) {
+	t.s.Progress(backend.TestProgress{Strategy: p.Strategy, N: p.N, Of: p.Of, Done: p.Done, Steps: p.Steps})
+}
 
 func (t testSink) Strategy(r stratest.Result) {
 	out := backend.TestResult{Name: r.Name, Kind: r.Kind, Error: r.Error}

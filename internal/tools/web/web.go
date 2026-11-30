@@ -1,26 +1,27 @@
 // Package web gets the files of the zapman repository from GitHub: the
-// latest version tag, the IPSet list and the hosts template. It is the port
+// latest release, the IPSet list and the hosts template. It is the port
 // of the web functions of Tools.ps1. The URLs are fields of Client, so the
 // tests can use an httptest server.
 package web
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
 // The URLs of the PowerShell version.
 const (
-	TagsURL     = "https://api.github.com/repos/NONERUN/zapman/tags?per_page=30"
-	ReleasesURL = "https://github.com/NONERUN/zapman/releases/latest"
-	IPSetURL    = "https://raw.githubusercontent.com/NONERUN/zapman/refs/heads/main/.service/ipset-service.txt"
-	HostsURL    = "https://raw.githubusercontent.com/NONERUN/zapman/refs/heads/main/.service/hosts"
+	IPSetURL = "https://raw.githubusercontent.com/NONERUN/zapman/refs/heads/main/.service/ipset-service.txt"
+	HostsURL = "https://raw.githubusercontent.com/NONERUN/zapman/refs/heads/main/.service/hosts"
 )
 
 // UserAgent is the User-Agent of all downloads of the product.
@@ -52,7 +53,10 @@ type Progress func(done, total int64)
 type Client struct {
 	HTTP *http.Client
 	// The URLs; an empty URL is the constant of the same name.
-	TagsURL, IPSetURL, HostsURL string
+	IPSetURL, HostsURL string
+	// LatestReleaseURL and ReleaseDownloadURL are the URLs of the update;
+	// an empty URL is the constant of the same name.
+	LatestReleaseURL, ReleaseDownloadURL string
 	// Nonce gives the value of the "t" query parameter of the hosts URL, so
 	// that a cache does not give an old file. Nil is the current time in
 	// nanoseconds.
@@ -145,7 +149,9 @@ func ctxErr(ctx context.Context, err error) error {
 // DownloadIPSet downloads the IPSet list of the repository to dst (in the
 // zapman layout, user\ipset-all.txt). It makes the folder of dst. It
 // writes a temporary file in the same folder and then renames it, so dst
-// is the old file or the full new file, never a part.
+// is the old file or the full new file, never a part. Each line must be an
+// IP address or a prefix (checkIPSet), so an HTML page or a cut file does
+// not replace the list.
 func (c *Client) DownloadIPSet(ctx context.Context, dst string, p Progress) error {
 	ctx, cancel := context.WithTimeout(ctx, DownloadTimeout)
 	defer cancel()
@@ -156,7 +162,34 @@ func (c *Client) DownloadIPSet(ctx context.Context, dst string, p Progress) erro
 	if len(body) == 0 {
 		return ErrEmpty
 	}
+	if err := checkIPSet(body); err != nil {
+		return err
+	}
 	return WriteFileAtomic(dst, body)
+}
+
+// checkIPSet gives an error when a line of the list is not an IP address or
+// a prefix (1.2.3.0/24). It ignores empty lines and lines that start with #.
+func checkIPSet(body []byte) error {
+	body = bytes.TrimPrefix(body, []byte("\xef\xbb\xbf"))
+	n := 0
+	for i, line := range strings.Split(string(body), "\n") {
+		s := strings.TrimSpace(line)
+		if s == "" || strings.HasPrefix(s, "#") {
+			continue
+		}
+		n++
+		if _, err := netip.ParsePrefix(s); err == nil {
+			continue
+		}
+		if _, err := netip.ParseAddr(s); err != nil {
+			return fmt.Errorf("the downloaded ipset: line %d is not an IP address or a prefix: %q", i+1, s)
+		}
+	}
+	if n == 0 {
+		return errors.New("the downloaded ipset has no IP addresses")
+	}
+	return nil
 }
 
 // WriteFileAtomic writes data to a temporary file in the folder of path and

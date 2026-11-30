@@ -46,6 +46,16 @@ type fakeHost struct {
 	// goneOnStop: Stop of this service deletes it, as the WinDivert driver
 	// does when it unloads.
 	goneOnStop string
+	// killFails: KillEngines gives an error.
+	killFails bool
+	// deleteFails: Delete gives an error and does not delete.
+	deleteFails bool
+	// startErr: Start gives this error. With startErrCode != 0 the process
+	// stopped with this code; else the status does not change.
+	startErr     error
+	startErrCode uint32
+	// startPending: Start leaves the service in StartPending.
+	startPending bool
 }
 
 func newFake() *fakeHost {
@@ -117,6 +127,9 @@ func (h *fakeHost) Delete(name string) error {
 	if err != nil {
 		return err
 	}
+	if h.deleteFails {
+		return errors.New("access denied")
+	}
 	if s.gone < 0 {
 		s.gone = 2
 	}
@@ -129,12 +142,25 @@ func (h *fakeHost) Start(name string) error {
 	if err != nil {
 		return err
 	}
+	if s.gone >= 0 {
+		return errors.New("ERROR_SERVICE_MARKED_FOR_DELETE")
+	}
+	if h.startErr != nil {
+		if h.startErrCode != 0 {
+			s.status = ServiceStatus{State: Stopped, ExitCode: h.startErrCode}
+		}
+		return h.startErr
+	}
 	code := uint32(0)
 	if len(h.startCodes) > 0 {
 		code, h.startCodes = h.startCodes[0], h.startCodes[1:]
 	}
 	if code != 0 {
 		s.status = ServiceStatus{State: Stopped, ExitCode: code}
+		return nil
+	}
+	if h.startPending {
+		s.status.State = StartPending
 		return nil
 	}
 	s.status = ServiceStatus{State: Running}
@@ -146,6 +172,9 @@ func (h *fakeHost) Stop(name string) error {
 	s, err := h.get(name)
 	if err != nil {
 		return err
+	}
+	if s.status.State == StartPending {
+		return errors.New("ERROR_SERVICE_CANNOT_ACCEPT_CTRL")
 	}
 	s.status.State = Stopped
 	if name == h.goneOnStop {
@@ -193,6 +222,13 @@ func (h *fakeHost) TCPEnableTimestamps() error {
 
 func (h *fakeHost) KillEngines() (int, error) {
 	h.log = append(h.log, "kill")
+	if h.killFails {
+		return 0, errors.New("access denied")
+	}
+	// The SCM stops a service when its process stops.
+	if s := h.services[Name]; s != nil && s.status.State == StartPending {
+		s.status.State = Stopped
+	}
 	n := h.engines
 	h.engines = 0
 	return n, nil
@@ -213,7 +249,7 @@ const exe = `"C:\Program Files\zapman\bin\winws.exe"`
 
 func testPlan() Plan {
 	return Plan{
-		Strategy:  "general (ALT11)",
+		Strategy:  "flowseal-z1/general (ALT11)",
 		Version:   "Flowseal 1.10.4 r3",
 		Games:     []string{"sky 2"},
 		ImagePath: exe + ` --wf-tcp=80,443 --filter-tcp=443 --dpi-desync=fake`,
@@ -239,7 +275,7 @@ func TestInstallNew(t *testing.T) {
 	if !reflect.DeepEqual(s.rec, want) {
 		t.Fatalf("record:\n got %+v\nwant %+v", s.rec, want)
 	}
-	if s.cfg != DefaultConfig() {
+	if !reflect.DeepEqual(s.cfg, DefaultConfig()) {
 		t.Errorf("config: %+v", s.cfg)
 	}
 	if want := []string{"kill", "create zapret", "write zapret", "start zapret"}; !reflect.DeepEqual(h.log, want) {
@@ -267,6 +303,33 @@ func TestInstallReplaces(t *testing.T) {
 	s := h.services[Name]
 	if s == old || s.rec.Strategy != testPlan().Strategy || s.rec.Legacy != "" {
 		t.Errorf("service: %+v", s)
+	}
+}
+
+// TestInstallKeepsOld checks that the old service runs again when the stop
+// or the delete before the new service fails.
+func TestInstallKeepsOld(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		set  func(h *fakeHost)
+	}{
+		{"kill fails", func(h *fakeHost) { h.killFails = true }},
+		{"delete fails", func(h *fakeHost) { h.deleteFails = true }},
+		{"kill fails, service gone", func(h *fakeHost) { h.killFails, h.goneOnStop = true, Name }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newFake()
+			h.add(Name, Running, oldRecord())
+			c.set(h)
+			m := newManager(h)
+			if err := m.Install(testPlan()); err == nil || !strings.Contains(err.Error(), "access denied") {
+				t.Fatalf("got %v", err)
+			}
+			s := h.services[Name]
+			if s == nil || s.status.State != Running || s.rec.ImagePath != oldRecord().ImagePath {
+				t.Fatalf("service: %+v, log %v", s, h.log)
+			}
+		})
 	}
 }
 
@@ -342,7 +405,11 @@ func TestInstallRestoreNone(t *testing.T) {
 
 // foreignConfig is the configuration of a service of an other program.
 func foreignConfig() Config {
-	return Config{DisplayName: "zapret DPI", Description: "made by service.bat", StartType: StartDemand, DelayedAutoStart: true}
+	return Config{
+		DisplayName: "zapret DPI", Description: "made by service.bat", StartType: StartDemand, DelayedAutoStart: true,
+		ErrorControl: ErrorNormal, Dependencies: []string{"WinDivert", "+NetworkProvider"}, StartName: `NT AUTHORITY\LocalService`,
+		Recovery: Recovery{Actions: []RecoveryAction{{Type: 1, Delay: 60000}}, ResetPeriod: 86400, NonCrash: true},
+	}
 }
 
 func TestInstallRestoreConfig(t *testing.T) {
@@ -355,7 +422,7 @@ func TestInstallRestoreConfig(t *testing.T) {
 		t.Fatal("no error")
 	}
 	s := h.services[Name]
-	if s == nil || s.cfg != foreignConfig() || s.rec.Legacy != "general.bat" || s.rec.ImagePath != exe+" --foreign" {
+	if s == nil || !reflect.DeepEqual(s.cfg, foreignConfig()) || s.rec.Legacy != "general.bat" || s.rec.ImagePath != exe+" --foreign" {
 		t.Fatalf("the old service is not back exactly: %+v", s)
 	}
 }
@@ -382,7 +449,7 @@ func TestSnapshotRestore(t *testing.T) {
 				t.Fatal(err)
 			}
 			s := h.services[Name]
-			if s == nil || s.cfg != foreignConfig() || !reflect.DeepEqual(s.rec, rec) || s.status.State != before {
+			if s == nil || !reflect.DeepEqual(s.cfg, foreignConfig()) || !reflect.DeepEqual(s.rec, rec) || s.status.State != before {
 				t.Fatalf("service: %+v", s)
 			}
 		})
@@ -494,6 +561,28 @@ func TestRemove(t *testing.T) {
 	}
 }
 
+func TestFreeBin(t *testing.T) {
+	h := newFake()
+	h.add(Name, Running, oldRecord())
+	h.add("WinDivert", Running, Record{})
+	h.engines = 1
+	m := newManager(h)
+	if err := m.FreeBin(); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"stop zapret", "kill", "stop WinDivert"}
+	if !reflect.DeepEqual(h.log, want) {
+		t.Errorf("log: %v", h.log)
+	}
+	if len(h.services) != 2 {
+		t.Errorf("FreeBin deleted a service: %v", h.services)
+	}
+	// Nothing installed is not an error.
+	if err := newManager(newFake()).FreeBin(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // The WinDivert driver deletes its service when it unloads. Seen on a real
 // computer: Remove gave "WinDivert: ... not installed".
 func TestRemoveDriverGoneOnStop(t *testing.T) {
@@ -514,8 +603,25 @@ func TestDeleteTimeout(t *testing.T) {
 	h := newFake()
 	h.add(Name, Stopped, oldRecord()).gone = 1 << 30
 	m := newManager(h)
-	if err := m.Remove(); err == nil || !strings.Contains(err.Error(), "still there") {
+	if err := m.Remove(); !errors.Is(err, ErrDeletePending) || !strings.Contains(err.Error(), "still there") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// TestInstallDeletePending: the delete of the old service waits too long (a
+// handle keeps the service). The old service cannot start, but it goes
+// later: Install waits for it again and makes it again.
+func TestInstallDeletePending(t *testing.T) {
+	h := newFake()
+	h.add(Name, Running, oldRecord()).gone = 40
+	m := newManager(h)
+	err := m.Install(testPlan())
+	if !errors.Is(err, ErrDeletePending) || strings.Contains(err.Error(), "restore") {
+		t.Fatalf("got %v", err)
+	}
+	s := h.services[Name]
+	if s == nil || s.gone >= 0 || s.status.State != Running || s.rec.ImagePath != oldRecord().ImagePath {
+		t.Fatalf("the old service is not back: %+v, log %v", s, h.log)
 	}
 }
 
@@ -535,12 +641,67 @@ func TestStartStop(t *testing.T) {
 	if err := m.Stop(); err != nil || h.services[Name].status.State != Stopped {
 		t.Fatalf("stop: %v", err)
 	}
+	// An engine of an other program stops before the start.
+	h.engines = 1
+	h.log = nil
 	if err := m.Start(); err != nil || h.services[Name].status.State != Running {
 		t.Fatalf("start: %v", err)
+	}
+	if h.engines != 0 || len(h.log) == 0 || h.log[0] != "kill" {
+		t.Errorf("engines %d, log %v", h.engines, h.log)
 	}
 	// Start does not change the service.
 	if !reflect.DeepEqual(h.services[Name].rec, oldRecord()) {
 		t.Errorf("record: %+v", h.services[Name].rec)
+	}
+}
+
+func TestStartFailsExitCode(t *testing.T) {
+	// The exit code 5 is from an earlier run: the error does not show it.
+	h := newFake()
+	h.add(Name, Stopped, oldRecord()).status.ExitCode = 5
+	h.startErr = errors.New("ERROR_SERVICE_DISABLED")
+	m := newManager(h)
+	err := m.Start()
+	if err == nil || strings.Contains(err.Error(), "0x00000005") || !strings.Contains(err.Error(), "ERROR_SERVICE_DISABLED") {
+		t.Fatalf("stale code: %v", err)
+	}
+	// The process of this start stopped with a new code.
+	h.startErrCode = 7
+	err = m.Start()
+	if err == nil || !strings.Contains(err.Error(), "0x00000007") {
+		t.Fatalf("new code: %v", err)
+	}
+}
+
+// TestStartTimeoutOldCode: the service stays in StartPending, and the exit
+// code is STATUS_DLL_INIT_FAILED from an earlier run. Start gives the
+// timeout and does not start the service a second time.
+func TestStartTimeoutOldCode(t *testing.T) {
+	h := newFake()
+	h.add(Name, Stopped, oldRecord()).status.ExitCode = engine.StatusDLLInitFailed
+	h.startPending = true
+	m := newManager(h)
+	err := m.Start()
+	if err == nil || !strings.Contains(err.Error(), "not running") {
+		t.Fatalf("got %v", err)
+	}
+	if n := strings.Count(strings.Join(h.log, "\n"), "start "+Name); n != 1 {
+		t.Errorf("%d starts, log %v", n, h.log)
+	}
+}
+
+// TestStopStartPending: a service in StartPending does not accept the stop
+// control. Stop stops the engine process, and then the service is stopped.
+func TestStopStartPending(t *testing.T) {
+	h := newFake()
+	h.add(Name, StartPending, oldRecord())
+	m := newManager(h)
+	if err := m.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	if s := h.services[Name]; s.status.State != Stopped || !slices.Contains(h.log, "kill") {
+		t.Errorf("state %v, log %v", s.status.State, h.log)
 	}
 }
 
@@ -605,12 +766,25 @@ func TestEngineOf(t *testing.T) {
 	}
 }
 
+func TestExeOf(t *testing.T) {
+	for in, want := range map[string]string{
+		`"C:\Program Files\z\bin\winws.exe" --x`: `C:\Program Files\z\bin\winws.exe`,
+		`C:\z\bin\winws.exe --x`:                 `C:\z\bin\winws.exe`,
+		`"C:\z\bin\winws.exe"`:                   `C:\z\bin\winws.exe`,
+		``:                                       ``,
+	} {
+		if got := ExeOf(in); got != want {
+			t.Errorf("%s: got %q", in, got)
+		}
+	}
+}
+
 func TestPlanFor(t *testing.T) {
 	cat, err := spec.LoadCatalog(filepath.Join("..", "..", "strategies"), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, err := cat.Strategy("general (ALT11)")
+	st, err := cat.Strategy("flowseal-z1/general (ALT11)")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -620,7 +794,7 @@ func TestPlanFor(t *testing.T) {
 	}
 	b := &engine.Build{Strategy: st, Games: []*spec.Game{sky}, Engine: spec.Winws, Exe: `C:\z\bin\winws.exe`, Bin: `C:\z\bin`, Lines: []string{"--wf-tcp=80"}}
 	p := PlanFor(b)
-	want := Plan{Strategy: st.Name, Version: st.Version(), Games: b.GameVersions(), ImagePath: `"C:\z\bin\winws.exe" --wf-tcp=80`}
+	want := Plan{Strategy: st.Key(), Version: st.Version(), Games: b.GameVersions(), ImagePath: `"C:\z\bin\winws.exe" --wf-tcp=80`}
 	if !reflect.DeepEqual(p, want) {
 		t.Fatalf("got %+v", p)
 	}

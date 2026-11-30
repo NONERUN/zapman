@@ -8,7 +8,8 @@
 // Without a tag it takes the latest release. When the tags in
 // bin/versions.json are already the same, it does nothing; -force extracts
 // the files again and writes bin/versions.json again. Before it replaces
-// the files, it stops the zapret service and the winws / winws2 processes.
+// the files, it stops the zapret service, the winws / winws2 processes and
+// the WinDivert drivers (as administrator). It does not start them again.
 package main
 
 import (
@@ -23,11 +24,12 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/NONERUN/zapman/internal/service"
 )
 
 // userAgent is the User-Agent of the GitHub requests.
@@ -97,17 +99,20 @@ type engineFile struct {
 	Source string // source id: zapret or zapret2
 	Suffix string // end of the zip entry name
 	Dest   string // path in bin/, with /
+	// Summed: the sumsName of the release must have the file. The sums of
+	// the releases have the binaries, but not the Lua files.
+	Summed bool
 }
 
 // engineFiles are the only files that go to bin/.
 var engineFiles = []engineFile{
-	{"zapret", "/binaries/windows-x86_64/winws.exe", "winws.exe"},
-	{"zapret", "/binaries/windows-x86_64/cygwin1.dll", "cygwin1.dll"},
-	{"zapret", "/binaries/windows-x86_64/WinDivert.dll", "WinDivert.dll"},
-	{"zapret", "/binaries/windows-x86_64/WinDivert64.sys", "WinDivert64.sys"},
-	{"zapret2", "/binaries/windows-x86_64/winws2.exe", "winws2.exe"},
-	{"zapret2", "/lua/zapret-lib.lua", "lua/zapret-lib.lua"},
-	{"zapret2", "/lua/zapret-antidpi.lua", "lua/zapret-antidpi.lua"},
+	{"zapret", "/binaries/windows-x86_64/winws.exe", "winws.exe", true},
+	{"zapret", "/binaries/windows-x86_64/cygwin1.dll", "cygwin1.dll", true},
+	{"zapret", "/binaries/windows-x86_64/WinDivert.dll", "WinDivert.dll", true},
+	{"zapret", "/binaries/windows-x86_64/WinDivert64.sys", "WinDivert64.sys", true},
+	{"zapret2", "/binaries/windows-x86_64/winws2.exe", "winws2.exe", true},
+	{"zapret2", "/lua/zapret-lib.lua", "lua/zapret-lib.lua", false},
+	{"zapret2", "/lua/zapret-antidpi.lua", "lua/zapret-antidpi.lua", false},
 }
 
 // sourceRepos are the GitHub repositories of the sources, in the order of
@@ -162,8 +167,7 @@ func run(o options, w io.Writer) error {
 		zips[s.ID] = path
 		sa, ok := sumsAsset(rel)
 		if !ok {
-			fmt.Fprintf(w, "%s %s has no %s: the files are not compared with it.\n", s.ID, rel.TagName, sumsName)
-			continue
+			return fmt.Errorf("%s %s has no %s: the files cannot be compared", s.ID, rel.TagName, sumsName)
 		}
 		sp := filepath.Join(dir, sa.Name)
 		if err := cachedAsset(sa, sp, o.Force, w); err != nil {
@@ -175,7 +179,9 @@ func run(o options, w io.Writer) error {
 		}
 		sums[s.ID] = parseSums(b)
 	}
-	stopBinLocks(w)
+	if err := freeBin(w); err != nil {
+		return err
+	}
 	files, err := extract(zips, sums, o.Bin, w)
 	if err != nil {
 		return err
@@ -240,7 +246,18 @@ func writeManifest(path string, m Manifest) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, b, 0o644)
+	return writeFile(path, b)
+}
+
+// writeFile writes b to path+".part" and then renames it to path. A stop
+// of the tool does not leave a part of the file at path.
+func writeFile(path string, b []byte) error {
+	tmp := path + ".part"
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		_ = os.Remove(tmp) // The write error is the one to report.
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 func getRelease(repo, tag string) (*release, error) {
@@ -285,8 +302,27 @@ func zipAsset(rel *release, prefix string) (asset, error) {
 }
 
 // cacheHit tells if the file at path is a complete download of a: the size
-// is the asset size (or the asset has no size).
+// is the asset size (or the asset has no size), and the SHA256 is the
+// SHA256 in path+sumExt that cachedAsset wrote after the download.
 func cacheHit(path string, a asset) bool {
+	st, err := os.Stat(path)
+	if err != nil || !st.Mode().IsRegular() || (a.Size > 0 && st.Size() != a.Size) {
+		return false
+	}
+	want, err := os.ReadFile(path + sumExt)
+	if err != nil {
+		return false
+	}
+	got, err := fileSHA256(path)
+	return err == nil && got == strings.TrimSpace(string(want))
+}
+
+// sumExt is the extension of the file with the SHA256 of a cached download.
+const sumExt = ".sha256"
+
+// sizeOK tells if the file at path has the size of the asset (or the asset
+// has no size).
+func sizeOK(path string, a asset) bool {
 	st, err := os.Stat(path)
 	return err == nil && st.Mode().IsRegular() && (a.Size < 1 || st.Size() == a.Size)
 }
@@ -324,14 +360,26 @@ func cachedAsset(a asset, path string, force bool, w io.Writer) error {
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
-	if err == nil && !cacheHit(tmp, a) {
+	if err == nil && !sizeOK(tmp, a) {
 		err = fmt.Errorf("%s: the size is not %d bytes", a.URL, a.Size)
+	}
+	var sum string
+	if err == nil {
+		sum, err = fileSHA256(tmp)
 	}
 	if err != nil {
 		_ = os.Remove(tmp) // The download error is the one to report.
 		return err
 	}
-	return os.Rename(tmp, path)
+	// Remove the old SHA256 first: a stop between the two renames must not
+	// give a cache hit.
+	if err := os.Remove(path + sumExt); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return err
+	}
+	return writeFile(path+sumExt, []byte(sum+"\n"))
 }
 
 // findEntry gives the first file entry of the zip whose name ends with
@@ -380,9 +428,12 @@ func parseSums(b []byte) map[string]string {
 }
 
 // extract copies engineFiles from the zips (source id → zip path) into bin
-// and gives the entries of versions.json. sums (source id → parseSums map)
-// is optional. When an entry is in the sums of its source, the SHA256 must
-// be the same. All entries are read and compared before bin is changed.
+// and gives the entries of versions.json. sums is source id → parseSums map.
+// An engineFile with Summed must be in the sums of its source, and each entry
+// in the sums must have the same SHA256. All entries are read and compared
+// before bin is changed. extract writes all files to a ".part" file first,
+// and only then gives them their names: a write error does not change bin.
+// It reads each file again with fileSHA256.
 func extract(zips map[string]string, sums map[string]map[string]string, bin string, w io.Writer) ([]File, error) {
 	readers := map[string]*zip.ReadCloser{}
 	defer func() {
@@ -408,29 +459,66 @@ func extract(zips map[string]string, sums map[string]map[string]string, bin stri
 		}
 		h := sha256.Sum256(b)
 		sum := hex.EncodeToString(h[:])
-		if s := sums[ef.Source]; s != nil {
-			want, ok := s[strings.ToLower(name)]
-			switch {
-			case !ok:
-				fmt.Fprintf(w, "%s is not in %s of %s: not compared.\n", name, sumsName, ef.Source)
-			case want != sum:
-				return nil, fmt.Errorf("%s: SHA256 %s, %s of %s has %s", name, sum, sumsName, ef.Source, want)
-			}
+
+		want, ok := sums[ef.Source][strings.ToLower(name)]
+		switch {
+		case !ok && ef.Summed:
+			return nil, fmt.Errorf("%s is not in %s of %s", name, sumsName, ef.Source)
+		case ok && want != sum:
+			return nil, fmt.Errorf("%s: SHA256 %s, %s of %s has %s", name, sum, sumsName, ef.Source, want)
 		}
 		data[i] = b
 		files = append(files, File{Path: ef.Dest, SHA256: sum, Source: ef.Source})
 	}
+	dests := make([]string, len(engineFiles))
 	for i, ef := range engineFiles {
-		dest := filepath.Join(bin, filepath.FromSlash(ef.Dest))
-		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		dests[i] = filepath.Join(bin, filepath.FromSlash(ef.Dest))
+	}
+	if err := writeParts(dests, data); err != nil {
+		return nil, err
+	}
+	for i, ef := range engineFiles {
+		dest := dests[i]
+		if err := os.Rename(dest+".part", dest); err != nil {
+			removeParts(dests[i:])
 			return nil, err
 		}
-		if err := os.WriteFile(dest, data[i], 0o644); err != nil {
+		got, err := fileSHA256(dest)
+		if err != nil {
 			return nil, err
+		}
+		if got != files[i].SHA256 {
+			return nil, fmt.Errorf("%s: SHA256 %s, the zip has %s", dest, got, files[i].SHA256)
 		}
 		fmt.Fprintf(w, "OK %s  %s\n", ef.Dest, files[i].SHA256)
 	}
 	return files, nil
+}
+
+// writeParts writes data[i] to dests[i]+".part". After an error it removes
+// the parts.
+func writeParts(dests []string, data [][]byte) error {
+	for i, dest := range dests {
+		err := os.MkdirAll(filepath.Dir(dest), 0o755)
+		if err == nil {
+			err = os.WriteFile(dest+".part", data[i], 0o644)
+		}
+		if err != nil {
+			removeParts(dests)
+			return err
+		}
+	}
+	return nil
+}
+
+// removeParts removes the ".part" files of dests. A missing part or a part
+// that is not a file stays.
+func removeParts(dests []string) {
+	for _, dest := range dests {
+		if fi, err := os.Lstat(dest + ".part"); err == nil && fi.Mode().IsRegular() {
+			_ = os.Remove(dest + ".part")
+		}
+	}
 }
 
 // readEntry gives the name (with /) and the data of the zip entry that ends
@@ -452,29 +540,25 @@ func readEntry(z *zip.Reader, suffix string) (string, []byte, error) {
 	return strings.ReplaceAll(f.Name, `\`, "/"), b, nil
 }
 
-// stopBinLocks stops the zapret service and the winws / winws2 processes,
-// so that the files in bin/ can be replaced.
-func stopBinLocks(w io.Writer) {
+// freeBin stops the zapret service, the engine processes and the WinDivert
+// drivers, so that the files in bin/ can be replaced. A loaded driver locks
+// WinDivert64.sys. Without administrator rights it only tells it: when a
+// file is locked, extract gives an error and bin/ does not change.
+func freeBin(w io.Writer) error {
 	if runtime.GOOS != "windows" {
-		return
+		return nil
 	}
-	out, err := exec.Command("sc.exe", "query", "zapret").Output()
-	if err == nil && !strings.Contains(string(out), "STOPPED") {
-		fmt.Fprintln(w, "Stopping zapret service so bin files can be replaced.")
-		_ = exec.Command("net.exe", "stop", "zapret").Run()
+	m := &service.Manager{Host: service.NewHost()}
+	err := m.FreeBin()
+	if errors.Is(err, service.ErrNotElevated) {
+		fmt.Fprintln(w, "Not elevated: the zapret service, winws / winws2 and WinDivert are not stopped.")
+		return nil
 	}
-	running := false
-	for _, name := range []string{"winws.exe", "winws2.exe"} {
-		out, err := exec.Command("tasklist.exe", "/FI", "IMAGENAME eq "+name, "/NH", "/FO", "CSV").Output()
-		if err == nil && strings.Contains(strings.ToLower(string(out)), `"`+name+`"`) {
-			running = true
-		}
+	if err != nil {
+		return fmt.Errorf("stop the engines: %w", err)
 	}
-	if running {
-		fmt.Fprintln(w, "Stopping winws / winws2.")
-		_ = exec.Command("taskkill.exe", "/F", "/IM", "winws.exe", "/IM", "winws2.exe").Run()
-		time.Sleep(500 * time.Millisecond)
-	}
+	fmt.Fprintln(w, "Stopped the zapret service, winws / winws2 and WinDivert. Start them again when the update is done.")
+	return nil
 }
 
 // fileSHA256 gives the SHA256 of a file in bin/ as versions.json has it.

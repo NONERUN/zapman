@@ -3,8 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,9 +12,9 @@ import (
 	"github.com/NONERUN/zapman/internal/config"
 	"github.com/NONERUN/zapman/internal/engine"
 	"github.com/NONERUN/zapman/internal/gui/backend"
+	"github.com/NONERUN/zapman/internal/service"
 	"github.com/NONERUN/zapman/internal/spec"
 	"github.com/NONERUN/zapman/internal/tools/stratest"
-	"github.com/NONERUN/zapman/internal/tools/web"
 )
 
 // seen is the state of the computer while the fake tests run.
@@ -65,15 +63,17 @@ type sinkRec struct {
 	lines   []string
 	results []backend.TestResult
 	sums    []backend.TestSummary
+	prog    []backend.TestProgress
 }
 
 func (s *sinkRec) Line(text string)                { s.lines = append(s.lines, text) }
+func (s *sinkRec) Progress(p backend.TestProgress) { s.prog = append(s.prog, p) }
 func (s *sinkRec) Strategy(r backend.TestResult)   { s.results = append(s.results, r) }
 func (s *sinkRec) Summary(sum backend.TestSummary) { s.sums = append(s.sums, sum) }
 
 func TestRunTestsRestoreRun(t *testing.T) {
 	e, _, ft := wiredEnv(t)
-	if err := e.b.Run(ctx, testStrategy, spec.Winws2); err != nil {
+	if err := e.b.Run(ctx, testStrategy, spec.Winws); err != nil {
 		t.Fatal(err)
 	}
 	before, err := os.ReadFile(e.l.IPSetPath())
@@ -96,11 +96,35 @@ func TestRunTestsRestoreRun(t *testing.T) {
 		t.Error("the standard tests changed the ipset")
 	}
 	st, _ := e.b.Status(ctx)
-	if st.Running != testStrategy || st.BypassName != "winws2.exe" {
+	if st.Running != testStrategy || st.BypassName != "winws.exe" {
 		t.Fatalf("the run did not start again: %+v", st)
 	}
 	if len(e.cmdLines) != 2 || e.cmdLines[0] != e.cmdLines[1] {
 		t.Errorf("command lines: %q", e.cmdLines)
+	}
+}
+
+// TestRunTestsSuspendFails: suspend stops the process of Run and then fails
+// on a driver. RunTests starts the process of Run again.
+func TestRunTestsSuspendFails(t *testing.T) {
+	e, _, ft := wiredEnv(t)
+	if err := e.b.Install(ctx, testStrategy, spec.Winws); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.b.Run(ctx, testStrategy, spec.Winws); err != nil {
+		t.Fatal(err)
+	}
+	e.h.deleteErr = map[string]error{service.DriverServices[0]: errors.New("driver is locked")}
+	req := backend.TestRequest{Type: backend.TestStandard, Engine: spec.Winws}
+	if err := e.b.RunTests(ctx, req, &sinkRec{}); err == nil || !strings.Contains(err.Error(), "driver is locked") {
+		t.Fatalf("got %v", err)
+	}
+	if ft.got != nil {
+		t.Error("the tests ran")
+	}
+	st, _ := e.b.Status(ctx)
+	if st.Running != testStrategy || !st.HasService() {
+		t.Errorf("the run or the service is not back: %+v", st)
 	}
 }
 
@@ -173,6 +197,7 @@ func TestRunTestsSink(t *testing.T) {
 	e, _, ft := wiredEnv(t)
 	ft.feed = func(s stratest.Sink) {
 		s.Line("head")
+		s.Progress(stratest.Progress{Strategy: "a", N: 1, Of: 2, Done: 1, Steps: 3})
 		s.Strategy(stratest.Result{Name: "a", Kind: stratest.KindFail, Error: "bad"})
 		s.Strategy(stratest.Result{Name: "b", Kind: string(stratest.Standard), Targets: []stratest.Target{
 			{Name: "x", HTTP: "OK", TLS12: "ERROR", TLS13: "UNSUP", Ping: "12ms"},
@@ -189,7 +214,8 @@ func TestRunTestsSink(t *testing.T) {
 		{Name: "a", Kind: "fail", Error: "bad"},
 		{Name: "b", Kind: "standard", Targets: []backend.TestTarget{{Name: "x", HTTP: "OK", TLS12: "ERROR", TLS13: "UNSUP", Ping: "12ms"}}},
 	}
-	if !slices.Equal(rec.lines, []string{"head"}) || len(rec.results) != 2 || len(rec.sums) != 1 {
+	if !slices.Equal(rec.lines, []string{"head"}) || len(rec.results) != 2 || len(rec.sums) != 1 ||
+		!slices.Equal(rec.prog, []backend.TestProgress{{Strategy: "a", N: 1, Of: 2, Done: 1, Steps: 3}}) {
 		t.Fatalf("sink: %+v", rec)
 	}
 	for i := range want {
@@ -211,26 +237,13 @@ type allEngine struct {
 	cat *spec.Catalog
 }
 
-func (a allEngine) Names(spec.Engine) ([]string, error) { return a.cat.StrategyNames() }
+func (a allEngine) Names(spec.Engine) ([]string, error) { return a.cat.StrategyKeys() }
 
 func TestSupportedEngine(t *testing.T) {
 	e := newEnv(t)
-	// A copy of the catalog where one strategy has a luaPayload that only
-	// winws2 rejects.
-	dir := filepath.Join(t.TempDir(), "strategies")
-	if err := os.CopyFS(dir, os.DirFS(e.l.Strategies)); err != nil {
-		t.Fatal(err)
-	}
-	alt := filepath.Join(dir, "flowseal", "general (ALT).json")
-	data, err := os.ReadFile(alt)
-	if err != nil {
-		t.Fatal(err)
-	}
-	bad := strings.Replace(string(data), `"repeats": 6,`, `"repeats": 6, "luaPayload": "all, quic",`, 1)
-	if err := os.WriteFile(alt, []byte(bad), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	e.l.Strategies = dir
+	// The flowseal-z1/ strategies have the dialect desync: only winws
+	// builds them. The flowseal-z2/ strategies have the dialect lua: only
+	// winws2 builds them.
 	cat, err := e.l.LoadCatalog()
 	if err != nil {
 		t.Fatal(err)
@@ -239,7 +252,7 @@ func TestSupportedEngine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	all, _ := cat.StrategyNames()
+	all, _ := cat.StrategyKeys()
 	for _, eng := range []spec.Engine{spec.Winws, spec.Winws2} {
 		got, err := supportedEngine{Engine: allEngine{cat: cat}, cat: cat}.Names(eng)
 		if err != nil {
@@ -254,30 +267,24 @@ func TestSupportedEngine(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Errorf("%s: got %q, want %q", eng, got, want)
 		}
-		if has := slices.Contains(got, "general (ALT)"); has != (eng == spec.Winws) {
-			t.Errorf("%s: general (ALT) in the list is %v; %d of %d strategies", eng, has, len(got), len(all))
+		z2 := 0
+		for _, name := range all {
+			var only spec.Engine
+			switch {
+			case strings.HasPrefix(name, "flowseal-z1/"):
+				only = spec.Winws
+			case strings.HasPrefix(name, "flowseal-z2/"):
+				only = spec.Winws2
+				z2++
+			default:
+				continue
+			}
+			if has := slices.Contains(got, name); has != (eng == only) {
+				t.Errorf("%s: %s in the list is %v", eng, name, has)
+			}
 		}
-	}
-}
-
-// bodyRT answers each request with the status 200 and the body.
-type bodyRT string
-
-func (b bodyRT) RoundTrip(r *http.Request) (*http.Response, error) {
-	return &http.Response{
-		StatusCode: http.StatusOK, Status: "200 OK", Request: r,
-		Header: http.Header{}, Body: io.NopCloser(strings.NewReader(string(b))),
-	}, nil
-}
-
-func TestLatestVersionNoTag(t *testing.T) {
-	e, w, _ := wiredEnv(t)
-	w.web = &web.Client{HTTP: &http.Client{Transport: bodyRT("{}")}}
-	if v, err := e.b.LatestVersion(ctx); v != "" || err != nil {
-		t.Errorf("no tag: %q, %v", v, err)
-	}
-	w.web = &web.Client{HTTP: &http.Client{Transport: bodyRT(`{"tag_name":"v1.2.3"}`)}}
-	if v, err := e.b.LatestVersion(ctx); v != "v1.2.3" || err != nil {
-		t.Errorf("tag: %q, %v", v, err)
+		if z2 == 0 {
+			t.Error("the catalog has no flowseal-z2/ strategies")
+		}
 	}
 }

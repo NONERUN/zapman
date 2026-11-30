@@ -1,26 +1,41 @@
-// Command import-flowseal makes the flowseal/ strategy files from the
-// general*.bat files of Flowseal/zapret-discord-youtube.
+// Command import-flowseal makes the flowseal-z1/ and flowseal-z2/ strategy
+// files from the general*.bat files of Flowseal/zapret-discord-youtube.
 //
-// It reads the .bat files of an upstream ref from git (no checkout). For
-// each .bat file it finds the winws args, maps each profile (the args
-// between --new) to a v2 rule and uses the names of targets.json and
-// actions.json for the same target and action. Then it builds the winws
-// argv of the new rules and compares it with the .bat argv (the round
-// trip). A flag or a value that it cannot map is an error.
+// It reads the .bat files of an upstream ref from git (no checkout). -origin
+// selects the origin: flowseal-z1 (the default) reads the zapret1 .bat files
+// that start winws.exe, flowseal-z2 reads the zapret2 .bat files that start
+// winws2.exe. The default ref is the ref of the origin (see upstream.Ref).
 //
-// The rules get our two additions for winws2 (see derive.go): the derived
-// --filter-l7 and the stock TLS hello "!". The compare adds them to the
-// .bat argv too; all other differences stay.
+// flowseal-z1: for each .bat file it finds the winws args, maps each profile
+// (the args between --new) to a v2 rule of the desync dialect and uses the
+// names of targets.json and actions.json for the same target and action.
+// The rules get two additions (see derive.go): the derived --filter-l7 and
+// the stock TLS hello "!". The compare adds them to the .bat argv too; all
+// other differences stay.
+//
+// flowseal-z2: for each .bat file it finds the winws2 args, expands the
+// templates (--template, --import) and maps each profile to a rule of the
+// lua dialect: the filters give the target, --payload, --out-range,
+// --in-range and --lua-desync give the payload blocks. The blob names (of
+// --blob, of --lua-init code and of lua/blobs.lua) give blob refs. The
+// upstream fakes of blobs.lua must have the same bytes as the catalog
+// fakes, and an upstream Lua file that is not stock must have the SHA256 of
+// its pin in catalog.json.
+//
+// Then it builds the argv of the new rules and compares it with the .bat
+// argv (the round trip). A flag, a function, an arg or a value that it
+// cannot map is an error. It also writes the upstream lists/*.txt files
+// that no bundle of lists.json has (only the names).
 //
 // The status of a .bat file is:
 //
-//	same     the winws argv of the strategy file is the same as the .bat argv
+//	same     the argv of the strategy file is the same as the .bat argv
 //	changed  the argv is not the same; the lines show the differences
 //	new      no strategy file has the name
 //	removed  the strategy file has no .bat file in the ref
 //	error    the .bat file cannot be mapped
 //
-// With -write it writes the new rules to flowseal/<name>.json for each
+// With -write it writes the new rules to <origin>/<name>.json for each
 // changed and new file, with the upstream tag of the .bat file and rev 1.
 // The about text stays. A file with the status same does not change. A
 // removed file stays. Then run go generate ./internal/spec for the hashes
@@ -29,7 +44,7 @@
 // The exit code is 1 on an error and 2 when a status is not same and the
 // file is not written (or is removed).
 //
-//	go run ./dev/import-flowseal [-git .] [-ref upstream/main] [-dir strategies] [-write]
+//	go run ./dev/import-flowseal [-git .] [-origin flowseal-z1|flowseal-z2] [-ref ref] [-dir strategies] [-write]
 package main
 
 import (
@@ -38,6 +53,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"text/tabwriter"
@@ -49,10 +65,11 @@ import (
 
 // options are the command line options.
 type options struct {
-	Git   string // git folder with the upstream ref
-	Ref   string // upstream ref with the .bat files
-	Dir   string // catalog folder
-	Write bool   // write the changed and new files
+	Git    string // git folder with the upstream ref
+	Origin string // flowseal-z1 or flowseal-z2; empty: flowseal-z1
+	Ref    string // upstream ref with the .bat files; empty: the ref of the origin
+	Dir    string // catalog folder
+	Write  bool   // write the changed and new files
 }
 
 // The statuses of a .bat file.
@@ -70,6 +87,7 @@ type result struct {
 	Status  string
 	Tag     string   // upstream tag for a changed or new file
 	Diff    []string // ours against Flowseal with the derived args, for a changed file
+	Notes   []string // changes of the importer with the same effect
 	Err     error
 	Written bool
 }
@@ -103,7 +121,8 @@ var rtGameFilter = spec.GameFilter{TCP: gfTCPVar, UDP: gfUDPVar}
 func main() {
 	var o options
 	flag.StringVar(&o.Git, "git", ".", "git folder with the upstream ref")
-	flag.StringVar(&o.Ref, "ref", upstream.DefaultRef, "upstream ref or tag with the .bat files")
+	flag.StringVar(&o.Origin, "origin", string(spec.OriginFlowsealZ1), "origin of the strategy files: flowseal-z1 (winws.exe) or flowseal-z2 (winws2.exe)")
+	flag.StringVar(&o.Ref, "ref", "", "upstream ref or tag with the .bat files; empty: the ref of the origin (upstream/zapret1 or 2.0.0-rc2)")
 	flag.StringVar(&o.Dir, "dir", "strategies", "catalog folder")
 	flag.BoolVar(&o.Write, "write", false, "write the changed and new strategy files")
 	flag.Parse()
@@ -132,6 +151,20 @@ func exitCode(res []result) int {
 
 // run imports the .bat files of the ref and writes the report to w.
 func run(o options, w io.Writer) ([]result, error) {
+	if o.Origin == "" {
+		o.Origin = string(spec.OriginFlowsealZ1)
+	}
+	origin := spec.Origin(o.Origin)
+	if origin != spec.OriginFlowsealZ1 && origin != spec.OriginFlowsealZ2 {
+		return nil, fmt.Errorf("origin %q: the importer supports only %s and %s", o.Origin, spec.OriginFlowsealZ1, spec.OriginFlowsealZ2)
+	}
+	if o.Ref == "" {
+		ref, err := upstream.Ref(origin)
+		if err != nil {
+			return nil, err
+		}
+		o.Ref = ref
+	}
 	repo := upstream.Repo{Dir: o.Git, Ref: o.Ref}
 	cat, err := spec.LoadCatalog(o.Dir, "")
 	if err != nil {
@@ -144,35 +177,50 @@ func run(o options, w io.Writer) ([]result, error) {
 	if len(names) == 0 {
 		return nil, fmt.Errorf("no general*.bat files in %s", repo.Ref)
 	}
-	files, err := cat.StrategyNames()
+	keys, err := cat.StrategyKeys()
 	if err != nil {
 		return nil, err
 	}
+	// files are the names of the strategies in the origin folder.
+	var files []string
 	have := map[string]bool{}
-	for _, n := range files {
-		have[n] = true
+	for _, k := range keys {
+		if n, ok := strings.CutPrefix(k, o.Origin+"/"); ok {
+			files = append(files, n)
+			have[n] = true
+		}
 	}
 	m := newMapper(cat)
+	z := newZ2Run(repo, cat, m)
 	var res []result
 	bats := map[string]bool{}
 	for _, name := range names {
 		bats[name] = true
-		r := importBat(repo, cat, m, have, name, o)
+		var r result
+		if origin == spec.OriginFlowsealZ2 {
+			r = importBat2(z, have, name, o)
+		} else {
+			r = importBat(repo, cat, m, have, name, o)
+		}
 		res = append(res, r)
 	}
 	for _, name := range files {
 		if bats[name] {
 			continue
 		}
-		st, err := cat.Strategy(name)
-		switch {
-		case err != nil:
-			res = append(res, result{Name: name, Status: statusError, Err: err})
-		case st.Origin() == spec.OriginFlowseal:
-			res = append(res, result{Name: name, Status: statusRemoved})
-		}
+		res = append(res, result{Name: name, Status: statusRemoved})
 	}
-	report(w, res)
+	report(w, res, origin)
+	for _, n := range z.Notes {
+		fmt.Fprintf(w, "\nnote: %s\n", n)
+	}
+	missing, err := missingLists(repo, cat)
+	if err != nil {
+		return nil, err
+	}
+	if len(missing) > 0 {
+		fmt.Fprintf(w, "\nUpstream lists that no bundle of %s has: %s\n", spec.ListsFile, strings.Join(missing, ", "))
+	}
 	if o.Write {
 		for _, r := range res {
 			if r.Written {
@@ -209,20 +257,18 @@ func importBat(repo upstream.Repo, cat *spec.Catalog, m *mapper, have map[string
 	sf := spec.StrategyFile{Schema: "../schema/strategy.json", Spec: spec.Version, Rev: 1, Rules: rules}
 	var old *spec.Strategy
 	if have[name] {
-		old, err = cat.Strategy(name)
+		old, err = cat.Strategy(spec.StrategyKey(spec.OriginFlowsealZ1, name))
 	}
 	switch {
 	case err != nil:
 		return fail(err)
 	case old == nil:
 		r.Status = statusNew
-	case old.Origin() != spec.OriginFlowseal:
-		return fail(fmt.Errorf("the strategy is in %s/, not in %s/", old.Origin(), spec.OriginFlowseal))
 	default:
 		sf.About = old.About
 		ours, err := buildArgv(cat, old)
 		if err != nil {
-			return fail(fmt.Errorf("build of %s/%s.json: %w", spec.OriginFlowseal, name, err))
+			return fail(fmt.Errorf("build of %s/%s.json: %w", spec.OriginFlowsealZ1, name, err))
 		}
 		r.Diff = diffArgv(ours, want)
 		r.Status = statusChanged
@@ -245,7 +291,7 @@ func importBat(repo upstream.Repo, cat *spec.Catalog, m *mapper, have map[string
 		return fail(err)
 	}
 	file := jsonfmt.Pretty(string(text))
-	st, err := cat.ParseStrategy(name, spec.OriginFlowseal, file)
+	st, err := cat.ParseStrategy(name, spec.OriginFlowsealZ1, file)
 	if err != nil {
 		return fail(fmt.Errorf("new file: %w", err))
 	}
@@ -258,8 +304,8 @@ func importBat(repo upstream.Repo, cat *spec.Catalog, m *mapper, have map[string
 	}
 
 	if o.Write && r.Status != statusSame {
-		path := filepath.Join(o.Dir, string(spec.OriginFlowseal), name+".json")
-		if err := os.WriteFile(path, file, 0o644); err != nil {
+		dst := filepath.Join(o.Dir, string(spec.OriginFlowsealZ1), name+".json")
+		if err := os.WriteFile(dst, file, 0o644); err != nil {
 			return fail(err)
 		}
 		r.Written = true
@@ -294,7 +340,7 @@ func buildArgv(cat *spec.Catalog, st *spec.Strategy) (*argv, error) {
 }
 
 // report writes the table of the results and the details.
-func report(w io.Writer, res []result) {
+func report(w io.Writer, res []result, origin spec.Origin) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "BAT\tSTATUS\tUPSTREAM\tNOTE")
 	for _, r := range res {
@@ -319,10 +365,37 @@ func report(w io.Writer, res []result) {
 		case r.Err != nil:
 			fmt.Fprintf(w, "\n%s.bat: error: %v\n", r.Name, r.Err)
 		case len(r.Diff) > 0:
-			fmt.Fprintf(w, "\n%s.bat: ours (%s/%s.json) against Flowseal:\n", r.Name, spec.OriginFlowseal, r.Name)
+			fmt.Fprintf(w, "\n%s.bat: ours (%s/%s.json) against Flowseal:\n", r.Name, origin, r.Name)
 			for _, d := range r.Diff {
 				fmt.Fprintf(w, "\t%s\n", d)
 			}
 		}
+		for _, n := range r.Notes {
+			fmt.Fprintf(w, "\n%s.bat: note: %s\n", r.Name, n)
+		}
 	}
+}
+
+// missingLists gives the names of the upstream lists/*.txt files that are
+// in no bundle of lists.json. It reads only the names of the files.
+func missingLists(repo upstream.Repo, cat *spec.Catalog) ([]string, error) {
+	names, err := repo.Files("lists")
+	if err != nil {
+		return nil, err
+	}
+	have := map[string]bool{}
+	for _, b := range cat.Lists {
+		for _, refs := range [][]string{b.Hostlist, b.Ipset, b.HostlistExclude, b.IpsetExclude} {
+			for _, r := range refs {
+				have[strings.ToLower(path.Base(normRef(r)))] = true
+			}
+		}
+	}
+	var out []string
+	for _, n := range names {
+		if strings.HasSuffix(strings.ToLower(n), ".txt") && !have[strings.ToLower(n)] {
+			out = append(out, n)
+		}
+	}
+	return out, nil
 }

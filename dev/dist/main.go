@@ -8,8 +8,15 @@
 //  2. for a tag vMAJOR.MINOR.PATCH, the version info of the exe (go-winres);
 //     for an other tag the committed .syso (0.0.0.0) stays;
 //  3. go build with the flags of the workflow and app.Version = the tag;
-//  4. the files of the bundle into <out>/zapman-<tag>/, without docs/dev.md;
-//  5. with -zip, also <out>/zapman-<tag>.zip.
+//  4. the files of the bundle into <out>/zapman-<tag>/, without docs/dev.md and docs/flowseal/;
+//  5. the manifest manifest-<tag>.json of the files (internal/update), as
+//     "Write the manifest" of the workflow;
+//  6. with -zip, also <out>/zapman-<tag>.zip;
+//  7. with -install <folder>, the update of the zapman folder to the bundle
+//     with administrator rights (UAC): the copy of the bundle into
+//     <folder>\.update\zapman-<tag>, then its zapman.exe -install-to
+//     <folder> (see install). This is the update of a release, so a folder
+//     that you use every day can follow your commits.
 //
 // The workflow also runs go test and makes the .rar and the .tar.gz. This
 // tool does not. When you change the bundle in the workflow, change
@@ -17,7 +24,7 @@
 //
 // Run it in the root of the repository:
 //
-//	go run ./dev/dist [-ref HEAD] [-tag v0.0.0-dist.<hash>] [-out .local/dist] [-zip]
+//	go run ./dev/dist [-ref HEAD] [-tag v0.0.0-dist.<hash>] [-out .local/dist] [-zip] [-install <folder>]
 package main
 
 import (
@@ -25,6 +32,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"crypto/sha256"
+	"encoding/base64"
+	"encoding/binary"
 	"errors"
 	"flag"
 	"fmt"
@@ -35,6 +44,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode/utf16"
+
+	"github.com/NONERUN/zapman/internal/update"
+
+	toolcmd "github.com/NONERUN/zapman/internal/tools/command"
 )
 
 // The files and folders of the bundle, as in "Prepare release bundle" of the
@@ -42,7 +56,7 @@ import (
 var (
 	bundleFiles = []string{"README.md", "LICENSE.txt", "CHANGELOG.md", "assets/app.LICENSE.txt"}
 	bundleDirs  = []string{"bin", "lists", "strategies", "docs"}
-	bundleDrop  = []string{"docs/dev.md"}
+	bundleDrop  = []string{"docs/dev.md", "docs/flowseal"}
 )
 
 // releaseTag is the tag format of the workflow.
@@ -54,6 +68,8 @@ type options struct {
 	Tag string // the version; empty: v0.0.0-dist.<short hash of Ref>
 	Out string // folder of the bundle
 	Zip bool   // also make the zip
+	// Install is the zapman folder to update to the bundle; empty: no update.
+	Install string
 }
 
 func main() {
@@ -62,6 +78,7 @@ func main() {
 	flag.StringVar(&o.Tag, "tag", "", "the version (default: v0.0.0-dist.<short hash of the ref>)")
 	flag.StringVar(&o.Out, "out", filepath.Join(".local", "dist"), "folder of the bundle")
 	flag.BoolVar(&o.Zip, "zip", false, "also make zapman-<tag>.zip")
+	flag.StringVar(&o.Install, "install", "", "update this zapman folder to the bundle (UAC prompt)")
 	flag.Parse()
 	if err := run(o); err != nil {
 		fmt.Fprintln(os.Stderr, "dist:", err)
@@ -132,9 +149,19 @@ func run(o options) error {
 		}
 	}
 	for _, f := range bundleDrop {
-		if err := os.Remove(filepath.Join(dst, filepath.FromSlash(f))); err != nil {
+		// RemoveAll: docs/flowseal is a folder, and an older -ref may not
+		// have it.
+		if err := os.RemoveAll(filepath.Join(dst, filepath.FromSlash(f))); err != nil {
 			return err
 		}
+	}
+
+	m, err := update.Make(dst, o.Tag)
+	if err != nil {
+		return err
+	}
+	if err := m.Write(dst); err != nil {
+		return err
 	}
 
 	sum, err := sha256File(exe)
@@ -153,7 +180,162 @@ func run(o options) error {
 		fmt.Printf("%s  %s\n", sum, z)
 	}
 	fmt.Println(dst)
+	if o.Install != "" {
+		return install(dst, o.Install, o.Tag)
+	}
 	return nil
+}
+
+// The exit codes of the elevated script before the installer runs. The
+// installer (zapman.exe -install-to) gives 0 or 1.
+const (
+	exitCopy = 2 // the copy into DownloadDir failed
+	exitHash = 3 // the copy in DownloadDir is not the bundle
+)
+
+// errCancelled is the error of runElevated when the user cancels the UAC
+// prompt.
+var errCancelled = errors.New("the UAC prompt was cancelled")
+
+// install updates the zapman folder dir to the bundle in the folder bundle
+// (the version tag) with administrator rights. The tool starts Windows
+// PowerShell with the rights through ShellExecuteEx (runElevated, UAC
+// prompt) and waits for it. That PowerShell does the steps of the GUI update
+// (internal/app/selfupdate.go):
+//
+//  1. it removes dir\DownloadDir and copies the bundle into
+//     dir\DownloadDir\ReleaseDir(tag). The rights of dir apply there, so a
+//     process without administrator rights cannot change the exe before it
+//     runs. The temporary folder of the user does not give this. The copy
+//     needs the rights when dir is, for example, in Program Files;
+//  2. it compares the SHA256 of the copied zapman.exe and manifest with the
+//     files of the bundle. The installer compares the other files with the
+//     manifest;
+//  3. it runs the copied zapman.exe -install-to dir and waits for it.
+//
+// Do not use Start-Process -Wait in the script: it also waits for the child
+// processes, and the installer starts the new zapman.exe. WaitForExit waits
+// only for the installer.
+func install(bundle, dir, tag string) error {
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	// Find a wrong folder before the UAC prompt. A missing folder is a new
+	// zapman folder: the elevated script makes it.
+	if _, err := os.Stat(dir); err == nil {
+		if err := update.CheckRoot(dir); err != nil {
+			return err
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	script, err := elevatedScript(bundle, dir, tag)
+	if err != nil {
+		return err
+	}
+	code, err := runElevated(powershell(), elevatedParams(script))
+	if err != nil {
+		return fmt.Errorf("update %s: %w", dir, err)
+	}
+	switch code {
+	case 0:
+		fmt.Println("updated", dir)
+		return nil
+	case exitCopy:
+		return fmt.Errorf("update %s: the copy of the bundle into %s failed", dir, filepath.Join(dir, update.DownloadDir))
+	case exitHash:
+		return fmt.Errorf("update %s: the copy in %s is not the bundle (SHA256)", dir, filepath.Join(dir, update.DownloadDir))
+	}
+	return fmt.Errorf("update %s: exit code %d (the message box of zapman has the error)", dir, code)
+}
+
+// elevatedParams gives the command line of Windows PowerShell for the
+// elevated script. The base64 has no spaces and no quotes, thus the
+// parameters need no quotes.
+func elevatedParams(script string) string {
+	return "-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand " + encodeCommand(script)
+}
+
+// elevatedScript gives the PowerShell script of install for the bundle in
+// the folder bundle (the version tag) and the zapman folder dir.
+func elevatedScript(bundle, dir, tag string) (string, error) {
+	manifest, err := update.ManifestName(tag)
+	if err != nil {
+		return "", err
+	}
+	sums := make([]string, 0, 2)
+	for _, f := range []string{update.ExeName, manifest} {
+		sum, err := update.FileSHA256(filepath.Join(bundle, f))
+		if err != nil {
+			return "", err
+		}
+		sums = append(sums, "@("+psQuote(f)+","+psQuote(sum)+")")
+	}
+	// [IO.Directory]::Delete does not go into a link (junction). An other
+	// process could put a link to a system folder in DownloadDir when dir
+	// is writable for it. Remove-Item of Windows PowerShell 5.1 can delete
+	// the files of the link target. The SHA256 also comes from .NET, not
+	// from Get-FileHash (Microsoft.PowerShell.Utility): a wrong PSModulePath
+	// can stop the load of the module. The elevated process does not get the
+	// environment of the tool (the Application Information service starts
+	// it), but it gets the PSModulePath of the user, if the user set one.
+	// The tests run the script without UAC, with the environment of go test;
+	// when go test runs in pwsh, PSModulePath has the modules of pwsh.
+	s := `$ErrorActionPreference = 'Stop'
+$root = ` + psQuote(dir) + `
+$up = Join-Path $root ` + psQuote(update.DownloadDir) + `
+$dst = Join-Path $up ` + psQuote(update.ReleaseDir(tag)) + `
+try {
+	[void][IO.Directory]::CreateDirectory($root)
+	if (Test-Path -LiteralPath $up) {
+		$i = Get-Item -LiteralPath $up -Force
+		if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { [IO.Directory]::Delete($up) } else { [IO.Directory]::Delete($up, $true) }
+	}
+	[void][IO.Directory]::CreateDirectory($up)
+	Copy-Item -LiteralPath ` + psQuote(bundle) + ` -Destination $dst -Recurse -Force
+} catch { [Console]::Error.WriteLine($_); exit ` + fmt.Sprint(exitCopy) + ` }
+try {
+	foreach ($f in @(` + strings.Join(sums, ",") + `)) {
+		$s = [IO.File]::OpenRead((Join-Path $dst $f[0]))
+		try { $h = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($s)) -replace '-', '' } finally { $s.Dispose() }
+		if ($h -ne $f[1]) { exit ` + fmt.Sprint(exitHash) + ` }
+	}
+} catch { [Console]::Error.WriteLine($_); exit ` + fmt.Sprint(exitHash) + ` }
+$p = Start-Process -FilePath (Join-Path $dst ` + psQuote(update.ExeName) + `) -ArgumentList '-install-to', ` + psQuote(argQuote(dir)) + ` -PassThru
+$null = $p.Handle
+$p.WaitForExit()
+exit $p.ExitCode
+`
+	return s, nil
+}
+
+// argQuote gives the path s as one argument of a Windows command line, in
+// double quotes. A \ before the closing quote escapes the quote, thus argQuote
+// doubles the \ at the end: D:\ gives "D:\\". A Windows path has no quote.
+func argQuote(s string) string {
+	t := strings.TrimRight(s, `\`)
+	return `"` + t + strings.Repeat(`\`, 2*(len(s)-len(t))) + `"`
+}
+
+// psQuote gives s as a PowerShell string in single quotes.
+func psQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+
+// encodeCommand gives the script for powershell -EncodedCommand: base64 of
+// UTF-16LE.
+func encodeCommand(script string) string {
+	u := utf16.Encode([]rune(script))
+	b := make([]byte, 2*len(u))
+	for i, c := range u {
+		binary.LittleEndian.PutUint16(b[2*i:], c)
+	}
+	return base64.StdEncoding.EncodeToString(b)
+}
+
+// powershell gives the path of Windows PowerShell in the system folder, so
+// that the elevated step does not take an other powershell.exe from PATH.
+func powershell() string {
+	return filepath.Join(toolcmd.SystemDir(), "WindowsPowerShell", "v1.0", "powershell.exe")
 }
 
 // archive writes the files of the git ref to the folder dir.

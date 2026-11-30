@@ -5,7 +5,6 @@ package command
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 )
@@ -36,13 +35,9 @@ func (r Result) Lines() []string {
 // the error of ctx.
 type Func func(ctx context.Context, exe string, args ...string) (Result, error)
 
-// System32 gives the full path of the program name in
-// %SystemRoot%\System32. A full path does not let a program with the same
-// name in the work folder or in PATH start in its place.
+// System32 gives the full path of the program name in the system folder
+// (SystemDir). A full path does not let a program with the same name in the
+// work folder or in PATH start in its place.
 func System32(name string) string {
-	root := os.Getenv("SystemRoot")
-	if root == "" {
-		root = `C:\Windows`
-	}
-	return filepath.Join(root, "System32", name)
+	return filepath.Join(SystemDir(), name)
 }

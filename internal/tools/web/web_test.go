@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/NONERUN/zapman/internal/tools/command"
 )
 
 // server serves body at all paths and records the last request.
@@ -28,67 +30,15 @@ func server(t *testing.T, status int, body string) (*httptest.Server, *atomic.Po
 	return s, &last
 }
 
-func TestVersionFromBody(t *testing.T) {
-	for _, tc := range []struct{ body, want string }{
-		{"", ""},
-		{"  ", ""},
-		{`[{"name":"v0.1.0"},{"name":"v0.10.2"},{"name":"v0.9.9"},{"name":"latest"},{"name":"V0.2.0"}]`, "v0.10.2"},
-		{`[{"name":"nightly"}]`, ""},
-		{`[]`, ""},
-		{`[broken`, ""},
-		{`{"tag_name":"0.3.1"}`, "v0.3.1"},
-		{`{"name":"x"}`, ""},
-		{"0.4.0\nmore", "v0.4.0"},
-		{"V1.2.3", "v1.2.3"},
-	} {
-		if got := VersionFromBody(tc.body); got != tc.want {
-			t.Errorf("VersionFromBody(%q) = %q, want %q", tc.body, got, tc.want)
-		}
-	}
-}
-
-func TestCompareVersions(t *testing.T) {
-	for _, tc := range []struct {
-		a, b string
-		want int
-	}{
-		{"v0.1.1", "0.1.1", 0},
-		{"v0.1.1", "v0.1.2", -1},
-		{"v0.10.0", "v0.9.9", 1},
-		{"bad", "v0.0.0", -1},
-		{"v0.0.1", "bad", 1},
-		{"x", "y", 0},
-	} {
-		if got := CompareVersions(tc.a, tc.b); got != tc.want {
-			t.Errorf("CompareVersions(%q, %q) = %d, want %d", tc.a, tc.b, got, tc.want)
-		}
-	}
-}
-
-func TestLatestVersion(t *testing.T) {
-	s, last := server(t, http.StatusOK, `[{"name":"v0.1.1"},{"name":"v0.2.0"}]`)
-	c := &Client{HTTP: s.Client(), TagsURL: s.URL + "/tags"}
-	v, err := c.LatestVersion(t.Context())
-	if err != nil || v != "v0.2.0" {
-		t.Fatalf("LatestVersion = %q, %v", v, err)
-	}
+// TestGitHubHeaders: a request to the GitHub API has the headers of the
+// PowerShell version.
+func TestGitHubHeaders(t *testing.T) {
+	s, last := server(t, http.StatusOK, `{}`)
+	c := &Client{HTTP: s.Client(), LatestReleaseURL: s.URL}
+	_, _ = c.LatestRelease(t.Context())
 	r := last.Load()
 	if r.Header.Get("User-Agent") != "zapman" || r.Header.Get("Cache-Control") != "no-cache" || r.Header.Get("Accept") != "application/vnd.github+json" {
 		t.Errorf("headers = %v", r.Header)
-	}
-}
-
-func TestLatestVersionErrors(t *testing.T) {
-	s, _ := server(t, http.StatusForbidden, "rate limit")
-	c := &Client{HTTP: s.Client(), TagsURL: s.URL}
-	var he *HTTPError
-	if _, err := c.LatestVersion(t.Context()); !errors.As(err, &he) {
-		t.Errorf("403: err = %v", err)
-	}
-	s2, _ := server(t, http.StatusOK, `[]`)
-	c = &Client{HTTP: s2.Client(), TagsURL: s2.URL}
-	if _, err := c.LatestVersion(t.Context()); !errors.Is(err, ErrNoVersion) {
-		t.Errorf("no tags: err = %v", err)
 	}
 }
 
@@ -166,6 +116,25 @@ func TestDownloadIPSet(t *testing.T) {
 	if err := c.DownloadIPSet(t.Context(), dst, nil); !errors.Is(err, ErrEmpty) {
 		t.Errorf("empty: err = %v", err)
 	}
+	s4, _ := server(t, http.StatusOK, "1.2.3.0/24\n<html>\n")
+	c = &Client{HTTP: s4.Client(), IPSetURL: s4.URL}
+	if err := c.DownloadIPSet(t.Context(), dst, nil); err == nil || !strings.Contains(err.Error(), "line 2") {
+		t.Errorf("html: err = %v", err)
+	}
+	if got, _ := os.ReadFile(dst); string(got) != body {
+		t.Error("a bad list changed the file")
+	}
+}
+
+func TestCheckIPSet(t *testing.T) {
+	if err := checkIPSet([]byte("\xef\xbb\xbf# list\r\n1.2.3.4\r\n10.0.0.0/8\r\n\r\n2001:db8::/32\n::1\n")); err != nil {
+		t.Error(err)
+	}
+	for _, b := range []string{"1.2.3.0/33\n", "example.com\n", "1.2.3.0/24 x\n", "1.2.3\n", "", "# only a comment\r\n\r\n"} {
+		if err := checkIPSet([]byte(b)); err == nil {
+			t.Errorf("%q: no error", b)
+		}
+	}
 }
 
 func TestHostsNeedsUpdate(t *testing.T) {
@@ -216,15 +185,15 @@ func TestTimeout(t *testing.T) {
 	defer close(block)
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()
-	c := &Client{HTTP: s.Client(), TagsURL: s.URL}
-	if _, err := c.LatestVersion(ctx); !errors.Is(err, context.DeadlineExceeded) {
+	c := &Client{HTTP: s.Client(), LatestReleaseURL: s.URL}
+	if _, err := c.LatestRelease(ctx); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("err = %v", err)
 	}
 }
 
 func TestHostsPath(t *testing.T) {
 	t.Setenv("SystemRoot", filepath.FromSlash("/win"))
-	if got, want := HostsPath(), filepath.Join(filepath.FromSlash("/win"), "System32", "drivers", "etc", "hosts"); got != want {
+	if got, want := HostsPath(), filepath.Join(command.SystemDir(), "drivers", "etc", "hosts"); got != want {
 		t.Errorf("HostsPath = %q, want %q", got, want)
 	}
 }
